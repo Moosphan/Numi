@@ -18,7 +18,7 @@ enum ReminderSchedulePolicy {
     }
 }
 
-enum PlanReminderID: Hashable {
+public enum PlanReminderID: Hashable, Sendable {
     case subscription(UUID)
     case installment(UUID)
 
@@ -29,7 +29,7 @@ enum PlanReminderID: Hashable {
         }
     }
 
-    init?(_ identifier: String) {
+    public init?(_ identifier: String) {
         let parts = identifier.split(separator: "-", maxSplits: 2)
         guard parts.count == 3, parts[1] == "reminder", let id = UUID(uuidString: String(parts[2])) else { return nil }
         switch parts[0] {
