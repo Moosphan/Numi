@@ -99,4 +99,21 @@ final class AutomaticBackupStoreTests: XCTestCase {
         XCTAssertEqual(calendar.component(.hour, from: result.next), 8)
         XCTAssertEqual(result.next.timeIntervalSince(start), 167 * 3600)
     }
+
+    func testConfirmationNamesTheExactCopyRotatedAfterVerification() throws {
+        let store = AutomaticBackupStore(directory: dir)
+        let snapshot = BookkeepingSnapshot(ledgers: [Ledger(name: "Daily", currencyCode: "CNY")])
+        for seconds in [0, 60, 120] {
+            _ = try store.create(snapshot, password: "test", now: now.addingTimeInterval(Double(seconds)))
+        }
+        let before = try store.copies()
+        let writing = now.addingTimeInterval(180)
+        let retiring = AutomaticBackupStore.retiringCopies(from: before, now: writing)
+        XCTAssertEqual(retiring.map(\.date), [now])
+        let after = try store.create(snapshot, password: "test", now: writing)
+        XCTAssertEqual(before.filter { !after.contains($0) }, retiring)
+        let corrected = now.addingTimeInterval(90)
+        XCTAssertEqual(AutomaticBackupStore.retiringCopies(from: before, now: corrected).map(\.date),
+                       [now.addingTimeInterval(120)])
+    }
 }

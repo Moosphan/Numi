@@ -2696,6 +2696,129 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.category.dataManagement"].waitForExistence(timeout: 5))
     }
 
+    private func backupScreen(english: Bool = false, pro: Bool = true) -> XCUIApplication {
+        var arguments = ["-app.privacy.lockEnabled", "NO"]
+        if english { arguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"] }
+        let app = launchApp(languageCode: english ? "en" : "zh-Hans",
+                            mode: english ? "dark" : "light", arguments: arguments)
+        app.buttons["tab.settings"].tap()
+        if pro { app.buttons["settings.debugProToggle"].tap() }
+        openDataManagement(in: app)
+        app.buttons["settings.backup"].tap()
+        let page = app.scrollViews["scroll.backupManagement"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        let toggle = app.switches["backup.auto.toggle"]
+        for _ in 0..<3 where !toggle.isHittable { page.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+        return app
+    }
+
+    private func startLocalCopies(_ app: XCUIApplication) {
+        app.switches["backup.auto.toggle"].tap()
+        let start = app.buttons["backup.auto.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 4))
+        for key in ["backup.auto.new", "backup.auto.repeat"] {
+            let field = app.secureTextFields[key]
+            field.tap()
+            field.typeText("TestCopy16")
+        }
+        start.tap()
+        XCTAssertTrue(app.buttons["backup.auto.now"].waitForExistence(timeout: 8))
+    }
+
+    func testAutomaticBackupSchedulePersistsAndPausesWithoutPro() {
+        let app = backupScreen()
+        startLocalCopies(app)
+        let page = app.scrollViews["scroll.backupManagement"]
+        page.swipeUp()
+        let next = app.descendants(matching: .any)["backup.auto.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 4))
+        let original = next.label
+        let month = app.buttons["backup.auto.interval.30"]
+        month.tap()
+        XCTAssertTrue(month.isSelected)
+        XCTAssertNotEqual(next.label, original)
+        XCTAssertFalse(app.staticTexts["backup.auto.size"].firstMatch.label.isEmpty)
+        XCTAssertEqual(app.buttons.matching(identifier: "backup.auto.share").count, 1)
+        saveScreenshot(named: "automatic-schedule")
+        app.terminate()
+
+        let paused = backupScreen(english: true, pro: false)
+        XCTAssertTrue(paused.staticTexts["backup.auto.paused"].waitForExistence(timeout: 5))
+        XCTAssertFalse(paused.buttons["backup.auto.now"].exists)
+        XCTAssertTrue(paused.buttons["backup.auto.share"].firstMatch.isEnabled)
+        paused.terminate()
+
+        let restored = backupScreen(english: true)
+        let tab = restored.buttons["backup.auto.interval.30"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 4))
+        XCTAssertTrue(tab.isSelected)
+        restored.scrollViews["scroll.backupManagement"].swipeUp()
+        XCTAssertEqual(restored.buttons.matching(identifier: "backup.auto.share").count, 1)
+        saveScreenshot(named: "automatic-schedule-en")
+        restored.switches["backup.auto.toggle"].tap()
+        restored.buttons["backup.auto.stop"].tap()
+        XCTAssertTrue(restored.buttons["backup.auto.share"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testAutomaticBackupEnglishDarkModeAndCancelDisable() {
+        let app = backupScreen(english: true)
+        XCTAssertEqual(app.staticTexts["app.theme.active"].value as? String, "dark")
+        startLocalCopies(app)
+        app.scrollViews["scroll.backupManagement"].swipeUp()
+        let fortnight = app.buttons["backup.auto.interval.14"]
+        fortnight.tap()
+        XCTAssertTrue(fortnight.isSelected)
+        XCTAssertEqual(app.buttons["backup.auto.now"].label, "Back up now")
+        XCTAssertTrue(app.descendants(matching: .any)["backup.auto.next"].label.contains("Next due"))
+        saveScreenshot(named: "automatic-dark")
+        let toggle = app.switches["backup.auto.toggle"]
+        toggle.tap()
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(fortnight.isSelected)
+        toggle.tap()
+        app.buttons["backup.auto.stop"].tap()
+        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: fortnight)
+        wait(for: [disabled], timeout: 5)
+        XCTAssertEqual(app.buttons.matching(identifier: "backup.auto.share").count, 1)
+    }
+
+    func testAutomaticBackupNowRotationConfirmationAndCancel() {
+        let app = backupScreen()
+        startLocalCopies(app)
+        let page = app.scrollViews["scroll.backupManagement"]
+        page.swipeUp()
+        let now = app.buttons["backup.auto.now"]
+        let count = app.staticTexts["backup.auto.count"]
+        for target in [2, 3] {
+            now.tap()
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", String(target)), object: count)
+            wait(for: [ready], timeout: 6)
+        }
+        let copies = app.buttons.matching(identifier: "backup.auto.share")
+        XCTAssertEqual(copies.count, 3)
+        now.tap()
+        let confirm = app.buttons["backup.auto.rotate"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        saveScreenshot(named: "automatic-rotate")
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertEqual(copies.count, 3)
+        now.tap()
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["已创建并验证本机副本"].waitForExistence(timeout: 5))
+        XCTAssertEqual(copies.count, 3)
+        app.switches["backup.auto.toggle"].tap()
+        app.buttons["backup.auto.stop"].tap()
+        let off = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: now)
+        wait(for: [off], timeout: 5)
+        app.switches["backup.auto.toggle"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertFalse(app.buttons["backup.auto.start"].exists)
+        XCTAssertEqual(copies.count, 3)
+    }
+
     func testAutomaticBackupPersistsAfterDisableAndRequiresPassword() {
         let app = launchApp()
         XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))

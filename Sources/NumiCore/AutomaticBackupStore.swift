@@ -87,10 +87,15 @@ public struct AutomaticBackupStore: Sendable {
             throw error
         }
         // Keep the new, verified file even if the device clock has moved backwards.
+        for old in Self.retiringCopies(from: previous, now: now) { try remove(old) }
+        return try copies()
+    }
+
+    /// Input is the newest-first listing returned by copies(). Show the same files in the confirmation.
+    public static func retiringCopies(from previous: [Copy], now: Date = Date()) -> [Copy] {
         let regular = previous.filter { $0.date <= now && $0.byteCount > 0 }
         let other = previous.filter { $0.date > now || $0.byteCount == 0 }
-        for old in (regular + other).dropFirst(Self.capacity - 1) { try remove(old) }
-        return try copies()
+        return Array((regular + other).dropFirst(capacity - 1))
     }
 
     public func remove(_ copy: Copy) throws {

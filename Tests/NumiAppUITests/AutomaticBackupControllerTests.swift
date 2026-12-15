@@ -161,4 +161,19 @@ final class AutomaticBackupControllerTests: XCTestCase {
         XCTAssertEqual(controller.copies.count, 2)
         XCTAssertFalse(try XCTUnwrap(AutomaticBackupStore.schedule(days: 7, copies: controller.copies)).isDue)
     }
+
+    func testScheduleAndRotationMessagesAreLocalized() {
+        NumiAppUILocalization.registerBundle()
+        for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            let locale = Locale(identifier: language)
+            for label in ["now", "latest", "next", "due", "migrating", "verified", "rotate.title", "rotate.setup"] {
+                let key = "auto." + label
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            let count = NumiLocalized.format("auto.savedCount", arguments: [2, 3], locale: locale)
+            XCTAssertTrue(count.contains("2") && count.contains("3"))
+            let message = NumiLocalized.format("auto.rotate.message", arguments: ["Sample"], locale: locale)
+            XCTAssertTrue(message.contains("Sample"))
+        }
+    }
 }

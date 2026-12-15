@@ -448,6 +448,7 @@ public struct BackupView: View {
                     restoreBackupSection
                     AutomaticBackupSection(export: exportSnapshot, share: { shareURL = ShareableURL(url: $0) },
                                            restore: { handleRestore(.success($0), password: $1) },
+                                           didCreate: { toast = NumiToastMessage(NumiLocalized.string("auto.verified")) },
                                            paywall: { membershipPaywallContext = $0 })
                 }
                 .padding(NumiSpacing.s5)
