@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "refreshToday": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "打开糯米，刷新今天的数据"}}, "en": {"stringUnit": {"state": "translated", "value": "Open Numi to refresh today"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "開啟糯米，更新今天的資料"}}, "ja": {"stringUnit": {"state": "translated", "value": "Numi で今日の情報に更新"}}}},
+    "update": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "刷新"}}, "en": {"stringUnit": {"state": "translated", "value": "Refresh"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "更新"}}, "ja": {"stringUnit": {"state": "translated", "value": "更新"}}}},
+    "asOf": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "截至 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "as of %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "截至 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "%@ 時点"}}}},
+    "previousWeek": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "截至昨日 7 天"}}, "en": {"stringUnit": {"state": "translated", "value": "7 days ending yesterday"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "截至昨日 7 天"}}, "ja": {"stringUnit": {"state": "translated", "value": "昨日までの7日間"}}}},
+    "yesterday": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "昨日支出"}}, "en": {"stringUnit": {"state": "translated", "value": "Yesterday"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "昨日支出"}}, "ja": {"stringUnit": {"state": "translated", "value": "昨日の支出"}}}},
     "today": {
       "extractionState": "manual",
       "localizations": {

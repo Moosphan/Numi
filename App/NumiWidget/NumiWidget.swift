@@ -8,6 +8,7 @@ private struct Entry: TimelineEntry {
     var sample = false
     var stale = false
     var protected = false
+    var historicalCutoff: Date?
 
     static func example() -> Entry {
         let now = Date()
@@ -24,23 +25,35 @@ private struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Entry { .example() }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(context.isPreview ? .example() : entry(at: Date()))
+        completion(context.isPreview ? .example() : entry(at: Date(), snapshot: readSnapshot()))
     }
 
-    private func entry(at now: Date) -> Entry {
-        guard let file = WidgetSnapshot.file, let data = try? Data(contentsOf: file),
-              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else {
-            return Entry(date: now, locale: .autoupdatingCurrent, stale: true)
+    private func readSnapshot() -> WidgetSnapshot? {
+        guard let file = WidgetSnapshot.file, let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+    }
+
+    private func entry(at date: Date, snapshot: WidgetSnapshot?) -> Entry {
+        guard let snapshot else { return Entry(date: date, locale: .autoupdatingCurrent, stale: true) }
+        let locale = Locale(identifier: snapshot.locale)
+        switch snapshot.display(at: date, calendar: .current) {
+        case .current(let metrics):
+            return Entry(date: date, locale: locale, metrics: metrics)
+        case .yesterday(let cutoff, let spending):
+            return Entry(date: date, locale: locale, metrics: spending, historicalCutoff: cutoff)
+        case .stale:
+            return Entry(date: date, locale: locale, stale: true)
+        case .hidden, .protected:
+            return Entry(date: date, locale: locale, protected: snapshot.protected)
         }
-        let metrics = snapshot.validMetrics(at: now, calendar: .current)
-        return Entry(date: now, locale: Locale(identifier: snapshot.locale), metrics: metrics,
-                     stale: metrics == nil && snapshot.metrics != nil, protected: snapshot.protected)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let now = Date()
-        let midnight = Calendar.current.dateInterval(of: .day, for: now)?.end ?? now.addingTimeInterval(3600)
-        completion(Timeline(entries: [entry(at: now), entry(at: midnight)], policy: .after(midnight)))
+        let snapshot = readSnapshot()
+        let dates = snapshot?.timelineDates(from: now, calendar: .current) ?? [now]
+        let retry = dates.dropFirst().first ?? now.addingTimeInterval(3600)
+        completion(Timeline(entries: dates.map { entry(at: $0, snapshot: snapshot) }, policy: .after(retry)))
     }
 }
 
@@ -50,6 +63,12 @@ private struct QuickView: View {
     let entry: Entry
     private let quick = WidgetDestination.quick.url
     private let templates = WidgetDestination.templates.url
+    private var historical: Bool { entry.historicalCutoff != nil }
+    private var defaultLink: URL {
+        if family == .accessoryCircular { return quick }
+        if entry.stale || historical { return WidgetDestination.refresh.url }
+        return entry.metrics == nil ? quick : WidgetDestination.today.url
+    }
     private var small: Bool { family == .systemSmall }
     private var large: Bool { family == .systemLarge }
     private var dark: Bool { scheme == .dark }
@@ -88,12 +107,16 @@ private struct QuickView: View {
                     if let metrics = entry.metrics {
                         overview(metrics).privacySensitive()
                         if large {
-                            Link(destination: WidgetDestination.week.url) {
+                            Link(destination: historical ? WidgetDestination.throughYesterday.url : WidgetDestination.week.url) {
                                 chart(metrics).contentShape(Rectangle())
                             }.privacySensitive()
-                            Link(destination: metrics.leadingCategory == nil ? WidgetDestination.upcoming.url : WidgetDestination.category.url) {
-                                payment(metrics).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                            }.privacySensitive()
+                            if historical {
+                                refreshRow
+                            } else {
+                                Link(destination: metrics.leadingCategory == nil ? WidgetDestination.upcoming.url : WidgetDestination.category.url) {
+                                    payment(metrics).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                }.privacySensitive()
+                            }
                         }
                     } else {
                         privateView
@@ -107,14 +130,47 @@ private struct QuickView: View {
                 .padding(.vertical, large ? 16 : 12)
             }
         }
-        .widgetURL(entry.metrics != nil && family != .accessoryCircular ? WidgetDestination.today.url : quick)
+        .widgetURL(defaultLink)
         .containerBackground(for: .widget) { paper }
+    }
+
+    private var refreshRow: some View {
+        Link(destination: WidgetDestination.refresh.url) {
+            HStack(spacing: 8) {
+                art("scene3").frame(width: 48, height: 42)
+                Text(label("refreshToday")).font(font(15))
+                Spacer(minLength: 0)
+                Text("›").font(font(23))
+            }
+            .foregroundStyle(accent)
+            .padding(.horizontal, 10)
+            .background(butter.opacity(0.18), in: RoundedRectangle(cornerRadius: 13))
+            .contentShape(Rectangle())
+        }
+    }
+
+    private var refreshLink: some View {
+        Link(destination: WidgetDestination.refresh.url) {
+            Text(label("update")).font(font(12)).foregroundStyle(accent)
+                .padding(.horizontal, small ? 5 : 9).frame(height: small ? 35 : 24)
+                .background(butter.opacity(0.28), in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 
     private var stamp: some View {
         HStack(spacing: 5) {
-            Text(entry.date, format: .dateTime.month(.defaultDigits).day().locale(entry.locale))
+            if let cutoff = entry.historicalCutoff {
+                HStack(spacing: 4) {
+                    Text(cutoff, format: .dateTime.month(.defaultDigits).day().locale(entry.locale))
+                    let time = cutoff.formatted(.dateTime.hour().minute().locale(entry.locale))
+                    Text(String(format: label("asOf"), time))
+                }
                 .font(font(12)).foregroundStyle(muted)
+                if !small && !large { refreshLink }
+            } else {
+                Text(entry.date, format: .dateTime.month(.defaultDigits).day().locale(entry.locale))
+                    .font(font(12)).foregroundStyle(muted)
+            }
             if entry.sample {
                 Text(label("sample")).font(font(10)).foregroundStyle(accent)
                     .padding(.horizontal, 5).padding(.vertical, 2)
@@ -125,12 +181,24 @@ private struct QuickView: View {
 
     private func overview(_ metrics: WidgetSnapshot.Metrics) -> some View {
         VStack(alignment: .leading, spacing: small ? 4 : 7) {
-            stamp
-            HStack(spacing: 10) {
-                Link(destination: WidgetDestination.today.url) {
-                    metric("today", metrics.today, highlighted: true).contentShape(Rectangle())
+            HStack(spacing: 4) {
+                stamp
+                if !small && !large {
+                    Spacer(minLength: 0)
+                    art("scene0").frame(width: 50, height: 31)
                 }
-                if !small {
+            }
+            HStack(spacing: 10) {
+                Link(destination: historical ? WidgetDestination.yesterday.url : WidgetDestination.today.url) {
+                    metric(historical ? "yesterday" : "today", metrics.today, highlighted: true).contentShape(Rectangle())
+                }
+                if historical {
+                    if !small && !large {
+                        Link(destination: WidgetDestination.throughYesterday.url) {
+                            metric("previousWeek", metrics.weekly, highlighted: false).contentShape(Rectangle())
+                        }
+                    }
+                } else if !small {
                     let destination: WidgetDestination = metrics.available == nil ? .month : .budget
                     Link(destination: destination.url) {
                         metric(metrics.available == nil ? "month" : "budget", metrics.available ?? metrics.monthly, highlighted: false)
@@ -141,14 +209,22 @@ private struct QuickView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topTrailing) {
-            art("scene0").frame(width: small ? 57 : 82)
-                .offset(x: 4, y: small ? 1 : -6).allowsHitTesting(false)
+            if large {
+                art("scene0").frame(width: historical ? 82 : 62, height: historical ? 58 : 38)
+                    .offset(x: 4, y: -6).allowsHitTesting(false)
+            }
         }
     }
 
     private func metric(_ title: String, _ value: String?, highlighted: Bool) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label(title)).font(font(13)).foregroundStyle(muted)
+            HStack(spacing: 2) {
+                Text(label(title)).font(font(13)).foregroundStyle(muted)
+                if small {
+                    Spacer(minLength: 0)
+                    art("scene0").frame(width: 43, height: 26)
+                }
+            }
             Text(value ?? label("missing"))
                 .font(font(small ? 24 : 23)).minimumScaleFactor(0.48)
                 .background(alignment: .bottom) {
@@ -163,7 +239,7 @@ private struct QuickView: View {
     private func chart(_ metrics: WidgetSnapshot.Metrics) -> some View {
         VStack(spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(label("week")).font(font(13)).foregroundStyle(muted)
+                Text(label(historical ? "previousWeek" : "week")).font(font(13)).foregroundStyle(muted)
                 Spacer(minLength: 0)
                 Text(metrics.weekly ?? label("missing")).font(font(16))
             }
@@ -180,7 +256,7 @@ private struct QuickView: View {
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { i in
                         let value = values[i]
-                        let day = Calendar.current.date(byAdding: .day, value: i - 6, to: entry.date) ?? entry.date
+                        let day = Calendar.current.date(byAdding: .day, value: i - 6, to: entry.historicalCutoff ?? entry.date) ?? entry.date
                         VStack(spacing: 3) {
                             GeometryReader { box in
                                 let range = max(0, box.size.height - 3)
@@ -236,8 +312,8 @@ private struct QuickView: View {
             if large {
                 art("scene3").frame(maxWidth: .infinity, maxHeight: 140)
             }
-            Text(label(entry.stale ? "refresh" : entry.protected ? "lock" : "hidden"))
-                .font(font(small ? 15 : 19)).lineLimit(2).padding(.trailing, small ? 51 : 0)
+            Text(label(entry.stale ? (small ? "update" : "refresh") : entry.protected ? "lock" : "hidden"))
+                .font(font(small ? 15 : 19)).lineLimit(2).padding(.trailing, small ? 51 : (large ? 0 : 88))
             if !entry.protected && !entry.stale && !small {
                 Text(label("hint")).font(font(12)).foregroundStyle(muted).lineLimit(2).padding(.trailing, large ? 0 : 88)
             }
@@ -250,12 +326,15 @@ private struct QuickView: View {
     private var actions: some View {
         HStack(spacing: 10) {
             Link(destination: quick) {
-                Text("＋ " + label("record")).font(font(15)).foregroundStyle(Color(0x472C1C))
+                Text("＋ " + label("record")).font(font(small && historical ? 13 : 15)).foregroundStyle(Color(0x472C1C))
+                    .padding(.horizontal, 5)
                     .frame(maxWidth: .infinity).frame(height: 35)
                     .background(butter, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(0x664027), lineWidth: 1.5))
             }
-            if !small {
+            if small && historical {
+                refreshLink.frame(minHeight: 35)
+            } else if !small {
                 Link(destination: templates) {
                     HStack(spacing: 5) {
                         art("bookmark").frame(width: 17, height: 17)
