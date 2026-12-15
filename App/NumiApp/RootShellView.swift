@@ -38,11 +38,6 @@ struct RootShellView: View {
         }
     }
 
-    private struct CurrencySummaryResult {
-        let summary: TransactionSummary
-        let hasUnavailableHistoricalRate: Bool
-    }
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("app.privacy.lockEnabled") private var isLockEnabled = false
     @AppStorage("app.privacy.autoBlur") private var isAutoBlurEnabled = false
@@ -499,10 +494,13 @@ struct RootShellView: View {
         }
         .fullScreenCover(isPresented: $isTransactionSearchPresented) {
             NavigationStack {
+                let categories = store.categories
+                let accounts = store.accounts
+                let builder = TransactionListBuilder(categories: categories, accounts: accounts)
                 TransactionSearchView(
-                    rows: searchRows(),
-                    categories: store.categories,
-                    accounts: store.accounts
+                    rows: builder.searchRows(store.visibleTransactions, ledgerID: currentLedger?.id),
+                    categories: categories,
+                    accounts: accounts
                 ) { transaction in
                     isTransactionSearchPresented = false
                     selectedTransactionID = transaction.id
@@ -606,7 +604,13 @@ struct RootShellView: View {
     }
 
     private var transactionsRoot: some View {
-        let data = summaryAndSections()
+        let categories = store.categories
+        let accounts = store.accounts
+        let ledger = currentLedger
+        let data = TransactionListBuilder(categories: categories, accounts: accounts).summaryAndSections(
+            filteredHomeTransactions(ledgerID: ledger?.id), currencyCode: ledger?.currencyCode ?? defaultCurrencyCode,
+            history: rateService.history, calendar: calendar
+        )
         return NavigationStack {
             TransactionsHomeView(
                 summary: data.summary,
@@ -615,9 +619,9 @@ struct RootShellView: View {
                 selectedPeriod: selectedHomePeriod,
                 isNextPeriodEnabled: canMoveHomePeriodForward,
                 sections: data.sections,
-                categories: store.categories,
-                accounts: store.accounts,
-                currentLedger: currentLedger,
+                categories: categories,
+                accounts: accounts,
+                currentLedger: ledger,
                 ledgers: store.ledgers,
                 scrollRequest: homeScrollRequest,
                 onReuse: reuseTransaction,
@@ -1096,66 +1100,6 @@ struct RootShellView: View {
         }
     }
 
-    private func summaryAndSections() -> (summary: TransactionSummary, hasUnavailableHistoricalRate: Bool, sections: [TransactionHomeSection]) {
-        let transactions = filteredHomeTransactions
-        let summaryResult = currencySummary(for: transactions)
-        let rows = transactions.map { transaction in
-            let category = store.categories.first { $0.id == transaction.categoryID }
-            return TransactionHomeRow(
-                transaction: transaction,
-                fallbackCategoryName: displayName(for: transaction, categoryName: category?.localizedDisplayName),
-                fallbackIconName: displayIcon(for: transaction, categoryIcon: category?.icon),
-                fallbackSubtitle: transferSubtitle(for: transaction)
-            )
-        }
-
-        let grouped = Dictionary(grouping: rows) {
-            homeSectionDayKeyFormatter.string(from: $0.transaction.occurredAt)
-        }
-
-        let sections = grouped
-            .compactMap { key, rows -> TransactionHomeSection? in
-                guard let date = homeSectionDayKeyFormatter.date(from: key) else { return nil }
-                let sortedRows = rows.sorted { $0.transaction.occurredAt > $1.transaction.occurredAt }
-
-                let dailyResult = currencySummary(for: rows.map(\.transaction))
-                let dailyExpense = dailyResult.summary.expense.minorUnits > 0 ? dailyResult.summary.expense : nil
-                let dailyIncome = dailyResult.summary.income.minorUnits > 0 ? dailyResult.summary.income : nil
-
-                return TransactionHomeSection(
-                    id: homeSectionAccessibilityIdentifier(for: date, fallback: key),
-                    title: homeSectionTitle(for: date),
-                    rows: sortedRows,
-                    dailyExpense: dailyExpense,
-                    dailyIncome: dailyIncome,
-                    hasUnavailableHistoricalRate: dailyResult.hasUnavailableHistoricalRate
-                )
-            }
-            .sorted { $0.rows.first?.transaction.occurredAt ?? .distantPast > $1.rows.first?.transaction.occurredAt ?? .distantPast }
-
-        return (
-            summary: summaryResult.summary,
-            hasUnavailableHistoricalRate: summaryResult.hasUnavailableHistoricalRate,
-            sections: sections
-        )
-    }
-
-    private func searchRows() -> [TransactionSearchRow] {
-        let ledgerID = currentLedger?.id
-        return store.visibleTransactions
-            .filter { ledgerID == nil || $0.ledgerID == ledgerID }
-            .sorted { $0.occurredAt > $1.occurredAt }
-            .map { transaction in
-                let category = store.categories.first { $0.id == transaction.categoryID }
-                return TransactionSearchRow(
-                    transaction: transaction,
-                    fallbackCategoryName: displayName(for: transaction, categoryName: category?.localizedDisplayName),
-                    fallbackIconName: displayIcon(for: transaction, categoryIcon: category?.icon),
-                    fallbackSubtitle: transferSubtitle(for: transaction)
-                )
-            }
-    }
-
     // MARK: - Insights Data
 
     private var activeInsightsRange: InsightsCustomRange? {
@@ -1292,11 +1236,6 @@ struct RootShellView: View {
         transaction.type == .transfer ? "arrow.left.arrow.right.circle" : (categoryIcon ?? "ellipsis.circle")
     }
 
-    private func transferSubtitle(for transaction: NumiCore.Transaction) -> String? {
-        guard transaction.type == .transfer else { return nil }
-        return "\(accountName(for: transaction)) -> \(targetAccountName(for: transaction) ?? NumiLocalized.string( "empty.no.selection"))"
-    }
-
     private func budgetCards(today: Date = Date(), calendar: Calendar = .current) -> [BudgetCardModel] {
         guard let ledger = currentLedger else { return [] }
         let settings = store.budgetSettings.filter { $0.ledgerID == ledger.id }
@@ -1327,9 +1266,8 @@ struct RootShellView: View {
         return global + settings.filter { $0.categoryID != nil || $0.accountID != nil }.map { card($0.period, setting: $0) }
     }
 
-    private var filteredHomeTransactions: [NumiCore.Transaction] {
+    private func filteredHomeTransactions(ledgerID: UUID?) -> [NumiCore.Transaction] {
         let interval = homeDateInterval
-        let ledgerID = currentLedger?.id
         return store.visibleTransactions.filter { transaction in
             InsightsCustomRangePolicy.contains(transaction.occurredAt, in: interval)
                 && (ledgerID == nil || transaction.ledgerID == ledgerID)
@@ -1433,52 +1371,6 @@ struct RootShellView: View {
         homeAnchorDate = dateInterval(for: selectedHomePeriod, anchorDate: occurredAt).start
     }
 
-    private func currencySummary(for transactions: [NumiCore.Transaction]) -> CurrencySummaryResult {
-        do {
-            return CurrencySummaryResult(
-                summary: try TransactionSummary.monthly(
-                    transactions: transactions,
-                    currencyCode: activeCurrencyCode,
-                    exchangeRateHistory: rateService.history
-                ),
-                hasUnavailableHistoricalRate: false
-            )
-        } catch {
-            return CurrencySummaryResult(
-                summary: TransactionSummary(
-                    expense: .zero(currencyCode: activeCurrencyCode),
-                    income: .zero(currencyCode: activeCurrencyCode),
-                    balance: .zero(currencyCode: activeCurrencyCode),
-                    recordCount: transactions.count
-                ),
-                hasUnavailableHistoricalRate: true
-            )
-        }
-    }
-
-    private func homeSectionTitle(for date: Date) -> String {
-        if calendar.isDateInToday(date) {
-            return NumiLocalized.string( "date.today")
-        }
-        if calendar.isDateInYesterday(date) {
-            return NumiLocalized.string( "date.yesterday")
-        }
-        if calendar.isDate(date, equalTo: Date(), toGranularity: .year) {
-            return monthDayWeekdayFormatter.string(from: date)
-        }
-        return yearMonthDayFormatter.string(from: date)
-    }
-
-    private func homeSectionAccessibilityIdentifier(for date: Date, fallback: String) -> String {
-        if calendar.isDateInToday(date) {
-            return "today"
-        }
-        if calendar.isDateInYesterday(date) {
-            return "yesterday"
-        }
-        return fallback
-    }
-
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = NumiLocalized.currentLocale
@@ -1516,14 +1408,6 @@ struct RootShellView: View {
         formatter.locale = NumiLocalized.currentLocale
         formatter.calendar = calendar
         formatter.setLocalizedDateFormatFromTemplate("yyyyMMdd")
-        return formatter
-    }
-
-    private var homeSectionDayKeyFormatter: DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }
 
@@ -1919,17 +1803,15 @@ struct RootShellView: View {
     private func openQuickEntry() {
         let accounts = store.accounts
         let categories = store.categories
-        let recent = recordHistory.filter { record in
-            record.type == .expense && RecordShortcut.draft(from: record, copyAmount: false,
-                categories: categories, accounts: accounts) != nil
-        }.max { $0.occurredAt < $1.occurredAt }
-        if let recent { reuseTransaction(recent, copyAmount: false) }
-        else {
-            entryDraft = categories.first { !$0.isHidden && $0.kind == .expense }.map {
-                TransactionDraft(type: .expense, categoryID: $0.id, amount: .zero(currencyCode: activeCurrencyCode))
-            }
-            isAddingRecord = true
+        let ledger = currentLedger
+        entryDraft = ledger.flatMap {
+            RecordShortcut.latestExpenseDraft(in: store.visibleTransactions, ledgerID: $0.id,
+                                              categories: categories, accounts: accounts)
+        } ?? categories.first { !$0.isHidden && $0.kind == .expense }.map {
+            TransactionDraft(type: .expense, categoryID: $0.id,
+                             amount: .zero(currencyCode: ledger?.currencyCode ?? defaultCurrencyCode))
         }
+        isAddingRecord = true
     }
 
     private func saveConfirmation(_ saved: NumiCore.Transaction) -> some View {

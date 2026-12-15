@@ -2,6 +2,22 @@ import Foundation
 import NumiCore
 
 public enum RecordShortcut {
+    public static func latestExpenseDraft(
+        in records: [NumiCore.Transaction],
+        ledgerID: UUID,
+        categories: [NumiCore.Category],
+        accounts: [Account]
+    ) -> TransactionDraft? {
+        var latest: NumiCore.Transaction?
+        for record in records where record.ledgerID == ledgerID && record.type == .expense {
+            if let latest, record.occurredAt <= latest.occurredAt { continue }
+            if canReuse(record, categories: categories, accounts: accounts) {
+                latest = record
+            }
+        }
+        return latest.map { makeDraft(from: $0, copyAmount: false) }
+    }
+
     public static func draft(
         from transaction: NumiCore.Transaction,
         copyAmount: Bool,
@@ -9,7 +25,11 @@ public enum RecordShortcut {
         accounts: [Account]
     ) -> TransactionDraft? {
         guard canReuse(transaction, categories: categories, accounts: accounts) else { return nil }
-        return TransactionDraft(
+        return makeDraft(from: transaction, copyAmount: copyAmount)
+    }
+
+    private static func makeDraft(from transaction: NumiCore.Transaction, copyAmount: Bool) -> TransactionDraft {
+        TransactionDraft(
             type: transaction.type,
             categoryID: transaction.categoryID,
             amount: copyAmount ? transaction.amount : .zero(currencyCode: transaction.amount.currencyCode),
