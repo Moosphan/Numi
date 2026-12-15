@@ -22,7 +22,7 @@ final class HomeCurrencyIntegrationTests: XCTestCase {
         XCTAssertTrue(rootShellSource.contains("let dailyResult = currencySummary(for: rows.map(\\.transaction))"))
         XCTAssertTrue(rootShellSource.contains("hasUnavailableHistoricalRate: dailyResult.hasUnavailableHistoricalRate"))
         XCTAssertTrue(rootShellSource.contains("hasUnavailableHistoricalRate: data.hasUnavailableHistoricalRate"))
-        XCTAssertTrue(rootShellSource.contains("hasUnavailableHistoricalRate: summaryResult.hasUnavailableHistoricalRate"))
+        XCTAssertTrue(rootShellSource.contains("hasUnavailableHistoricalRate: report.currentRateMissing"))
         XCTAssertTrue(homeSource.contains("private let hasUnavailableHistoricalRate: Bool"))
         XCTAssertTrue(insightsSource.contains("private let hasUnavailableHistoricalRate: Bool"))
     }

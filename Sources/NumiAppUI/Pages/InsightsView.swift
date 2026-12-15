@@ -9,15 +9,18 @@ public struct InsightsDistributionRow: Identifiable, Equatable {
     public let fallbackIconName: String
     public let amount: Money
     public let percentage: Double
+    public let previousPercentage: Double?
+    var percentagePointChange: Double? { previousPercentage.map { (percentage - $0) * 100 } }
 
     public var id: UUID { categoryID }
 
-    public init(categoryID: UUID, fallbackCategoryName: String, fallbackIconName: String, amount: Money, percentage: Double) {
+    public init(categoryID: UUID, fallbackCategoryName: String, fallbackIconName: String, amount: Money, percentage: Double, previousPercentage: Double? = nil) {
         self.categoryID = categoryID
         self.fallbackCategoryName = fallbackCategoryName
         self.fallbackIconName = fallbackIconName
         self.amount = amount
         self.percentage = percentage
+        self.previousPercentage = previousPercentage
     }
 }
 
@@ -51,6 +54,9 @@ public struct InsightsView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     private let summary: TransactionSummary
     let previousPeriodSummary: TransactionSummary?
+    private let previousInterval: DateInterval?
+    private let transactions: [NumiCore.Transaction]
+    private let calendar: Calendar
     private let trendPoints: [CashflowTrendPoint]
     let currentAmountsUnavailable: Bool
     private let hasUnavailableHistoricalRate: Bool
@@ -69,7 +75,9 @@ public struct InsightsView: View {
     private let onApplyAccountFilter: (UUID?) -> Void
     private let onSelectCategory: (InsightsDistributionRow, String) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedDay: InsightsDay?
+    private var showsAmounts: Bool { !currentAmountsUnavailable && !privacyAmountDisplayPolicy.isHidden }
+    private var canCompare: Bool { membership.decision(for: .openAdvancedInsights) == .granted }
     @State private var selectedDimension: InsightsTimeDimension = .month
     @State private var customRangeStart = Date()
     @State private var customRangeEnd = Date()
@@ -91,7 +99,10 @@ public struct InsightsView: View {
     public init(
         summary: TransactionSummary,
         previousPeriodSummary: TransactionSummary? = nil,
+        previousInterval: DateInterval? = nil,
         trendPoints: [CashflowTrendPoint] = [],
+        transactions: [NumiCore.Transaction] = [],
+        calendar: Calendar = .current,
         initialDimension: InsightsTimeDimension = .month,
         hasUnavailableHistoricalRate: Bool = false,
         comparisonRateMissing: Bool = false,
@@ -112,6 +123,9 @@ public struct InsightsView: View {
     ) {
         self.summary = summary
         self.previousPeriodSummary = hasUnavailableHistoricalRate || comparisonRateMissing ? nil : previousPeriodSummary
+        self.previousInterval = previousInterval
+        self.transactions = transactions
+        self.calendar = calendar
         self.trendPoints = trendPoints
         _selectedDimension = State(initialValue: initialDimension)
         self.currentAmountsUnavailable = hasUnavailableHistoricalRate
@@ -201,16 +215,17 @@ public struct InsightsView: View {
 
                 NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: currentAmountsUnavailable)
 
-                if customRange != nil, let previousPeriodSummary {
+                if showsAmounts, !trendPoints.isEmpty {
+                    InsightsTrendView(points: trendPoints, calendar: calendar, onSelect: { selectedDay = $0 })
+                    InsightsLocalSummary(points: trendPoints)
+                }
+
+                if showsAmounts, canCompare, let previousPeriodSummary {
                     periodComparisonSection(previousPeriodSummary)
                 }
 
-                if !trendPoints.isEmpty, !privacyAmountDisplayPolicy.isHidden {
-                    cashflowTrendSection
-                }
-
                 if hasUnavailableHistoricalRate {
-                    Label(NumiLocalized.string("currency.summary.unavailable"), systemImage: "exclamationmark.triangle.fill")
+                    Label(NumiLocalized.string(currentAmountsUnavailable ? "currency.summary.unavailable" : "insight.comparison.unavailable"), systemImage: "exclamationmark.triangle.fill")
                         .font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,6 +256,10 @@ public struct InsightsView: View {
                         }
                     }
                 }
+
+                if showsAmounts, customRange == nil, selectedDimension == .month, !trendPoints.isEmpty {
+                    InsightsHeatmap(points: trendPoints, calendar: calendar, onSelect: { selectedDay = $0 })
+                }
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 120)
@@ -248,6 +267,13 @@ public struct InsightsView: View {
         .background(NumiColor.surfacePage)
         .navigationTitle(Text(NumiLocalized.string("insight.title")))
         .modifier(LargeTitleNavigationChrome())
+        .navigationDestination(item: $selectedDay) { day in
+            InsightsDayDetail(
+                date: day.date,
+                transactions: day.mode.transactions(on: day.date, from: transactions, calendar: calendar),
+                categories: categories
+            )
+        }
         .numiSheet(isPresented: $showsAdvancedOptions) {
             NavigationStack {
                 List {
@@ -301,24 +327,26 @@ public struct InsightsView: View {
                         .buttonStyle(NumiPressStyle())
                         .accessibilityIdentifier("action.insightsCustomizeModules")
 
-                        ShareLink(item: insightsReportText) {
-                            advancedOptionRow(
-                                title: NumiLocalized.string("insight.report.share"),
-                                systemImage: "square.and.arrow.up"
-                            )
-                        }
-                        .accessibilityIdentifier("action.insightsShareReport")
+                        if showsAmounts, canCompare {
+                            ShareLink(item: insightsReportText) {
+                                advancedOptionRow(
+                                    title: NumiLocalized.string("insight.report.share"),
+                                    systemImage: "square.and.arrow.up"
+                                )
+                            }
+                            .accessibilityIdentifier("action.insightsShareReport")
 
-                        Button {
-                            exportInsightsCSVReport()
-                        } label: {
-                            advancedOptionRow(
-                                title: NumiLocalized.string("insight.report.export.csv"),
-                                systemImage: "tablecells.badge.ellipsis"
-                            )
+                            Button {
+                                exportInsightsCSVReport()
+                            } label: {
+                                advancedOptionRow(
+                                    title: NumiLocalized.string("insight.report.export.csv"),
+                                    systemImage: "tablecells.badge.ellipsis"
+                                )
+                            }
+                            .buttonStyle(NumiPressStyle())
+                            .accessibilityIdentifier("action.insightsExportCSVReport")
                         }
-                        .buttonStyle(NumiPressStyle())
-                        .accessibilityIdentifier("action.insightsExportCSVReport")
                     }
                 }
                 .navigationTitle(NumiLocalized.string("insight.advanced.options"))
@@ -483,7 +511,7 @@ public struct InsightsView: View {
                     Text(NumiLocalized.string("insight.comparison.title"))
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(NumiColor.textPrimary)
-                    Text(NumiLocalized.string("insight.comparison.subtitle"))
+                    Text(previousPeriodLabel)
                         .font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.textSecondary)
                 }
@@ -520,74 +548,11 @@ public struct InsightsView: View {
         .accessibilityIdentifier("insights.periodComparison")
     }
 
-    private var cashflowTrendSection: some View {
-        let maximum = max(
-            1,
-            trendPoints.map { max($0.expense.minorUnits, $0.income.minorUnits) }.max() ?? 1
-        )
-
-        return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            HStack {
-                Text(NumiLocalized.string("insight.trend.title"))
-                    .font(NumiFont.bodyStrong)
-                Spacer()
-                trendLegend(NumiLocalized.string("insight.expense"), color: NumiColor.expenseText)
-                trendLegend(NumiLocalized.string("insight.income"), color: NumiColor.incomeText)
-            }
-            .foregroundStyle(NumiColor.textPrimary)
-            if customRange == nil {
-                trendColumns(maximum: maximum, compact: selectedDimension == .month)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    trendColumns(maximum: maximum, compact: false)
-                }
-            }
-        }
-        .padding(NumiSpacing.s4)
-        .background(NumiPaper(radius: 16))
-        .accessibilityIdentifier("insights.cashflowTrend")
-    }
-
-    private func trendLegend(_ title: String, color: Color) -> some View {
-        HStack(spacing: 4) {
-            NumiPaperShape(radius: 3).fill(color).frame(width: 12, height: 12)
-            Text(title).font(NumiFont.footnote)
-        }
-    }
-
-    private func trendColumns(maximum: Int64, compact: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: compact ? 1 : 4) {
-            ForEach(trendPoints) { point in
-                let day = Calendar.current.component(.day, from: point.date)
-                VStack(spacing: 4) {
-                    HStack(alignment: .bottom, spacing: compact ? 0 : 2) {
-                        trendBar(amount: point.expense.minorUnits, maximum: maximum, color: NumiColor.expenseText)
-                        trendBar(amount: point.income.minorUnits, maximum: maximum, color: NumiColor.incomeText)
-                    }
-                    .frame(maxWidth: 28, minHeight: 82, alignment: .bottom)
-                    Rectangle().fill(NumiColor.textTertiary.opacity(0.4)).frame(height: 1)
-                    Color.clear.frame(height: 16)
-                        .overlay {
-                            if !compact || day == 1 || day.isMultiple(of: 5) {
-                                Text(customRange == nil ? String(day) : point.date.numiFormatted(.dateTime.month().day()))
-                                    .font(NumiFont.caption)
-                                    .foregroundStyle(NumiColor.textSecondary)
-                                    .fixedSize()
-                            }
-                        }
-                }
-                .frame(minWidth: customRange == nil ? 0 : 64, maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(point.date.numiFormatted(.dateTime.month().day())): \(NumiLocalized.string("insight.expense")) \(privacyAmountDisplayPolicy.display(point.expense)), \(NumiLocalized.string("insight.income")) \(privacyAmountDisplayPolicy.display(point.income))")
-            }
-        }
-    }
-
-    private func trendBar(amount: Int64, maximum: Int64, color: Color) -> some View {
-        NumiPaperShape(radius: 4)
-            .fill(color)
-            .frame(height: amount == 0 ? 0 : max(5, 82 * CGFloat(amount) / CGFloat(maximum)))
-            .animation(NumiMotion.feedback(reduce: reduceMotion), value: amount)
+    private var previousPeriodLabel: String {
+        guard let previousInterval, let last = calendar.date(byAdding: .day, value: -1, to: previousInterval.end)
+        else { return NumiLocalized.string("insight.comparison.subtitle") }
+        let first = previousInterval.start.numiFormatted(.dateTime.year().month().day())
+        return previousInterval.start == last ? first : "\(first) – \(last.numiFormatted(.dateTime.year().month().day()))"
     }
 
     @ViewBuilder
@@ -856,14 +821,25 @@ public struct InsightsView: View {
                                 Text(resolvedCategoryName(for: item))
                                     .font(NumiFont.bodyStrong)
                                     .accessibilityIdentifier("insights.category.\(item.categoryID.uuidString)")
-                                Text(NumiLocalized.percent(item.percentage))
-                                    .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+                                if showsAmounts {
+                                    Text(NumiLocalized.percent(item.percentage, maximumFractionDigits: 1))
+                                        .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+                                }
                                 Spacer(minLength: 4)
                                 Text(privacyAmountDisplayPolicy.display(item.amount))
                                     .font(NumiFont.bodyStrong)
                             }
                             .lineLimit(1).minimumScaleFactor(0.72)
-                            NumiBudgetTrack(progress: item.percentage, color: accentColor, showMarker: false)
+                            if showsAmounts {
+                                NumiBudgetTrack(progress: item.percentage, color: accentColor, showMarker: false)
+                                if canCompare, previousPeriodSummary != nil, let change = item.percentagePointChange {
+                                    Text(NumiLocalized.string("insight.comparison.share", formattedChange(change)))
+                                        .font(NumiFont.footnote)
+                                        .foregroundStyle(NumiColor.textSecondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .accessibilityIdentifier("insights.shareChange.\(item.id)")
+                                }
+                            }
                         }
                     }
                     .foregroundStyle(NumiColor.textPrimary)
@@ -873,6 +849,14 @@ public struct InsightsView: View {
                 .buttonStyle(NumiPressStyle())
             }
         }
+    }
+
+    private func formattedChange(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        return (rounded == 0 ? 0 : rounded).formatted(
+            .number.precision(.fractionLength(0...1)).sign(strategy: .always(includingZero: false))
+                .locale(NumiLocalized.currentLocale)
+        )
     }
 
     private func resolvedCategoryName(for row: InsightsDistributionRow) -> String {
@@ -1028,7 +1012,7 @@ public struct CategoryTransactionsDetailView: View {
 
                         VStack(spacing: 0) {
                             ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, tx in
-                                transactionRow(tx)
+                                InsightsTransactionRow(tx: tx, categoryName: categoryName, iconName: iconName)
                                 if index < group.transactions.count - 1 {
                                     Divider().padding(.leading, 48 + NumiSpacing.s3)
                                 }
@@ -1059,45 +1043,6 @@ public struct CategoryTransactionsDetailView: View {
         .background(NumiColor.surfacePage)
         .navigationTitle(categoryName)
         .modifier(LargeTitleNavigationChrome())
-    }
-
-    // MARK: - Transaction Row
-
-    private func transactionRow(_ tx: NumiCore.Transaction) -> some View {
-        let isIncome = tx.type == .income
-        let prefix = isIncome ? "+" : (tx.type == .transfer ? "" : "-")
-
-        return HStack(spacing: NumiSpacing.s3) {
-            CategoryIconView(iconName: iconName, size: 40)
-                .foregroundStyle(NumiColor.textPrimary)
-                .background(NumiColor.surfaceCardSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(categoryName)
-                    .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.textPrimary)
-                HStack(spacing: NumiSpacing.s1) {
-                    Text(tx.occurredAt.numiTimeText())
-                    if !tx.note.isEmpty {
-                        Text("·")
-                        Text(tx.note)
-                    }
-                }
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textTertiary)
-                .lineLimit(1)
-            }
-
-            Spacer()
-
-            Text(privacyAmountDisplayPolicy.display(tx.amount, prefix: prefix))
-                .font(NumiFont.bodyStrong)
-                .foregroundStyle(NumiColor.textPrimary)
-                .monospacedDigit()
-        }
-        .padding(.horizontal, NumiSpacing.s4)
-        .padding(.vertical, 12)
     }
 
     // MARK: - Helpers
@@ -1153,4 +1098,48 @@ public struct CategoryTransactionsDetailView: View {
 private struct InsightsReportExportFile: Identifiable {
     let id = UUID()
     let url: URL
+}
+
+struct InsightsTransactionRow: View {
+    @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
+    let tx: NumiCore.Transaction
+    let categoryName: String
+    let iconName: String
+
+    var body: some View {
+        let isIncome = tx.type == .income
+        let prefix = isIncome ? "+" : (tx.type == .transfer ? "" : "-")
+
+        return HStack(spacing: NumiSpacing.s3) {
+            CategoryIconView(iconName: iconName, size: 40)
+                .foregroundStyle(NumiColor.textPrimary)
+                .background(NumiColor.surfaceCardSubtle)
+                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(categoryName)
+                    .font(NumiFont.bodyStrong)
+                    .foregroundStyle(NumiColor.textPrimary)
+                HStack(spacing: NumiSpacing.s1) {
+                    Text(tx.occurredAt.numiTimeText())
+                    if !tx.note.isEmpty {
+                        Text("·")
+                        Text(tx.note)
+                    }
+                }
+                .font(NumiFont.bodySmall)
+                .foregroundStyle(NumiColor.textTertiary)
+                .lineLimit(1)
+            }
+
+            Spacer()
+
+            Text(privacyAmountDisplayPolicy.display(tx.amount, prefix: prefix))
+                .font(NumiFont.bodyStrong)
+                .foregroundStyle(NumiColor.textPrimary)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, NumiSpacing.s4)
+        .padding(.vertical, 12)
+    }
 }
