@@ -126,6 +126,26 @@ final class PlanReminderCenterTests: XCTestCase {
     }
 
     @MainActor
+    func testReadFailureProtectsPreviewsWithoutErasingChoices() async {
+        let client = TestPlanNotifications(permission: .allowed)
+        let center = PlanReminderCenter(client: client, defaults: defaults)
+        center.update(schedule(details: true))
+        center.setEnabled(true, for: key)
+        await center.waitUntilIdle()
+        XCTAssertEqual(client.requests[key]?.anonymous, false)
+        client.banners = [key: false]
+        center.plansUnavailable(protectPreviews: true)
+        await center.waitUntilIdle()
+        XCTAssertTrue(client.requests.isEmpty)
+        XCTAssertTrue(client.banners.isEmpty)
+        XCTAssertTrue(center.scheduled.isEmpty)
+        XCTAssertTrue(center.enabled.contains(key))
+        center.update(schedule())
+        await center.waitUntilIdle()
+        XCTAssertEqual(client.requests[key]?.anonymous, true)
+    }
+
+    @MainActor
     func testLateCompletionCannotReenableCancelledRequestOrUndoPrivacy() async {
         let client = TestPlanNotifications(permission: .allowed)
         let center = PlanReminderCenter(client: client, defaults: defaults)

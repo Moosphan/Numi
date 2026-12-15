@@ -824,10 +824,30 @@ final class AppUILocalizationBundleTests: XCTestCase {
         }
     }
 
+    func testPlanReminderGuidanceAndDatesAreLocalized() {
+        let labels = ["zh-Hans": "到期提醒", "en": "Due date reminder", "zh-Hant": "到期提醒", "ja": "支払日の通知"]
+        for (language, label) in labels {
+            let locale = Locale(identifier: language)
+            XCTAssertEqual(NumiLocalized.lookup("plan.notice.title", locale: locale), label)
+            for suffix in ["enable", "disable", "blocked", "allow", "settings", "previewHint", "protected",
+                           "inactive", "past", "waiting", "guide", "checking", "failure", "time", "preview"] {
+                let key = "plan.notice." + suffix
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            let summary = NumiLocalized.format("plan.notice.count", arguments: [7, "09:15"], locale: locale)
+            XCTAssertTrue(summary.contains("7"))
+            XCTAssertTrue(summary.contains("09:15"))
+            for suffix in ["next", "previewDate"] {
+                XCTAssertTrue(NumiLocalized.format("plan.notice." + suffix, arguments: ["09:15"], locale: locale).contains("09:15"))
+            }
+        }
+        XCTAssertEqual(NumiLocalized.lookup(ReminderLeadTime.displayLocalizationKey(for: 1), locale: Locale(identifier: "en")), "1 day before")
+    }
+
     func testInstallmentReminderPreferenceCopyIsLocalized() {
         let expectedValues = [
-            "zh-Hans": (section: "提醒", label: "分期还款提醒", detail: "在下一笔待还分期到期前通知你", value: "提前 3 天", onDate: "当天提醒"),
-            "en": (section: "Reminders", label: "Installment due reminder", detail: "Get notified before your next unpaid installment is due.", value: "3 days before", onDate: "On the day"),
+            "zh-Hans": (section: "提醒", label: "分期还款提醒", detail: "按下次还款日提醒", value: "提前 3 天", onDate: "当天提醒"),
+            "en": (section: "Reminders", label: "Installments", detail: "Next payment due", value: "3 days before", onDate: "On the day"),
             "zh-Hant": (section: "提醒", label: "分期還款提醒", detail: "在下一筆待還分期到期前通知你", value: "提前 3 天", onDate: "當天提醒"),
             "ja": (section: "リマインダー", label: "分割払いの返済通知", detail: "次の未払い分割払いの期日前に通知します。", value: "3日前", onDate: "当日に通知")
         ]
@@ -847,8 +867,8 @@ final class AppUILocalizationBundleTests: XCTestCase {
 
     func testSubscriptionReminderPreferenceCopyIsLocalized() {
         let expectedValues = [
-            "zh-Hans": (label: "订阅扣费提醒", detail: "在订阅下一次扣费前通知你"),
-            "en": (label: "Subscription billing reminder", detail: "Get notified before your next subscription billing date."),
+            "zh-Hans": (label: "订阅扣费提醒", detail: "按下次扣费日提醒"),
+            "en": (label: "Subscriptions", detail: "Next billing date"),
             "zh-Hant": (label: "訂閱扣款提醒", detail: "在訂閱下一次扣款前通知你"),
             "ja": (label: "サブスク請求通知", detail: "次のサブスク請求日前に通知します。")
         ]

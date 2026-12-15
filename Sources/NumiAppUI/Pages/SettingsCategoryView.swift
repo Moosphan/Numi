@@ -98,12 +98,14 @@ public struct SettingsCategoryPage<Content: View>: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                if category == .notifications { PlanReminderHeader() }
                 Text(NumiLocalized.string(category.summaryKey))
                     .numiSectionHeading()
                     .padding(.horizontal, NumiSpacing.s1)
 
                 VStack(spacing: 0) { content }
                     .numiCard()
+                if category == .notifications { PlanReminderSettings() }
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 120)

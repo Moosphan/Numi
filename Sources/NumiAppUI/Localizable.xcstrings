@@ -1,6 +1,29 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "setting.reminder.days.one": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "提前 1 天"}}, "en": {"stringUnit": {"state": "translated", "value": "1 day before"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "提前 1 天"}}, "ja": {"stringUnit": {"state": "translated", "value": "1日前"}}}},
+    "plan.notice.past": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本期提醒时间已过，可为下期开启。"}}, "en": {"stringUnit": {"state": "translated", "value": "This reminder time has passed. Turn on reminders for next time."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本期提醒時間已過，可為下期開啟。"}}, "ja": {"stringUnit": {"state": "translated", "value": "今回の通知時刻は過ぎました。次回から通知できます。"}}}},
+    "plan.notice.previewDate": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "开启后将在 %@ 提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Remind me on %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "開啟後將在 %@ 提醒"}}, "ja": {"stringUnit": {"state": "translated", "value": "オンにすると %@ に通知します"}}}},
+    "plan.notice.next": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "下次提醒 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Next reminder %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "下次提醒 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "次回の通知 %@"}}}},
+    "plan.notice.checking": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在设置提醒…"}}, "en": {"stringUnit": {"state": "translated", "value": "Setting up reminder…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在設定提醒…"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知を設定中…"}}}},
+    "plan.notice.inactive": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前没有待提醒的扣款"}}, "en": {"stringUnit": {"state": "translated", "value": "No upcoming payments"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前沒有待提醒的扣款"}}, "ja": {"stringUnit": {"state": "translated", "value": "今後の支払いはありません"}}}},
+    "plan.notice.title": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "到期提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Due date reminder"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "到期提醒"}}, "ja": {"stringUnit": {"state": "translated", "value": "支払日の通知"}}}},
+    "plan.notice.disable": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭到期提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Turn off reminder"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關閉到期提醒"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知をオフにする"}}}},
+    "plan.notice.enable": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "开启到期提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Turn on reminder"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "開啟到期提醒"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知をオンにする"}}}},
+    "plan.notice.previewHint": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭后，通知仅显示到期日。"}}, "en": {"stringUnit": {"state": "translated", "value": "When off, only the due date appears."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關閉後，通知僅顯示到期日。"}}, "ja": {"stringUnit": {"state": "translated", "value": "オフの場合は支払日のみ表示します。"}}}},
+    "plan.notice.protected": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已开启应用锁或隐藏金额，通知仅显示到期日。"}}, "en": {"stringUnit": {"state": "translated", "value": "App lock or hidden amounts limit previews to the due date."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已開啟應用程式鎖或隱藏金額，通知僅顯示到期日。"}}, "ja": {"stringUnit": {"state": "translated", "value": "アプリロック中または金額非表示のため、支払日のみ表示します。"}}}},
+    "plan.notice.preview": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "显示名称和金额"}}, "en": {"stringUnit": {"state": "translated", "value": "Show name and amount"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "顯示名稱和金額"}}, "ja": {"stringUnit": {"state": "translated", "value": "名前と金額を表示"}}}},
+    "plan.notice.time": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "提醒时间"}}, "en": {"stringUnit": {"state": "translated", "value": "Reminder time"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "提醒時間"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知時刻"}}}},
+    "plan.notice.waiting": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本期暂无可用时间，下期更新后自动安排。"}}, "en": {"stringUnit": {"state": "translated", "value": "A reminder will be scheduled when the next due date is available."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本期暫無可用時間，下期更新後自動安排。"}}, "ja": {"stringUnit": {"state": "translated", "value": "次の支払日が決まると自動で通知を設定します。"}}}},
+    "plan.notice.guide": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "在订阅或分期详情中，单独开启到期提醒。"}}, "en": {"stringUnit": {"state": "translated", "value": "Turn on reminders in each subscription or installment plan."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "在訂閱或分期詳情中，個別開啟到期提醒。"}}, "ja": {"stringUnit": {"state": "translated", "value": "サブスクや分割払いの詳細で個別に通知をオンにできます。"}}}},
+    "plan.notice.count": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已安排 %@ 个提醒，下次 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Scheduled reminders %@ · Next %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已安排 %@ 個提醒，下次 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "設定済み %@ 件・次回 %@"}}}},
+    "plan.notice.failure": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "部分提醒未能安排，请在计划详情中重试。"}}, "en": {"stringUnit": {"state": "translated", "value": "Some reminders failed. Retry in plan details."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "部分提醒未能安排，請在計畫詳情中重試。"}}, "ja": {"stringUnit": {"state": "translated", "value": "一部の通知を設定できませんでした。プランの詳細で再試行してください。"}}}},
+    "plan.notice.blocked": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请在系统设置中允许糯米发送通知。"}}, "en": {"stringUnit": {"state": "translated", "value": "Allow Numi to send notifications in Settings."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請在系統設定中允許糯米傳送通知。"}}, "ja": {"stringUnit": {"state": "translated", "value": "設定でNumiの通知を許可してください。"}}}},
+    "plan.notice.permission": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "通知权限"}}, "en": {"stringUnit": {"state": "translated", "value": "Notification access"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "通知權限"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知の許可"}}}},
+    "plan.notice.denied": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "系统通知已关闭"}}, "en": {"stringUnit": {"state": "translated", "value": "Notifications off"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "系統通知已關閉"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知はオフです"}}}},
+    "plan.notice.allowed": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "系统通知已开启"}}, "en": {"stringUnit": {"state": "translated", "value": "Notifications allowed"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "系統通知已開啟"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知は許可されています"}}}},
+    "plan.notice.allow": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "允许通知"}}, "en": {"stringUnit": {"state": "translated", "value": "Allow notifications"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "允許通知"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知を許可"}}}},
+    "plan.notice.settings": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "去系统设置"}}, "en": {"stringUnit": {"state": "translated", "value": "Open Settings"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "前往系統設定"}}, "ja": {"stringUnit": {"state": "translated", "value": "設定を開く"}}}},
     "plan.notice.private": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "有一笔计划于 %@ 到期，请打开糯米查看。"}}, "en": {"stringUnit": {"state": "translated", "value": "A payment is due on %@. Open Numi for details."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "有一筆計畫於 %@ 到期，請開啟糯米查看。"}}, "ja": {"stringUnit": {"state": "translated", "value": "%@ に支払いがあります。糯米でご確認ください。"}}}},
     "plan.notice.details": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "%@ · %@，%@ 到期"}}, "en": {"stringUnit": {"state": "translated", "value": "%@ · %@ due on %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%@ · %@，%@ 到期"}}, "ja": {"stringUnit": {"state": "translated", "value": "%@・%@、支払日は %@"}}}},
     "ai.review.title": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "AI 草稿，请核对后保存"}}, "en": {"stringUnit": {"state": "translated", "value": "AI draft · Check before saving"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "AI 草稿，請核對後儲存"}}, "ja": {"stringUnit": {"state": "translated", "value": "AI下書き・確認して保存"}}}},
@@ -7839,7 +7862,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "分期还款提醒" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Installment due reminder" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Installments" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "分期還款提醒" } },
         "ja": { "stringUnit": { "state": "translated", "value": "分割払いの返済通知" } }
       }
@@ -7847,8 +7870,8 @@
     "setting.installment.reminder.days.desc": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在下一笔待还分期到期前通知你" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Get notified before your next unpaid installment is due." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按下次还款日提醒" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Next payment due" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "在下一筆待還分期到期前通知你" } },
         "ja": { "stringUnit": { "state": "translated", "value": "次の未払い分割払いの期日前に通知します。" } }
       }
@@ -7866,7 +7889,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "订阅扣费提醒" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Subscription billing reminder" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Subscriptions" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "訂閱扣款提醒" } },
         "ja": { "stringUnit": { "state": "translated", "value": "サブスク請求通知" } }
       }
@@ -7874,8 +7897,8 @@
     "setting.subscription.reminder.days.desc": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在订阅下一次扣费前通知你" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Get notified before your next subscription billing date." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按下次扣费日提醒" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Next billing date" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "在訂閱下一次扣款前通知你" } },
         "ja": { "stringUnit": { "state": "translated", "value": "次のサブスク請求日前に通知します。" } }
       }

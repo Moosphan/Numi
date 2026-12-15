@@ -277,7 +277,10 @@ struct RootShellView: View {
     }
 
     private func refreshPlanReminders(force: Bool = false) {
-        guard initializationError == nil, let data = try? store.reminderPlans() else { return }
+        guard initializationError == nil, let data = try? store.reminderPlans() else {
+            PlanReminderCenter.shared.plansUnavailable(protectPreviews: isLockEnabled || isAmountDisplayHidden || !reminderDetails)
+            return
+        }
         PlanReminderCenter.shared.refresh(subscriptions: data.subscriptions, plans: data.plans, periods: data.periods,
                                           locked: isLockEnabled, hideAmounts: isAmountDisplayHidden, force: force)
     }

@@ -899,7 +899,7 @@ public struct SettingsView: View {
 
     private func reminderLeadTimeText(_ days: Int) -> String {
         let key = ReminderLeadTime.displayLocalizationKey(for: days)
-        return days == 0 ? NumiLocalized.string(key) : NumiLocalized.string(key, days)
+        return days == 0 || days == 1 ? NumiLocalized.string(key) : NumiLocalized.string(key, days)
     }
 
     // MARK: - AI Config Helpers

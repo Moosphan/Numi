@@ -820,6 +820,119 @@ final class NumiUITests: XCTestCase {
         return row
     }
 
+    private func openPlanNotifications(in app: XCUIApplication) {
+        app.buttons["tab.settings"].tap()
+        let entry = app.buttons["settings.category.notifications"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        revealSettingsEntry(entry, in: app)
+        entry.tap()
+        XCTAssertTrue(app.scrollViews["scroll.settingsCategory.notifications"].waitForExistence(timeout: 5))
+    }
+
+    func testReminderSubscriptionWaitsForNextCycleAndPersistsChoice() {
+        let app = launchApp(arguments: ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.lockEnabled", "NO"])
+        let row = createMusicSubscription(in: app)
+        row.tap()
+        let toggle = app.switches["reminder.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        let status = app.staticTexts["reminder.status"]
+        XCTAssertTrue(status.label.contains("本期提醒时间已过"))
+        toggle.tap()
+        XCTAssertTrue(status.label.contains("本期暂无可用时间"))
+        app.terminate()
+        app.launch()
+        app.buttons["tab.plans"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { app.scrollViews["scroll.plansHome"].swipeUp() }
+        row.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    func testReminderInstallmentMenuAndTime() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
+        app.buttons["tab.plans"].tap()
+        let scroll = app.scrollViews["scroll.plansHome"]
+        let add = app.buttons["action.addInstallment.empty"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !add.isHittable { scroll.swipeUp() }
+        add.tap()
+        let name = app.textFields["input.installmentName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Camera")
+        let amount = app.textFields["input.installmentTotal"]
+        amount.tap()
+        amount.typeText("3600")
+        app.buttons["action.saveInstallment"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.installment.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { scroll.swipeUp() }
+        row.press(forDuration: 1)
+        let enable = app.buttons["开启到期提醒"]
+        XCTAssertTrue(enable.waitForExistence(timeout: 5))
+        enable.tap()
+        row.tap()
+        XCTAssertTrue(app.scrollViews["scroll.installmentDetail"].waitForExistence(timeout: 5))
+        let status = app.staticTexts["reminder.status"]
+        XCTAssertTrue(status.label.contains("下次提醒"))
+        XCTAssertEqual(app.switches["reminder.toggle"].value as? String, "1")
+        saveScreenshot(named: "reminder-detail")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        openPlanNotifications(in: app)
+        let summary = app.staticTexts["reminder.summary"]
+        XCTAssertTrue(summary.label.contains("已安排 1 个提醒"))
+        let before = summary.label
+        let days = app.buttons["settings.installmentReminderDays"]
+        days.tap()
+        app.buttons["提前 3 天"].tap()
+        XCTAssertNotEqual(summary.label, before)
+        XCTAssertTrue(app.buttons["settings.subscriptionReminderDays"].exists)
+        let time = app.buttons["reminder.time"]
+        let original = time.value as? String
+        time.tap()
+        XCTAssertTrue(app.buttons["reminder.timeCancel"].waitForExistence(timeout: 5))
+        app.pickerWheels.firstMatch.swipeUp()
+        app.buttons["reminder.timeCancel"].tap()
+        XCTAssertEqual(time.value as? String, original)
+        time.tap()
+        XCTAssertTrue(app.buttons["reminder.timeSave"].waitForExistence(timeout: 5))
+        app.pickerWheels.firstMatch.swipeUp()
+        app.buttons["reminder.timeSave"].tap()
+        XCTAssertNotEqual(time.value as? String, original)
+        let details = app.switches["reminder.details"]
+        XCTAssertEqual(details.value as? String, "0")
+        details.tap()
+        XCTAssertEqual(details.value as? String, "1")
+        saveScreenshot(named: "reminder-settings")
+    }
+
+    func testReminderPermissionAndProtectedPreviewInEnglish() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark", arguments: [
+            "-numi.test.notifications", "denied", "-app.privacy.hideAmounts", "YES", "-app.privacy.lockEnabled", "NO"
+        ])
+        openPlanNotifications(in: app)
+        XCTAssertTrue(app.buttons["reminder.openSettings"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["reminder.permission"].label, "Notifications off")
+        XCTAssertTrue(app.staticTexts["reminder.previewHint"].label.contains("due date"))
+        XCTAssertFalse(app.switches["reminder.details"].isEnabled)
+        saveScreenshot(named: "reminder-protected-en")
+    }
+
+    func testReminderRequestWithoutSubscribing() {
+        let app = launchApp(arguments: ["-numi.test.notifications", "undecided", "-app.privacy.lockEnabled", "NO"])
+        openPlanNotifications(in: app)
+        let allow = app.buttons["reminder.allow"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 5))
+        allow.tap()
+        XCTAssertEqual(app.staticTexts["reminder.permission"].label, "系统通知已开启")
+        XCTAssertTrue(app.staticTexts["reminder.summary"].label.contains("单独开启"))
+    }
+
     func testPicnicSubscriptionDetailToEdit() {
         let app = launchApp()
         let row = createMusicSubscription(in: app)

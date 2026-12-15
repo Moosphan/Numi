@@ -46,6 +46,7 @@ public final class PlanReminderCenter: ObservableObject {
     private let client: PlanNotificationClient
     private let defaults: UserDefaults
     private static let key = "app.reminders.enabledIDs"
+    private var protectWhileUnavailable = false
     private var revision = 0
     private var worker: Task<Void, Never>?
 
@@ -64,6 +65,16 @@ public final class PlanReminderCenter: ObservableObject {
             minute: int(PlanReminderPreferences.minute, fallback: 540),
             showDetails: defaults.bool(forKey: PlanReminderPreferences.details), locked: locked, hideAmounts: hideAmounts)
         update(PlanReminderSchedule(subscriptions: subscriptions, plans: plans, periods: periods, options: options), force: force)
+    }
+
+    /// Stop using the previous snapshot on read failure. Never interpret this as an empty ledger.
+    public func plansUnavailable(protectPreviews: Bool) {
+        schedule = nil
+        protectWhileUnavailable = protectPreviews
+        scheduled = [:]
+        requesting = []
+        failed = enabled
+        reconcile()
     }
 
     func update(_ value: PlanReminderSchedule, force: Bool = false) {
@@ -122,10 +133,20 @@ public final class PlanReminderCenter: ObservableObject {
         }
         guard revision == pass else { return }
         access = permission
-        guard let schedule else { return }
+        guard schedule != nil || protectWhileUnavailable else { return }
         let pending = await client.pending()
         let delivered = await client.delivered()
         guard revision == pass else { return }
+        guard let schedule else {
+            // Retain legacy opt-ins even if their detailed requests must be removed before the first successful read.
+            if defaults.object(forKey: Self.key) == nil && !pending.isEmpty {
+                enabled = Set(pending.keys)
+                persist()
+            }
+            client.removePending(Set(pending.filter { !$0.value.anonymous }.keys))
+            client.removeDelivered(Set(delivered.filter { !$0.value }.keys))
+            return
+        }
 
         // The old build stored no switches. Inherit only requests already on
         // this device, once. An empty saved list means the user turned all off.

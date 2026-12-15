@@ -631,11 +631,7 @@ public struct PlansView: View {
                     }
                 }
 
-                Button {
-                    PlanReminderCenter.shared.setEnabled(true, for: .subscription(sub.id))
-                } label: {
-                    Label(NumiLocalized.string("subscription.reminder.enable"), picnicSymbol: "bell.badge")
-                }
+                PlanReminderMenuAction(id: .subscription(sub.id))
 
                 Button {
                     pendingSkipSubscription = sub
@@ -754,6 +750,7 @@ public struct PlansView: View {
         .numiCard()
         }
         .buttonStyle(NumiPressStyle())
+        .accessibilityIdentifier("plans.installment.\(plan.id.uuidString)")
         .contextMenu {
             Button {
                 selectedInstallmentPlan = plan
@@ -768,11 +765,7 @@ public struct PlansView: View {
             }
 
             if periods.contains(where: { $0.planID == plan.id && !$0.isPaid && !$0.isSkipped }) {
-                Button {
-                    PlanReminderCenter.shared.setEnabled(true, for: .installment(plan.id))
-                } label: {
-                    Label(NumiLocalized.string("installment.reminder.enable"), picnicSymbol: "bell.badge")
-                }
+                PlanReminderMenuAction(id: .installment(plan.id))
             }
 
             Button {
@@ -1975,6 +1968,8 @@ private struct SubscriptionDetailView: View {
                 .padding(NumiSpacing.s5)
                 .numiCard()
 
+                PlanReminderRow(id: .subscription(subscription.id))
+
                 // Delete button
                 Button {
                     showDeleteConfirm = true
@@ -2080,6 +2075,47 @@ private struct InstallmentDetailView: View {
         periods.filter { $0.isPaid }.count
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var periodLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: NumiSpacing.s1))
+            : AnyLayout(HStackLayout(spacing: NumiSpacing.s2))
+    }
+
+    private func periodSummary(_ period: InstallmentPeriod) -> some View {
+        let pending = !period.isPaid && !period.isSkipped
+        let overdue = pending && period.isOverdue()
+        let status = period.isPaid ? "installment.paid" : (period.isSkipped ? "installment.skipped" : "installment.pending")
+        let date = Text(period.dueDate.numiFormatted(.dateTime.year().month().day()))
+            .font(NumiFont.footnote)
+            .foregroundStyle(NumiColor.textSecondary)
+        return VStack(alignment: .leading, spacing: NumiSpacing.s1) {
+            HStack(spacing: NumiSpacing.s2) {
+                Text(NumiLocalized.string("installment.period.n", period.periodIndex + 1))
+                    .font(NumiFont.bodyStrong)
+                    .foregroundStyle(period.isPaid ? NumiColor.textTertiary : NumiColor.textPrimary)
+                Text(NumiLocalized.string(status))
+                    .numiBadge(tint: period.isPaid ? NumiColor.positiveText : (overdue ? NumiColor.negativeText : NumiColor.textSecondary),
+                               fill: period.isPaid ? NumiColor.positiveBackground : (overdue ? NumiColor.negativeBackground : NumiColor.surfaceCardSubtle))
+            }
+            if pending {
+                let amount = Text(privacyAmountDisplayPolicy.display(plan.amount(for: period.periodIndex)))
+                    .font(NumiFont.footnote).monospacedDigit()
+                    .foregroundStyle(NumiColor.textPrimary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: NumiSpacing.s2) { amount; date }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 2) { amount; date }
+                }
+            } else {
+                date
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
@@ -2132,6 +2168,8 @@ private struct InstallmentDetailView: View {
                 .padding(NumiSpacing.s5)
                 .numiCard()
 
+                PlanReminderRow(id: .installment(plan.id))
+
                 // Periods list
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     Text(NumiLocalized.string("installment.details"))
@@ -2140,7 +2178,7 @@ private struct InstallmentDetailView: View {
 
                     VStack(spacing: 0) {
                         ForEach(Array(sortedPeriods.enumerated()), id: \.element.id) { index, period in
-                            HStack(spacing: NumiSpacing.s3) {
+                            periodLayout {
                                 Button {
                                     var updated = period
                                     if period.isSkipped {
@@ -2152,65 +2190,46 @@ private struct InstallmentDetailView: View {
                                     }
                                     onUpdatePeriod(updated)
                                 } label: {
-                                    HStack(spacing: NumiSpacing.s3) {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(NumiLocalized.string("installment.period.n", period.periodIndex + 1))
-                                                .font(NumiFont.bodyStrong)
-                                            if !period.isPaid && !period.isSkipped {
-                                                Text(privacyAmountDisplayPolicy.display(plan.amount(for: period.periodIndex)))
-                                                    .font(NumiFont.caption).monospacedDigit()
-                                            }
-                                        }
-                                        .foregroundStyle(period.isPaid ? NumiColor.textTertiary : NumiColor.textPrimary)
-
-                                        Spacer()
-
-                                        Text(period.dueDate.numiFormatted(.dateTime.year().month().day()))
-                                            .font(NumiFont.bodySmall)
-                                            .foregroundStyle(NumiColor.textTertiary)
-
-                                        let overdue = !period.isPaid && !period.isSkipped && period.isOverdue()
-                                        Text(period.isPaid ? NumiLocalized.string("installment.paid") : (period.isSkipped ? NumiLocalized.string("installment.skipped") : NumiLocalized.string("installment.pending")))
-                                            .numiBadge(tint: period.isPaid ? NumiColor.positiveText : (overdue ? NumiColor.negativeText : NumiColor.textSecondary),
-                                                       fill: period.isPaid ? NumiColor.positiveBackground : (overdue ? NumiColor.negativeBackground : NumiColor.surfaceCardSubtle))
-                                    }
+                                    periodSummary(period)
                                 }
                                 .buttonStyle(NumiPressStyle())
                                 .accessibilityIdentifier("installment.period.\(period.periodIndex).toggle")
 
                                 if !period.isPaid && !period.isSkipped && period.transactionID == nil {
-                                    Button {
-                                        editingPeriod = period
-                                    } label: {
-                                        NumiSymbol(systemName: "calendar.badge.clock", size: 22)
-                                            .foregroundStyle(NumiColor.textSecondary)
-                                            .frame(width: 44, height: 44)
-                                    }
-                                    .buttonStyle(NumiPressStyle())
-                                    .accessibilityLabel(NumiLocalized.string("installment.adjust.date"))
-                                    .accessibilityIdentifier("installment.period.\(period.periodIndex).adjustDate")
+                                    HStack(spacing: 0) {
+                                        Button {
+                                            editingPeriod = period
+                                        } label: {
+                                            NumiSymbol(systemName: "calendar.badge.clock", size: 22)
+                                                .foregroundStyle(NumiColor.textSecondary)
+                                                .frame(width: 44, height: 44)
+                                        }
+                                        .buttonStyle(NumiPressStyle())
+                                        .accessibilityLabel(NumiLocalized.string("installment.adjust.date"))
+                                        .accessibilityIdentifier("installment.period.\(period.periodIndex).adjustDate")
 
-                                    Button {
-                                        recordingPeriod = period
-                                    } label: {
-                                        NumiSymbol(systemName: "checkmark.circle", size: 21)
-                                            .foregroundStyle(NumiColor.accentDeep)
-                                            .frame(width: 44, height: 44)
-                                    }
-                                    .buttonStyle(NumiPressStyle())
-                                    .accessibilityLabel(NumiLocalized.string("installment.record.payment"))
-                                    .accessibilityIdentifier("installment.period.\(period.periodIndex).record")
+                                        Button {
+                                            recordingPeriod = period
+                                        } label: {
+                                            NumiSymbol(systemName: "checkmark.circle", size: 21)
+                                                .foregroundStyle(NumiColor.accentDeep)
+                                                .frame(width: 44, height: 44)
+                                        }
+                                        .buttonStyle(NumiPressStyle())
+                                        .accessibilityLabel(NumiLocalized.string("installment.record.payment"))
+                                        .accessibilityIdentifier("installment.period.\(period.periodIndex).record")
 
-                                    Button {
-                                        onSkipPeriod(period)
-                                    } label: {
-                                        NumiSymbol(systemName: "minus.circle", size: 21)
-                                            .foregroundStyle(NumiColor.textSecondary)
-                                            .frame(width: 44, height: 44)
+                                        Button {
+                                            onSkipPeriod(period)
+                                        } label: {
+                                            NumiSymbol(systemName: "minus.circle", size: 21)
+                                                .foregroundStyle(NumiColor.textSecondary)
+                                                .frame(width: 44, height: 44)
+                                        }
+                                        .buttonStyle(NumiPressStyle())
+                                        .accessibilityLabel(NumiLocalized.string("installment.skip"))
+                                        .accessibilityIdentifier("installment.period.\(period.periodIndex).skip")
                                     }
-                                    .buttonStyle(NumiPressStyle())
-                                    .accessibilityLabel(NumiLocalized.string("installment.skip"))
-                                    .accessibilityIdentifier("installment.period.\(period.periodIndex).skip")
                                 }
                             }
                             .padding(.horizontal, NumiSpacing.s4)
