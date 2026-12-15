@@ -810,7 +810,7 @@ private struct AddRecordEntryContent: View {
                         .font(NumiFont.amountLarge)
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.58)
+                        .minimumScaleFactor(inputState.expression.count > 10 ? 0.38 : 0.58)
                     NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
                         .font(NumiFont.rounded(size: 11, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)

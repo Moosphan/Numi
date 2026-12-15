@@ -8,11 +8,14 @@ enum PicnicScene: Int {
 /// Keep the text in its own column so long currencies never underlap the illustration.
 struct NumiPicnicHeader<Content: View>: View {
     let scene: PicnicScene
+    var reservesFullWidth = false
     @ViewBuilder let content: () -> Content
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var entered = false
+
+    private var showsArt: Bool { !reservesFullWidth && !typeSize.isAccessibilitySize }
 
     static func skyIcon(hour: Int, dark: Bool) -> String {
         if dark || hour < 6 || hour >= 19 { return "moon" }
@@ -22,11 +25,11 @@ struct NumiPicnicHeader<Content: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
             content()
-                .padding(.leading, 16).padding(.trailing, typeSize.isAccessibilitySize ? 16 : 6)
+                .padding(.leading, 16).padding(.trailing, showsArt ? 6 : 16)
                 .padding(.top, scene == .ledger ? 6 : 12).padding(.bottom, scene == .ledger ? 28 : 35)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-            if !typeSize.isAccessibilitySize {
+            if showsArt {
                 Color.clear.frame(width: 124, height: 120)
             }
         }
@@ -38,7 +41,7 @@ struct NumiPicnicHeader<Content: View>: View {
         }
         .background(NumiColor.sky)
         .overlay(alignment: .bottomTrailing) {
-            if !typeSize.isAccessibilitySize {
+            if showsArt {
                 PicnicArt.image("scene\(scene.rawValue)").resizable().scaledToFit()
                     .frame(width: 124).padding(.bottom, 7)
                     .scaleEffect(entered || reduce ? 1 : 0.9, anchor: .bottom)
@@ -48,7 +51,7 @@ struct NumiPicnicHeader<Content: View>: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if !typeSize.isAccessibilitySize {
+            if showsArt {
                 TimelineView(.everyMinute) { context in
                     let hour = Calendar.current.component(.hour, from: context.date)
                     PicnicIcon(name: Self.skyIcon(hour: hour, dark: theme.colorScheme == .dark), size: 24)
@@ -73,8 +76,15 @@ struct NumiCashflowHeader: View {
     private var prefix: String { analysis ? "insights" : "home" }
 
     var body: some View {
+        let expense = privacy.display(summary.expense)
+        let income = privacy.display(summary.income)
+        let balance = privacy.display(summary.balance)
+        let longMetrics = max(income.count, balance.count) > (analysis ? 12 : 16)
+        let layout = longMetrics
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 12) {
-            NumiPicnicHeader(scene: analysis ? .analysis : .ledger) {
+            NumiPicnicHeader(scene: analysis ? .analysis : .ledger, reservesFullWidth: expense.count > 14) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 3) {
                         Text(NumiLocalized.string(analysis ? "insight.expense" : "record.expense"))
@@ -88,13 +98,13 @@ struct NumiCashflowHeader: View {
                         .accessibilityAddTraits(hidden ? .isSelected : [])
                         .accessibilityIdentifier(prefix + ".hideAmounts")
                     }
-                    value(privacy.display(summary.expense), "expense", large: true)
+                    value(expense, "expense", large: true)
                 }
             }
-            HStack(spacing: 8) {
-                metric(analysis ? "insight.income" : "record.income", privacy.display(summary.income), "income")
+            layout {
+                metric(analysis ? "insight.income" : "record.income", income, "income")
                 Divider()
-                metric("insight.balance", privacy.display(summary.balance), "balance")
+                metric("insight.balance", balance, "balance")
                 if analysis {
                     Divider()
                     metric("insight.record.count", String(summary.recordCount), "recordCount")
@@ -117,7 +127,7 @@ struct NumiCashflowHeader: View {
     private func value(_ amount: String, _ key: String, large: Bool = false) -> some View {
         Text(amountsUnavailable && key != "recordCount" && !privacy.isHidden ? "—" : amount)
             .font(NumiFont.rounded(size: large ? 35 : 18, weight: .bold).monospacedDigit())
-            .lineLimit(1).minimumScaleFactor(0.42)
+            .lineLimit(1).minimumScaleFactor(amount.count > 14 ? 0.28 : 0.42)
             .contentTransition(.numericText())
             .animation(privacy.isHidden || reduce ? nil : .easeOut(duration: 0.24), value: amount)
             .accessibilityIdentifier("summary.\(prefix).\(key).value")

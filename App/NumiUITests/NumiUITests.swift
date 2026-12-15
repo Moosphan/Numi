@@ -53,6 +53,38 @@ final class NumiUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥27.00")
     }
 
+    func testPinnedTemplateSurvivesRelaunchAndCreatesIndependentExpense() {
+        let app = launchApp()
+        addFoodExpense(in: app)
+        XCTAssertTrue(recordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        func templates(in application: XCUIApplication) {
+            tapAddRecord(in: application)
+            let open = application.buttons["action.recordTemplates"]
+            XCTAssertTrue(open.waitForExistence(timeout: 5))
+            open.tap()
+        }
+        templates(in: app)
+        let pin = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.pinTemplate.'")).firstMatch
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        let id = pin.identifier
+        pin.tap()
+        XCTAssertTrue(app.staticTexts["已置顶"].waitForExistence(timeout: 5))
+        app.terminate()
+        let restored = launchApp()
+        templates(in: restored)
+        XCTAssertTrue(restored.staticTexts["已置顶"].waitForExistence(timeout: 5))
+        restored.buttons[id.replacingOccurrences(of: "pinTemplate", with: "useTemplate")].tap()
+        let save = restored.buttons["action.submitRecord"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let undo = restored.buttons["action.undoSave"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 4))
+        XCTAssertEqual(restored.staticTexts["summary.home.expense.value"].label, "¥24.00")
+        undo.tap()
+        XCTAssertEqual(restored.staticTexts["summary.home.expense.value"].label, "¥12.00")
+    }
+
     func testFindCategoryAndRestoreAIEntry() {
         let app = launchApp()
         tapAddRecord(in: app)
@@ -264,6 +296,26 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(original.waitForExistence(timeout: 5))
         XCTAssertTrue(original.isSelected)
         app.buttons["settings.ai.cancel"].tap()
+    }
+
+    func testLongNoteAndLargeAmountRemainReadableAndPrivate() {
+        let app = launchApp()
+        let note = String(repeating: "Weekend trip ", count: 5) + "receipt"
+        let digits = "123456789012"
+        addExpense(in: app, categoryName: "餐饮", amountDigits: digits.map(String.init), note: note)
+        let row = recordElement("餐饮", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        let expense = app.staticTexts["summary.home.expense.value"]
+        XCTAssertEqual(expense.label, "¥123,456,789,012.00")
+        XCTAssertTrue(row.label.contains("receipt"))
+        XCTAssertTrue(row.label.contains(expense.label))
+        XCTAssertTrue(app.frame.contains(expense.frame))
+        XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.maxX)
+        saveScreenshot(named: "large-amount-note")
+        app.buttons["home.hideAmounts"].tap()
+        XCTAssertEqual(expense.label, "••••")
+        XCTAssertFalse(row.label.contains("123,456"))
+        app.buttons["home.hideAmounts"].tap()
     }
 
     func testAccessibilityTextAndPeriodPanel() {

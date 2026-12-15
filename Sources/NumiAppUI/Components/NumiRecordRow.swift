@@ -36,7 +36,10 @@ public struct NumiRecordRow: View {
     }
 
     public var body: some View {
-        let layout = typeSize.isAccessibilitySize
+        let amount = amountText
+        let secondaryText = self.secondaryText
+        let stacked = typeSize.isAccessibilitySize || amount.count > 16
+        let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: NumiSpacing.s3))
         return layout {
@@ -54,13 +57,13 @@ public struct NumiRecordRow: View {
                 }
             }
 
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
+            if !stacked { Spacer(minLength: 2) }
 
-            Text(amountText)
+            Text(amount)
                 .font(NumiFont.bodyStrong.monospacedDigit())
                 .foregroundStyle(amountColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.56)
+                .minimumScaleFactor(stacked ? 0.35 : 0.56)
                 .layoutPriority(1)
                 .accessibilityIdentifier(amountAccessibilityIdentifier)
         }
@@ -69,7 +72,7 @@ public struct NumiRecordRow: View {
         .frame(minHeight: style == .grouped ? 66 : nil)
         .background(rowBackground)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilitySummary)
+        .accessibilityLabel([categoryName, secondaryText, amount].compactMap { $0 }.joined(separator: "，"))
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 
@@ -119,14 +122,6 @@ public struct NumiRecordRow: View {
             return NumiColor.textSecondary
         }
     }
-
-    private var accessibilitySummary: String {
-        if let secondaryText, !secondaryText.isEmpty {
-            return "\(categoryName)，\(secondaryText)，\(amountText)"
-        }
-        return "\(categoryName)，\(amountText)"
-    }
-
 }
 
 extension NumiRecordRow.Style {
