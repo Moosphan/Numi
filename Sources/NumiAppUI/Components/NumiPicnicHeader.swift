@@ -40,6 +40,11 @@ struct NumiPicnicHeader<Content: View>: View {
                     .rotationEffect(.degrees(entered || reduce ? 0 : -5))
                     .animation(NumiMotion.feedback(reduce: reduce), value: entered)
                     .allowsHitTesting(false)
+                if theme.colorScheme == .dark {
+                    PicnicIcon(name: "moon", size: 27)
+                        .offset(x: -17, y: scene == .ledger ? -88 : -99)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
         }
         .clipShape(NumiPaperShape(radius: 21))

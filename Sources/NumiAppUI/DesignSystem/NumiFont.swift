@@ -59,7 +59,7 @@ public enum NumiFont {
             } else {
                 appearance.configureWithDefaultBackground()
             }
-            appearance.largeTitleTextAttributes = [.font: scaled(32, .largeTitle)]
+            appearance.largeTitleTextAttributes = [.font: scaled(30, .largeTitle)]
             appearance.titleTextAttributes = [.font: scaled(18, .headline)]
             for buttons in [appearance.buttonAppearance, appearance.doneButtonAppearance, appearance.backButtonAppearance] {
                 for state in [buttons.normal, buttons.highlighted, buttons.disabled, buttons.focused] {

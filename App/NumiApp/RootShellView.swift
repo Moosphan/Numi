@@ -196,6 +196,7 @@ struct RootShellView: View {
             consumePendingLanguageToastIfNeeded()
             CloudSyncSharedPreference.setCurrentLedgerID(currentLedger?.id)
         }
+        .sensoryFeedback(.success, trigger: undoableSave?.id) { _, id in id != nil && !reduceMotion }
         .onChange(of: isAddingRecord) { _, adding in
             if adding { undoableSave = nil }
         }
@@ -637,6 +638,7 @@ struct RootShellView: View {
                     isAddingRecord = true
                 },
                 onEdit: { transaction in
+                    undoableSave = nil
                     editingTransactionID = transaction.id
                 },
                 onShare: { transaction in
@@ -644,6 +646,7 @@ struct RootShellView: View {
                 },
                 onDelete: { transaction in
                     do {
+                        undoableSave = nil
                         try store.softDeleteTransaction(id: transaction.id)
                         lastDeletedTransactionID = transaction.id
                     } catch {
@@ -2128,7 +2131,7 @@ struct RootShellView: View {
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(NumiColor.textSecondary.opacity(0.25)))
         .padding(.bottom, 100)
         .transition(reduceMotion ? .identity : .scale(scale: 0.92).combined(with: .opacity))
-        .sensoryFeedback(.success, trigger: saved.id) { _, _ in !reduceMotion }
+        .accessibilityElement(children: .contain)
         .task(id: saved.id) {
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
             guard undoableSave?.id == saved.id else { return }

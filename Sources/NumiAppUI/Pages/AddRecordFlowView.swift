@@ -217,7 +217,7 @@ public struct AddRecordFlowView: View {
 
     private var categorySearch: some View {
         HStack(spacing: NumiSpacing.s2) {
-            Image(systemName: "magnifyingglass")
+            NumiSymbol(systemName: "magnifyingglass", size: 21)
                 .foregroundStyle(NumiColor.textSecondary)
             TextField(NumiLocalized.string("record.category.search"), text: $query)
                 .focused($searching)
@@ -299,7 +299,7 @@ public struct AddRecordFlowView: View {
                     searching = false
                     isAIQuickRecordComposerPresented = true
                 } label: {
-                    Label(NumiLocalized.string("ai.quickRecord.title"), systemImage: "sparkles")
+                    HStack { PicnicIcon(name: "sticker21", size: 22); Text(NumiLocalized.string("ai.quickRecord.title")) }
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(NumiPaper(fill: NumiColor.sky, radius: 16))
                 }
@@ -310,7 +310,7 @@ public struct AddRecordFlowView: View {
                 searching = false
                 showingTemplates = true
             } label: {
-                Label(NumiLocalized.string("record.templates.title"), systemImage: "doc.on.doc")
+                HStack { PicnicIcon(name: "sticker28", size: 22); Text(NumiLocalized.string("record.templates.title")) }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(NumiPaper(fill: NumiColor.controlFill, radius: 16))
             }

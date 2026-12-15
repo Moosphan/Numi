@@ -98,6 +98,7 @@ public struct TransactionsHomeView: View {
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
     @State private var pendingDelete: NumiCore.Transaction?
+    @State private var undoID: UUID?
     @State private var showsUndo = false
     @State private var showsPeriodPicker = false
     @State private var showsLedgerPicker = false
@@ -187,16 +188,20 @@ public struct TransactionsHomeView: View {
                     destructive: true, identifier: "action.confirmDeleteRecord",
                     action: { [pendingDelete] in
                         guard let transaction = pendingDelete else { return }
-                        onDelete(transaction)
-                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = true }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = false }
+                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                            onDelete(transaction)
+                            undoID = transaction.id
+                            showsUndo = true
                         }
                     }
                 )
 
             if showsUndo {
                 undoBar
+                    .task(id: undoID) {
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = false }
+                    }
                     .padding(.horizontal, NumiSpacing.s5)
                     .padding(.bottom, 152)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -357,6 +362,7 @@ public struct TransactionsHomeView: View {
                         let isLast = index == section.rows.count - 1
 
                         transactionRow(row)
+                            .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
 
                         if !isLast {
                             NumiInsetDivider()
@@ -428,8 +434,10 @@ public struct TransactionsHomeView: View {
                 .foregroundStyle(NumiColor.textPrimary)
             Spacer()
             Button {
-                onUndoDelete()
-                showsUndo = false
+                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                    onUndoDelete()
+                    showsUndo = false
+                }
             } label: {
                 Text(NumiLocalized.string("record.undo"))
                     .font(NumiFont.bodyStrong)

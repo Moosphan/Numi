@@ -29,6 +29,13 @@ def strings(value):
 
 def characters():
     codes = set(range(32, 256))
+    # Cover common names and notes independently of the bundled translations.
+    # GB 2312 levels one and two, plus kana and the transfer arrow.
+    for lead in range(0xB0, 0xF8):
+        for trail in range(0xA1, 0xFF):
+            codes.update(map(ord, bytes([lead, trail]).decode("gb2312", errors="ignore")))
+    codes.update(range(0x3041, 0x3100))
+    codes.add(0x2192)
     for start, end in [(0x2000, 0x2070), (0x20a0, 0x20d0), (0x3000, 0x3100), (0xff01, 0xffef)]:
         codes.update(range(start, end))
     codes.update(map(ord, "−〇一二三四五六七八九十百千万亿年月日周星期上午下午"))

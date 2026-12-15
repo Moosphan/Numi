@@ -2,6 +2,7 @@ import SwiftUI
 import NumiCore
 
 public struct NumiRecordRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     public enum Style {
         case card
@@ -35,7 +36,10 @@ public struct NumiRecordRow: View {
     }
 
     public var body: some View {
-        HStack(spacing: NumiSpacing.s3) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: NumiSpacing.s3))
+        return layout {
             CategoryIconView(iconName: iconName, size: style == .grouped ? NumiGroupedListMetrics.groupedIconFrame : 36)
 
             VStack(alignment: .leading, spacing: NumiSpacing.s1) {
@@ -50,13 +54,14 @@ public struct NumiRecordRow: View {
                 }
             }
 
-            Spacer(minLength: NumiSpacing.s3)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
 
             Text(amountText)
                 .font(NumiFont.bodyStrong.monospacedDigit())
                 .foregroundStyle(amountColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
+                .minimumScaleFactor(0.56)
+                .layoutPriority(1)
                 .accessibilityIdentifier(amountAccessibilityIdentifier)
         }
         .padding(.horizontal, style == .grouped ? NumiGroupedListMetrics.rowHorizontalPadding : 14)

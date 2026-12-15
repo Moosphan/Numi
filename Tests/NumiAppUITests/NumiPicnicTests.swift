@@ -51,7 +51,7 @@ final class NumiPicnicTests: XCTestCase {
         for name in NumiFont.faces {
             let font = CTFontCreateWithName(name as CFString, 18, nil)
             XCTAssertEqual(CTFontCopyPostScriptName(font) as String, name)
-            let text = Array("记账明细分类管理计划设置我的预算银行卡記帳明細Numi Pro−¥12,345.67".utf16)
+            let text = Array("记账明细分类管理计划设置我的预算银行卡記帳明細咖啡午餐→超市咖喱カフェありがとうNumi Pro−¥12,345.67".utf16)
             var glyphs = [CGGlyph](repeating: 0, count: text.count)
             XCTAssertTrue(CTFontGetGlyphsForCharacters(font, text, &glyphs, text.count))
         }

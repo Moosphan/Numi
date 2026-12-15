@@ -1518,6 +1518,36 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["io.import.restorePrevious"].waitForExistence(timeout: 5))
     }
 
+    func testPicnicPaletteGallery() {
+        for theme in ["default", "brandWarm", "ocean", "iris"] {
+            for mode in ["light", "dark"] {
+                // Appearance seeds are intentionally consumed once per isolated store.
+                uiTestStoreID = UUID().uuidString
+                let app = launchApp(seedProfile: "screenshot_showcase", theme: theme, mode: mode)
+                let appearance = app.staticTexts["app.theme.active"]
+                XCTAssertTrue(appearance.waitForExistence(timeout: 6))
+                XCTAssertEqual(appearance.label, theme)
+                XCTAssertEqual(appearance.value as? String, mode)
+                let prefix = "palette-\(theme)-\(mode)-"
+                for tab in ["transactions", "insights", "plans", "settings"] {
+                    let button = app.buttons["tab." + tab]
+                    if tab != "transactions" { button.tap() }
+                    XCTAssertTrue(button.isSelected)
+                    XCTAssertEqual(appearance.value as? String, mode)
+                    saveScreenshot(named: prefix + tab)
+                }
+                tapAddRecord(in: app)
+                let category = categoryButton("餐饮", in: app)
+                XCTAssertTrue(category.waitForExistence(timeout: 5))
+                saveScreenshot(named: prefix + "categories")
+                category.tap()
+                XCTAssertTrue(app.buttons["keypad.1"].waitForExistence(timeout: 5))
+                saveScreenshot(named: prefix + "editor")
+                app.terminate()
+            }
+        }
+    }
+
     func testCaptureScreenshotShowcaseGallery() throws {
         let app = launchApp(seedProfile: "screenshot_showcase", theme: "default", mode: "light")
 
