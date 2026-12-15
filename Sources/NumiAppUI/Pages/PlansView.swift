@@ -14,6 +14,8 @@ public struct BudgetCardModel: Identifiable, Equatable {
     public let categoryID: UUID?
     public let accountID: UUID?
     public let scopeName: String?
+    let outlook: BudgetOutlook?
+    let unavailable: Bool
 
     public init(
         period: BudgetPeriod,
@@ -27,7 +29,9 @@ public struct BudgetCardModel: Identifiable, Equatable {
         persistedBudgetID: UUID? = nil,
         categoryID: UUID? = nil,
         accountID: UUID? = nil,
-        scopeName: String? = nil
+        scopeName: String? = nil,
+        outlook: BudgetOutlook? = nil,
+        unavailable: Bool = false
     ) {
         self.period = period
         self.amount = amount
@@ -41,6 +45,8 @@ public struct BudgetCardModel: Identifiable, Equatable {
         self.categoryID = categoryID
         self.accountID = accountID
         self.scopeName = scopeName
+        self.outlook = outlook
+        self.unavailable = unavailable
     }
 
     public static func defaultID(for period: BudgetPeriod) -> UUID {
@@ -51,10 +57,7 @@ public struct BudgetCardModel: Identifiable, Equatable {
     }
 
     public var availableAmount: Money {
-        Money(
-            minorUnits: amount.minorUnits + carriedOverAmount.minorUnits,
-            currencyCode: amount.currencyCode
-        )
+        (try? amount.adding(carriedOverAmount)) ?? amount
     }
 }
 
@@ -327,19 +330,24 @@ public struct PlansView: View {
         }
     }
 
+    @State private var nextWeekOnly = false
+
     private var cashflowForecastSection: some View {
+        let today = Calendar.current.startOfDay(for: Date())
+        let days = nextWeekOnly ? 7 : forecastHorizon.rawValue
+        let end = Calendar.current.date(byAdding: .day, value: days, to: today) ?? today
         let forecast = UpcomingPlanCashflowForecast.make(
             subscriptions: subscriptions,
             installmentPlans: installmentPlans,
             installmentPeriods: installmentPeriods,
-            from: Date(),
-            through: forecastEndDate,
+            from: today,
+            through: Date(timeIntervalSinceReferenceDate: end.timeIntervalSinceReferenceDate.nextDown),
             currencyCode: defaultCurrencyCode
         )
 
         return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             PlanSectionHeader(
-                title: NumiLocalized.string("plans.forecast.title.days", Int64(forecastHorizon.rawValue)),
+                title: NumiLocalized.string("plans.forecast.title.days", Int64(days)),
                 trailingText: "Pro",
                 accessibilityIdentifier: "plans.section.cashflowForecast"
             )
@@ -347,6 +355,9 @@ public struct PlansView: View {
             switch membership.decision(for: .openAdvancedPlans) {
             case .granted:
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                    NumiTabs(selection: $nextWeekOnly, values: [true, false], prefix: "forecast.week.") { week in
+                        NumiLocalized.string("pace.days", week ? 7 : forecastHorizon.rawValue)
+                    }
                     Label(NumiLocalized.string("plans.forecast.total", defaultCurrencyCode), systemImage: "calendar.badge.clock")
                         .font(NumiFont.caption)
                         .foregroundStyle(NumiColor.textSecondary)
@@ -366,7 +377,7 @@ public struct PlansView: View {
                         if forecast.excludedCurrencyItemCount > 0 {
                             Text(NumiLocalized.string(
                                 "plans.forecast.excluded.only.days",
-                                Int64(forecastHorizon.rawValue),
+                                Int64(days),
                                 Int64(forecast.excludedCurrencyItemCount),
                                 defaultCurrencyCode
                             ))
@@ -378,7 +389,7 @@ public struct PlansView: View {
                                 .foregroundStyle(NumiColor.textSecondary)
                         }
                     } else {
-                        ForEach(forecast.items.prefix(3)) { item in
+                        ForEach(forecast.items.prefix(nextWeekOnly ? forecast.items.count : 3)) { item in
                             HStack(spacing: NumiSpacing.s2) {
                                 NumiSymbol(systemName: item.kind == .subscription ? "repeat" : "creditcard", size: 22)
                                     .font(NumiFont.rounded(size: 13, weight: .semibold))
@@ -400,7 +411,7 @@ public struct PlansView: View {
                             .accessibilityElement(children: .combine)
                         }
 
-                        if forecast.items.count > 3 {
+                        if !nextWeekOnly && forecast.items.count > 3 {
                             Text(NumiLocalized.string(
                                 "plans.forecast.showing.nearest",
                                 Int64(forecast.items.count),
@@ -441,10 +452,6 @@ public struct PlansView: View {
                 .accessibilityHint(NumiLocalized.string("theme.requires.pro.hint"))
             }
         }
-    }
-
-    private var forecastEndDate: Date {
-        Calendar.current.date(byAdding: .day, value: forecastHorizon.rawValue, to: Date()) ?? Date()
     }
 
     private var forecastHorizon: PlanForecastHorizon {
@@ -853,19 +860,12 @@ private struct BudgetProgressCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             topRow
-            if style == .hero {
-                NumiPicnicHeader(scene: .savings) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(remainingLabel).font(NumiFont.bodySmall)
-                        Text(privacyAmountDisplayPolicy.display(model.status.remaining))
-                            .font(NumiFont.amountLarge).lineLimit(1).minimumScaleFactor(0.48)
-                            .foregroundStyle(remainingColor)
-                            .accessibilityIdentifier("budget.\(model.period.rawValue).remaining")
-                    }
-                }
+            if model.unavailable {
+                Label(NumiLocalized.string("currency.summary.unavailable"), systemImage: "exclamationmark.triangle")
+                    .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+            } else {
+                budgetContent
             }
-            amountBlock
-            progressBlock
         }
         .padding(style == .hero ? 0 : NumiSpacing.s4)
         .background {
@@ -873,6 +873,25 @@ private struct BudgetProgressCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityIdentifier ?? "budget.card.\(model.period.rawValue)")
+    }
+
+    @ViewBuilder private var budgetContent: some View {
+        if style == .hero {
+            NumiPicnicHeader(scene: .savings) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(remainingLabel).font(NumiFont.bodySmall)
+                    Text(privacyAmountDisplayPolicy.display(model.status.remaining))
+                        .font(NumiFont.amountLarge).lineLimit(1).minimumScaleFactor(0.48)
+                        .foregroundStyle(remainingColor)
+                        .accessibilityIdentifier("budget.\(model.period.rawValue).remaining")
+                }
+            }
+        }
+        amountBlock
+        if !privacyAmountDisplayPolicy.isHidden { progressBlock }
+        if style == .hero, model.isEnabled, let outlook = model.outlook, !privacyAmountDisplayPolicy.isHidden {
+            BudgetGuidance(outlook: outlook, nearLimit: progress >= 0.85)
+        }
     }
 
     private var topRow: some View {
@@ -889,7 +908,7 @@ private struct BudgetProgressCard: View {
                     Text(title)
                         .font(style == .hero ? NumiFont.bodyStrong : NumiFont.body)
                         .foregroundStyle(NumiColor.textPrimary)
-                    if style == .hero {
+                    if style == .hero && !model.unavailable && !privacyAmountDisplayPolicy.isHidden {
                         statusBadge
                     }
                 }
@@ -1048,7 +1067,7 @@ private struct BudgetProgressCard: View {
     }
 
     private var remainingLabel: String {
-        model.status.isOverBudget ? NumiLocalized.string( "budget.exceeded") : NumiLocalized.string( "budget.remaining")
+        !privacyAmountDisplayPolicy.isHidden && model.status.isOverBudget ? NumiLocalized.string( "budget.exceeded") : NumiLocalized.string( "budget.remaining")
     }
 
     private var progressSummary: String {
@@ -1061,7 +1080,7 @@ private struct BudgetProgressCard: View {
     private var usedPercent: Int {
         guard model.availableAmount.minorUnits > 0 else { return 0 }
         let ratio = Double(max(model.spent.minorUnits, 0)) / Double(model.availableAmount.minorUnits)
-        return min(Int(ratio * 100), 100)
+        return Int(min(ratio, 1) * 100)
     }
 
     private var stateLabel: String {

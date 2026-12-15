@@ -1,0 +1,33 @@
+import SwiftUI
+import NumiCore
+
+struct BudgetGuidance: View {
+    let outlook: BudgetOutlook
+    let nearLimit: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(NumiLocalized.string("pace.left", outlook.daysRemaining))
+                Spacer()
+                Text(NumiLocalized.string("pace.time", NumiLocalized.percent(outlook.timeProgress)))
+            }
+            .font(NumiFont.footnote)
+            .foregroundStyle(NumiColor.textSecondary)
+            Text(NumiLocalized.string("pace.allowance", outlook.status.dailySuggestion.formatted()))
+                .font(NumiFont.bodyStrong)
+                .accessibilityIdentifier("budget.allowance")
+            if let projected = outlook.projectedBalance {
+                Text(NumiLocalized.string("pace.estimate", projected.formatted()))
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(projected.minorUnits < 0 ? NumiColor.negativeText : NumiColor.textSecondary)
+            }
+            if nearLimit && !outlook.status.isOverBudget {
+                Label(NumiLocalized.string("pace.warning"), systemImage: "bell")
+                    .font(NumiFont.footnote).foregroundStyle(NumiColor.accentDeep)
+            }
+        }
+        .padding(12)
+        .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: NumiRadius.field))
+    }
+}

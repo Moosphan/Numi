@@ -1393,130 +1393,34 @@ struct RootShellView: View {
         return "\(accountName(for: transaction)) -> \(targetAccountName(for: transaction) ?? NumiLocalized.string( "empty.no.selection"))"
     }
 
-    private func budgetCards(today: Date = Date(), calendar: Calendar = Calendar.current) -> [BudgetCardModel] {
-        let ledgerID = currentLedger?.id
-        let settings = store.budgetSettings.filter { ledgerID == nil || $0.ledgerID == ledgerID }
-        let globalCards = [BudgetPeriod.week, .month].map { period in
-            let setting = settings.first { $0.period == period && $0.categoryID == nil && $0.accountID == nil }
-            let amount = setting?.amount ?? defaultBudgetAmount(for: period)
-            let range = budgetDateRange(for: period, today: today, calendar: calendar)
-            let spent = spentAmount(from: range.start, to: range.end, categoryID: nil, accountID: nil)
-            let carriedOverAmount = rolloverAmount(for: setting, currentRange: range, calendar: calendar)
-            let availableAmount = Money(
-                minorUnits: amount.minorUnits + carriedOverAmount.minorUnits,
-                currencyCode: amount.currencyCode
-            )
-            let limit = BudgetLimit(amount: availableAmount, period: period, startsOn: range.start, endsOn: range.end)
-            let status = (try? BudgetCalculator.status(for: limit, spent: spent, today: today, calendar: calendar))
-                ?? BudgetStatus(remaining: amount, dailySuggestion: amount, isOverBudget: false)
+    private func budgetCards(today: Date = Date(), calendar: Calendar = .current) -> [BudgetCardModel] {
+        guard let ledger = currentLedger else { return [] }
+        let settings = store.budgetSettings.filter { $0.ledgerID == ledger.id }
+        let records = store.visibleTransactions.filter { $0.ledgerID == ledger.id }
+        let rates = rateService.history
+        let categories = store.categories
+        let accounts = store.accounts
 
+        func card(_ period: BudgetPeriod, setting: BudgetSetting?) -> BudgetCardModel {
+            let units = Int64(period == .week ? 800 : 3000) * Money.scale(for: ledger.currencyCode)
+            let amount = setting?.amount ?? Money(minorUnits: units, currencyCode: ledger.currencyCode)
+            let result = try? BudgetOutlook(period: period, amount: amount, records: records,
+                setting: setting, rates: rates, today: today, calendar: calendar)
+            let zero = Money.zero(currencyCode: amount.currencyCode)
+            let scope = setting?.categoryID.flatMap { id in categories.first { $0.id == id }?.localizedDisplayName }
+                ?? setting?.accountID.flatMap { id in accounts.first { $0.id == id }?.localizedDisplayName }
             return BudgetCardModel(
-                period: period,
-                amount: amount,
-                spent: spent,
-                status: status,
-                isEnabled: setting?.isEnabled ?? true,
-                isRolloverEnabled: setting?.isRolloverEnabled ?? false,
-                carriedOverAmount: carriedOverAmount,
-                id: setting?.id ?? BudgetCardModel.defaultID(for: period),
-                persistedBudgetID: setting?.id
-            )
+                period: period, amount: amount, spent: result?.spent ?? zero,
+                status: result?.status ?? BudgetStatus(remaining: zero, dailySuggestion: zero, isOverBudget: false),
+                isEnabled: setting?.isEnabled ?? true, isRolloverEnabled: setting?.isRolloverEnabled ?? false,
+                carriedOverAmount: result?.carryover, id: setting?.id ?? BudgetCardModel.defaultID(for: period),
+                persistedBudgetID: setting?.id, categoryID: setting?.categoryID, accountID: setting?.accountID,
+                scopeName: scope, outlook: result, unavailable: result == nil)
         }
-        let scopedCards = settings
-            .filter { $0.categoryID != nil || $0.accountID != nil }
-            .map { setting in
-                let range = budgetDateRange(for: setting.period, today: today, calendar: calendar)
-                let spent = spentAmount(from: range.start, to: range.end, categoryID: setting.categoryID, accountID: setting.accountID)
-                let carriedOverAmount = rolloverAmount(for: setting, currentRange: range, calendar: calendar)
-                let availableAmount = Money(
-                    minorUnits: setting.amount.minorUnits + carriedOverAmount.minorUnits,
-                    currencyCode: setting.amount.currencyCode
-                )
-                let limit = BudgetLimit(amount: availableAmount, period: setting.period, startsOn: range.start, endsOn: range.end)
-                let status = (try? BudgetCalculator.status(for: limit, spent: spent, today: today, calendar: calendar))
-                    ?? BudgetStatus(remaining: setting.amount, dailySuggestion: setting.amount, isOverBudget: false)
-                let scopeName = setting.categoryID.flatMap { id in store.categories.first { $0.id == id }?.localizedDisplayName }
-                    ?? setting.accountID.flatMap { id in store.accounts.first { $0.id == id }?.localizedDisplayName }
-                return BudgetCardModel(
-                    period: setting.period,
-                    amount: setting.amount,
-                    spent: spent,
-                    status: status,
-                    isEnabled: setting.isEnabled,
-                    isRolloverEnabled: setting.isRolloverEnabled,
-                    carriedOverAmount: carriedOverAmount,
-                    id: setting.id,
-                    persistedBudgetID: setting.id,
-                    categoryID: setting.categoryID,
-                    accountID: setting.accountID,
-                    scopeName: scopeName
-                )
-            }
-        return globalCards + scopedCards
-    }
-
-    private func rolloverAmount(
-        for setting: BudgetSetting?,
-        currentRange: (start: Date, end: Date),
-        calendar: Calendar
-    ) -> Money {
-        guard let setting, setting.isEnabled, setting.isRolloverEnabled else {
-            return .zero(currencyCode: setting?.amount.currencyCode ?? activeCurrencyCode)
+        let global = [BudgetPeriod.week, .month].map { period in
+            card(period, setting: settings.first { $0.period == period && $0.categoryID == nil && $0.accountID == nil })
         }
-        let component: Calendar.Component = setting.period == .week ? .weekOfYear : .month
-        guard let priorAnchor = calendar.date(byAdding: component, value: -1, to: currentRange.start) else {
-            return .zero(currencyCode: setting.amount.currencyCode)
-        }
-        let previousRange = budgetDateRange(for: setting.period, today: priorAnchor, calendar: calendar)
-        let previousSpent = spentAmount(
-            from: previousRange.start,
-            to: previousRange.end,
-            categoryID: setting.categoryID,
-            accountID: setting.accountID
-        )
-        return (try? BudgetCalculator.unusedCarryover(
-            budgetAmount: setting.amount,
-            previousSpent: previousSpent
-        )) ?? .zero(currencyCode: setting.amount.currencyCode)
-    }
-
-    private func defaultBudgetAmount(for period: BudgetPeriod) -> Money {
-        switch period {
-        case .week:
-            Money(minorUnits: 80_000, currencyCode: "CNY")
-        case .month:
-            Money(minorUnits: 300_000, currencyCode: "CNY")
-        }
-    }
-
-    private func budgetDateRange(
-        for period: BudgetPeriod,
-        today: Date,
-        calendar: Calendar
-    ) -> (start: Date, end: Date) {
-        let component: Calendar.Component = period == .week ? .weekOfYear : .month
-        guard let interval = calendar.dateInterval(of: component, for: today) else {
-            return (calendar.startOfDay(for: today), today)
-        }
-        let end = calendar.date(byAdding: .second, value: -1, to: interval.end) ?? interval.end
-        return (interval.start, end)
-    }
-
-    private func spentAmount(from start: Date, to end: Date, categoryID: UUID?, accountID: UUID?) -> Money {
-        let ledgerID = currentLedger?.id
-        let transactions = store.visibleTransactions
-            .filter { transaction in
-                transaction.occurredAt >= start
-                    && transaction.occurredAt <= end
-                    && (ledgerID == nil || transaction.ledgerID == ledgerID)
-            }
-        return (try? BudgetSpendingCalculator.spending(
-            from: transactions,
-            categoryID: categoryID,
-            accountID: accountID,
-            currencyCode: currentLedger?.currencyCode ?? "CNY",
-            exchangeRateHistory: rateService.history
-        )) ?? Money.zero(currencyCode: currentLedger?.currencyCode ?? "CNY")
+        return global + settings.filter { $0.categoryID != nil || $0.accountID != nil }.map { card($0.period, setting: $0) }
     }
 
     private var filteredHomeTransactions: [NumiCore.Transaction] {
