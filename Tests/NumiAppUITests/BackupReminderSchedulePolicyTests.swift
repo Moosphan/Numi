@@ -80,4 +80,41 @@ final class BackupReminderSchedulePolicyTests: XCTestCase {
             )
         )
     }
+
+    func testClockRollbackAndInvalidIntervalsDoNotSilentlyDelayReminder() {
+        let now = Date(timeIntervalSince1970: 1_800_000_005)
+        let future = now.addingTimeInterval(60 * 86400)
+        XCTAssertEqual(BackupReminderSchedulePolicy.nextReminderDate(lastBackupAt: future, intervalDays: 14, now: now),
+                       now.addingTimeInterval(55))
+        for invalid in [-1, 0, 2, 31] {
+            XCTAssertNil(BackupReminderSchedulePolicy.nextReminderDate(lastBackupAt: now, intervalDays: invalid, now: now))
+        }
+    }
+
+    func testFutureDeadlineWithinThisMinuteCannotBeRoundedIntoThePast() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_005)
+        let last = now.addingTimeInterval(10 - 7 * 86400)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let date = try XCTUnwrap(BackupReminderSchedulePolicy.nextReminderDate(
+            lastBackupAt: last, intervalDays: 7, now: now, calendar: calendar))
+        XCTAssertEqual(date, now.addingTimeInterval(10))
+        let fire = BackupReminderSchedulePolicy.triggerDate(date)
+        XCTAssertEqual(fire, now.addingTimeInterval(55))
+        XCTAssertEqual(BackupReminderSchedulePolicy.triggerDate(fire), fire)
+    }
+
+    func testTomorrowAndCyclesUseLocalWallTimeAcrossDaylightSaving() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 9)))
+        XCTAssertEqual(BackupReminderSchedulePolicy.tomorrow(from: now, calendar: calendar),
+                       now.addingTimeInterval(23 * 3600))
+        for days in [7, 14, 30] {
+            let next = try XCTUnwrap(BackupReminderSchedulePolicy.nextReminderDate(
+                lastBackupAt: now, intervalDays: days, now: now, calendar: calendar))
+            XCTAssertEqual(calendar.component(.hour, from: next), 9)
+            XCTAssertEqual(next.timeIntervalSince(now), Double((24 * days - 1) * 3600))
+        }
+    }
 }

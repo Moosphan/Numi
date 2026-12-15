@@ -6,15 +6,27 @@ import UserNotifications
 #endif
 
 public enum BackupReminderSchedulePolicy {
+    public static let intervals = [7, 14, 30]
+
+    /// Minute-precision calendar triggers must never round a future deadline into the past.
+    static func triggerDate(_ deadline: Date) -> Date {
+        Date(timeIntervalSince1970: (deadline.timeIntervalSince1970 / 60).rounded(.up) * 60)
+    }
+
+    static func tomorrow(from now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.date(byAdding: .day, value: 1, to: now).map(triggerDate)
+    }
+
     public static func nextReminderDate(
         lastBackupAt: Date?,
         intervalDays: Int,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Date? {
-        guard intervalDays > 0 else { return nil }
-        let reminderDate = lastBackupAt.flatMap {
-            calendar.date(byAdding: .day, value: intervalDays, to: $0)
+        guard intervals.contains(intervalDays) else { return nil }
+        let reminderDate = lastBackupAt.flatMap { date -> Date? in
+            guard date <= now else { return nil }
+            return calendar.date(byAdding: .day, value: intervalDays, to: date)
         } ?? now
         guard reminderDate <= now else { return reminderDate }
         guard let currentMinute = calendar.dateInterval(of: .minute, for: now)?.start else {
@@ -60,7 +72,8 @@ public enum BackupReminderScheduler {
         content.title = NumiLocalized.string("backup.reminder.notification.title")
         content.body = NumiLocalized.string("backup.reminder.notification.body")
         content.sound = .default
-        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let fire = BackupReminderSchedulePolicy.triggerDate(date)
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         do {
             try await center.add(UNNotificationRequest(
                 identifier: identifier,
