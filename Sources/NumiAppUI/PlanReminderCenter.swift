@@ -43,6 +43,7 @@ public final class PlanReminderCenter: ObservableObject {
     @Published private(set) var failed: Set<PlanReminderID> = []
     @Published private(set) var requesting: Set<PlanReminderID> = []
     @Published private(set) var schedule: PlanReminderSchedule?
+    @Published private(set) var directory: PlanReminderDirectory?
     private let client: PlanNotificationClient
     private let defaults: UserDefaults
     private static let key = "app.reminders.enabledIDs"
@@ -57,7 +58,9 @@ public final class PlanReminderCenter: ObservableObject {
     }
 
     public func refresh(subscriptions: [NumiCore.Subscription], plans: [InstallmentPlan], periods: [InstallmentPeriod],
-                        locked: Bool, hideAmounts: Bool, force: Bool = false) {
+                        ledgers: [Ledger], locked: Bool, hideAmounts: Bool, force: Bool = false) {
+        let latest = PlanReminderDirectory(ledgers: ledgers, subscriptions: subscriptions, plans: plans, periods: periods)
+        if directory != latest { directory = latest }
         func int(_ key: String, fallback: Int) -> Int { defaults.object(forKey: key) as? Int ?? fallback }
         let options = PlanReminderOptions(
             subscriptionDays: int(PlanReminderPreferences.subscriptionDays, fallback: 1),
@@ -70,6 +73,7 @@ public final class PlanReminderCenter: ObservableObject {
     /// Stop using the previous snapshot on read failure. Never interpret this as an empty ledger.
     public func plansUnavailable(protectPreviews: Bool) {
         schedule = nil
+        directory = nil
         protectWhileUnavailable = protectPreviews
         scheduled = [:]
         requesting = []

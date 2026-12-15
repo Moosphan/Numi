@@ -293,7 +293,8 @@ struct RootShellView: View {
             return
         }
         PlanReminderCenter.shared.refresh(subscriptions: data.subscriptions, plans: data.plans, periods: data.periods,
-                                          locked: isLockEnabled, hideAmounts: isAmountDisplayHidden, force: force)
+                                          ledgers: store.ledgers, locked: isLockEnabled,
+                                          hideAmounts: isAmountDisplayHidden, force: force)
     }
 
     private var pagesWithLifecycle: some View {
@@ -599,7 +600,7 @@ struct RootShellView: View {
         case .plans:
             plansRoot.id(planEntryID)
         case .settings:
-            settingsRoot
+            settingsRoot.onOpenPlanReminder { openReminder($0) }
         }
     }
 

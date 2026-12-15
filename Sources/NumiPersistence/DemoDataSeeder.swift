@@ -380,7 +380,7 @@ extension DemoDataSeeder {
         func date(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: start)! }
         for (number, name, ledgerID, offset) in [(1, "Music", first.id, 3), (2, "Studio", first.id, 10),
                                                (3, "Transit", second.id, 5)] {
-            let id = UUID(uuidString: "17000000-0000-4000-8000-00000000000\(number)")!
+            let id = UUID(uuidString: "17000000-0000-4000-8000-00000000000" + String(number))!
             try store.createSubscription(Subscription(id: id, ledgerID: ledgerID, name: name, amount: amount,
                 cycle: .monthly, accountID: account, nextBillingDate: date(offset)))
         }

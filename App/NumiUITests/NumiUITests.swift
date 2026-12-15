@@ -920,6 +920,63 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["scroll.settingsCategory.notifications"].waitForExistence(timeout: 5))
     }
 
+    func testReminderListShowsConfirmedOrderAndTurnsOffOnlySelectedPlan() {
+        for target in [4, 1] {
+            let app = reminderApp(target)
+            let toggle = app.switches["reminder.toggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            toggle.tap()
+            XCTAssertEqual(toggle.value as? String, "1")
+            app.terminate()
+        }
+        let app = reminderApp()
+        openPlanNotifications(in: app)
+        XCTAssertTrue(app.staticTexts["reminder.summary"].label.contains("已安排 2 个提醒"))
+        let music = "subscription-reminder-17000000-0000-4000-8000-000000000001"
+        let camera = "installment-reminder-17000000-0000-4000-8000-000000000004"
+        let first = app.buttons["reminder.item." + music]
+        let second = app.buttons["reminder.item." + camera]
+        let scroll = app.scrollViews["scroll.settingsCategory.notifications"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        scroll.swipeUp()
+        XCTAssertTrue(first.label.contains("Music"))
+        XCTAssertTrue(second.label.contains("Camera"))
+        XCTAssertLessThan(first.frame.minY, second.frame.minY)
+        XCTAssertFalse(first.label.contains("18.99"))
+        saveScreenshot(named: "reminder-list")
+        app.buttons["reminder.options." + music].tap()
+        app.buttons["关闭到期提醒"].tap()
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: first)
+        wait(for: [removed], timeout: 5)
+        XCTAssertTrue(app.staticTexts["reminder.summary"].label.contains("已安排 1 个提醒"))
+        second.tap()
+        XCTAssertTrue(app.scrollViews["scroll.installmentDetail"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Camera"].exists)
+        XCTAssertEqual(app.switches["reminder.toggle"].value as? String, "1")
+    }
+
+    func testReminderListPermissionRevokedInEnglish() {
+        let app = reminderApp(2, english: true)
+        let toggle = app.switches["reminder.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "NUMI_UI_TEST_PLAN_TAP")
+        app.launchArguments += ["-numi.test.notifications", "denied"]
+        app.launch()
+        openPlanNotifications(in: app)
+        let row = app.buttons["reminder.item.subscription-reminder-17000000-0000-4000-8000-000000000002"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.scrollViews["scroll.settingsCategory.notifications"].swipeUp()
+        XCTAssertTrue(row.label.contains("Notifications off"))
+        saveScreenshot(named: "reminder-list-en")
+        row.tap()
+        XCTAssertTrue(app.scrollViews["scroll.subscriptionDetail"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        XCTAssertTrue(app.buttons["reminder.openSettings"].exists)
+    }
+
     func testReminderSubscriptionWaitsForNextCycleAndPersistsChoice() {
         let app = launchApp(arguments: ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.lockEnabled", "NO"])
         let row = createMusicSubscription(in: app)

@@ -74,7 +74,11 @@ struct PlanReminderHeader: View {
         if let first = dates.min() {
             return NumiLocalized.string("plan.notice.count", dates.count, first.numiFormatted(.dateTime.month().day().hour().minute()))
         }
-        return NumiLocalized.string(center.enabled.isEmpty ? "plan.notice.guide" : "plan.notice.waiting")
+        if center.enabled.isEmpty { return NumiLocalized.string("plan.notice.guide") }
+        if let schedule = center.schedule, schedule.active.isDisjoint(with: center.enabled) {
+            return NumiLocalized.string("plan.list.inactive")
+        }
+        return NumiLocalized.string("plan.notice.waiting")
     }
 }
 

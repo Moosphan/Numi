@@ -38,6 +38,21 @@ public struct PlanReminderDirectory: Equatable {
         }
     }
 
+    /// Only show times confirmed by the notification queue, with unscheduled choices last.
+    func sortedEntries(enabled: Set<PlanReminderID>, scheduled: [PlanReminderID: Date], now: Date) -> [Entry] {
+        func next(_ id: PlanReminderID) -> Date {
+            guard let date = scheduled[id], date > now else { return .distantFuture }
+            return date
+        }
+        return enabled.compactMap { entries[$0] }.sorted { a, b in
+            let left = next(a.id), right = next(b.id)
+            if left != right { return left < right }
+            let order = a.name.localizedStandardCompare(b.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return a.id.identifier < b.id.identifier
+        }
+    }
+
     /// A confirmed destination must still belong to the same ledger when the prompt closes.
     public func destination(for id: PlanReminderID, currentLedgerID: UUID?, confirmedLedgerID: UUID? = nil) -> Destination {
         guard let entry = entries[id], entry.active, let ledger = entry.ledger else { return .unavailable }

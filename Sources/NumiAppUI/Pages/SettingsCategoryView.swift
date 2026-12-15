@@ -105,7 +105,10 @@ public struct SettingsCategoryPage<Content: View>: View {
 
                 VStack(spacing: 0) { content }
                     .numiCard()
-                if category == .notifications { PlanReminderSettings() }
+                if category == .notifications {
+                    PlanReminderSettings()
+                    PlanReminderList()
+                }
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 120)

@@ -17,6 +17,38 @@ final class PlanReminderDirectoryTests: XCTestCase {
         PlanReminderDirectory(ledgers: ledgers, subscriptions: subscriptions, plans: [], periods: [])
     }
 
+    func testListUsesOnlyConfirmedFutureDatesAndEnabledChoices() {
+        let now = Date()
+        let plans = ["Later", "Earlier", "Off", "Awaiting", "Elapsed"].map {
+            Subscription(ledgerID: home.id, name: $0, amount: amount, cycle: .monthly,
+                         nextBillingDate: now.addingTimeInterval(3600))
+        }
+        let ids = plans.map { PlanReminderID.subscription($0.id) }
+        let scheduled = [ids[0]: now.addingTimeInterval(7200), ids[1]: now.addingTimeInterval(3600),
+                         ids[2]: now.addingTimeInterval(1800), ids[4]: now]
+        let enabled = Set(ids).subtracting([ids[2]])
+        let rows = directory([home], plans).sortedEntries(enabled: enabled, scheduled: scheduled, now: now)
+        XCTAssertEqual(rows.map(\.name), ["Earlier", "Later", "Awaiting", "Elapsed"])
+        XCTAssertTrue(rows.allSatisfy { $0.ledger == home })
+    }
+
+    func testReminderOpeningAndListCopyIsLocalized() {
+        NumiAppUILocalization.registerBundle()
+        for code in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            let locale = Locale(identifier: code)
+            for key in ["route.switch", "route.view", "route.pending", "route.unavailable", "route.missing",
+                        "list.heading", "list.waiting", "list.paused", "list.settled", "list.failed",
+                        "list.unassigned", "list.inactive"] {
+                let full = "plan." + key
+                XCTAssertNotEqual(NumiLocalized.lookup(full, locale: locale), full)
+            }
+            for key in ["route.owner", "list.manage", "list.scheduled"] {
+                let label = NumiLocalized.format("plan." + key, arguments: ["Sample"], locale: locale)
+                XCTAssertTrue(label.contains("Sample"))
+            }
+        }
+    }
+
     func testLegacySingleLedgerOnlyAndNeverFallbackFromDeletedOwner() {
         let target = PlanReminderID.subscription(id)
         XCTAssertEqual(directory([home], [subscription()]).destination(for: target, currentLedgerID: home.id), .open(home.id))
