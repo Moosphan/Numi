@@ -47,6 +47,7 @@ struct SettingsProfile: View {
     @AppStorage("app.profile.nickname", store: NumiAppearancePreferences.store) private var nickname = ""
     @AppStorage("app.profile.avatar", store: NumiAppearancePreferences.store) private var avatar = ProfileAvatar.rest
     @State private var isEditing = false
+    @Environment(\.numiPrivacyShielded) private var isShielded
     @ObservedObject private var theme = NumiThemeController.shared
 
     private var displayName: String {
@@ -97,12 +98,25 @@ struct SettingsProfile: View {
             }
             .foregroundStyle(NumiColor.textPrimary)
         }
+        .disabled(isShielded)
+        .accessibilityHidden(isShielded)
         .numiSheet(isPresented: $isEditing) {
             ProfileEditor(nickname: nickname, avatar: avatar) { name, selection in
                 nickname = name
                 avatar = selection
             }
+            .opacity(isShielded ? 0 : 1)
+            .disabled(isShielded)
+            .allowsHitTesting(!isShielded)
+            .accessibilityHidden(isShielded)
+            .animation(nil, value: isShielded)
             .presentationDetents([.medium, .large])
+        }
+        .onChange(of: isShielded) { _, shielded in
+            guard shielded, isEditing else { return }
+            var transaction = SwiftUI.Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { isEditing = false }
         }
     }
 }

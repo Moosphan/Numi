@@ -77,6 +77,8 @@ public struct SettingsView: View {
     @State private var isSearching = false
     @State private var query = ""
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var statisticsDay = Calendar.current.startOfDay(for: .now)
     @AppStorage("app.language") private var languageCode: String = "system"
     @AppStorage("app.installment.reminder.daysBefore") private var installmentReminderDaysBefore = 1
     @AppStorage("app.subscription.reminder.daysBefore") private var subscriptionReminderDaysBefore = 1
@@ -180,7 +182,16 @@ public struct SettingsView: View {
         .background(NumiColor.surfacePage)
         .navigationTitle(NumiLocalized.string("setting.title"))
         .modifier(LargeTitleNavigationChrome())
-        .onAppear { presentRequestedAIConfigurationIfNeeded() }
+        .onAppear {
+            refreshStatisticsDay()
+            presentRequestedAIConfigurationIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            refreshStatisticsDay()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshStatisticsDay() }
+        }
         .onChange(of: requestAIConfiguration) { _, _ in presentRequestedAIConfigurationIfNeeded() }
         .numiSheet(isPresented: $showAIKeySheet) {
             aiConfigSheet
@@ -475,11 +486,16 @@ public struct SettingsView: View {
 
     // MARK: - Stats Row
 
+    private func refreshStatisticsDay() {
+        statisticsDay = Calendar.current.startOfDay(for: .now)
+    }
+
     private var statistics: LedgerStatistics {
         LedgerStatistics(
             ledger: CurrentLedgerSelectionPolicy.resolve(currentLedgerID: currentLedgerID, from: ledgers),
             transactions: transactions,
-            exchangeRateHistory: exchangeRateHistory
+            exchangeRateHistory: exchangeRateHistory,
+            now: statisticsDay
         )
     }
 
