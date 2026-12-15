@@ -1,6 +1,60 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "pace.days": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ 天" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%@ days" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ 天" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@日間" } }
+      }
+    },
+    "pace.left": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "含今天还剩 %@ 天" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%@ days left including today" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "含今天還剩 %@ 天" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "今日を含め残り%@日" } }
+      }
+    },
+    "pace.time": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本月已过 %@" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%@ of month elapsed" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本月已過 %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "今月の経過 %@" } }
+      }
+    },
+    "pace.allowance": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每天建议可用 %@" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Daily allowance %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每天建議可用 %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "1日あたりの目安 %@" } }
+      }
+    },
+    "pace.estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按当前日均支出，预计月底结余 %@" } },
+        "en": { "stringUnit": { "state": "translated", "value": "At this pace, month-end balance %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按目前日均支出，預計月底結餘 %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "今のペースでの月末残高 %@" } }
+      }
+    },
+    "pace.warning": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "预算已用到 85% 以上，留意接下来的扣费。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "At least 85% used. Check upcoming payments." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "預算已用到 85% 以上，留意接下來的扣費。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "予算の85%以上を使いました。今後の引き落としをご確認ください。" } }
+      }
+    },
     "record.shortcut.copy": {
       "extractionState": "manual",
       "localizations": {
