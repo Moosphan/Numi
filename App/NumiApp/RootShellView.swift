@@ -109,7 +109,13 @@ struct RootShellView: View {
     @State private var pendingAIRecordText: String?
     @State private var pendingAIRecordProviderID: String?
     @State private var isAIPrivacyDisclosurePresented = false
-    @State private var aiRecordDraft: TransactionDraft?
+    private struct AIReview: Identifiable {
+        let id = UUID()
+        let context: AIRecordContext
+        let draft: TransactionDraft
+    }
+
+    @State private var aiRecordDraft: AIReview?
     @State private var membershipPaywallContext: MembershipPaywallContext?
     @State private var isAIQuickRecordConfigurationPresented = false
     @State private var isAIRecordParsing = false
@@ -438,15 +444,16 @@ struct RootShellView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
-        .numiSheet(item: $aiRecordDraft) { draft in
+        .numiSheet(item: $aiRecordDraft) { review in
             AddRecordFlowView(
-                categories: store.categories,
-                accounts: store.accounts,
+                categories: review.context.categories,
+                accounts: review.context.accounts,
                 currencyOptions: currencyOptions,
-                initialDraft: draft,
-                reviewMessage: NumiLocalized.string("ai.record.review.message")
+                initialDraft: review.draft,
+                reviewMessage: review.context.ledger.localizedDisplayName + " · " + NumiLocalized.string("ai.record.review.message")
             ) { type, money, category, account, targetAccount, occurredAt, note in
                 saveAIRecordDraft(
+                    context: review.context,
                     type: type,
                     money: money,
                     category: category,
@@ -1655,62 +1662,23 @@ struct RootShellView: View {
             return
         }
 
-        let visibleCategories = store.categories.filter { !$0.isHidden }
-        let visibleAccounts = store.accounts.filter { !$0.isHidden }
-        let categories = visibleCategories.localizedCategoryNames()
-        let accounts = visibleAccounts.localizedAccountNames()
-
-        do {
-            let parsed = try await parser.parseTransaction(text, categories: categories, accounts: accounts)
-
-            let category = parsed.type == .transfer
-                ? nil
-                : visibleCategories.resolveLocalizedCategory(named: parsed.categoryName)
-            let transferResolution = parsed.type == .transfer
-                ? visibleAccounts.resolveLocalizedTransferAccounts(
-                    parsedAccountName: parsed.accountName,
-                    parsedTargetAccountName: parsed.targetAccountName
-                )
-                : nil
-            let rawAccount = visibleAccounts.resolveLocalizedAccount(named: parsed.accountName)
-            let targetAccount = transferResolution?.target
-            let account = parsed.type == .transfer
-                ? transferResolution?.source
-                : (rawAccount ?? visibleAccounts.first)
-
-            guard let account,
-                  parsed.type == .transfer ? targetAccount != nil : category != nil else {
-                presentAIQuickRecordFailure(
-                    message: NumiLocalized.string("error.ai.parse.fail"),
-                    prompt: text
-                )
-                return
-            }
-
-            let money = try Money(decimalString: "\(parsed.amount)", currencyCode: activeCurrencyCode)
-            guard currentLedger != nil else {
-                presentAIQuickRecordFailure(
-                    message: NumiLocalized.string("error.ai.no.ledger"),
-                    prompt: text
-                )
-                return
-            }
-
-            aiRecordDraft = TransactionDraft(
-                type: parsed.type,
-                categoryID: category?.id,
-                amount: money,
-                accountID: account.id,
-                targetAccountID: parsed.type == .transfer ? targetAccount?.id : nil,
-                occurredAt: parsed.occurredAt,
-                note: parsed.note
-            )
-        } catch {
-            presentAIQuickRecordFailure(
-                message: NumiLocalized.string("error.ai.record.fail", error.localizedDescription),
-                prompt: text
-            )
+        guard let context = aiRecordContext else {
+            presentAIQuickRecordFailure(message: NumiLocalized.string("error.ai.no.ledger"), prompt: text)
+            return
         }
+        do {
+            let parsed = try await parser.parseTransaction(text, categories: context.categories.localizedCategoryNames(),
+                                                           accounts: context.accounts.localizedAccountNames())
+            guard context == aiRecordContext else { throw AIRecordContext.Failure.changed }
+            aiRecordDraft = AIReview(context: context, draft: try context.draft(for: parsed))
+        } catch {
+            let message = (error as? AIRecordContext.Failure)?.message ?? NumiLocalized.string("error.ai.parse.fail")
+            presentAIQuickRecordFailure(message: message, prompt: text)
+        }
+    }
+
+    private var aiRecordContext: AIRecordContext? {
+        currentLedger.map { AIRecordContext(ledger: $0, categories: store.categories, accounts: store.accounts) }
     }
 
     private func presentAIQuickRecordFailure(message: String, prompt: String) {
@@ -1720,6 +1688,7 @@ struct RootShellView: View {
     }
 
     private func saveAIRecordDraft(
+        context: AIRecordContext,
         type: TransactionType,
         money: Money,
         category: NumiCore.Category?,
@@ -1728,8 +1697,13 @@ struct RootShellView: View {
         occurredAt: Date,
         note: String
     ) -> Bool {
-        guard let accountID = account?.id,
-              let ledgerID = currentLedger?.id else { return false }
+        guard !isLocked, !isBlurred, let accountID = account?.id else { return false }
+        guard aiRecordContext == context else {
+            aiRecordDraft = nil
+            showToast(AIRecordContext.Failure.changed.message, isError: true)
+            return false
+        }
+        let ledgerID = context.ledger.id
         do {
             _ = try store.createTransaction(
                 type: type,

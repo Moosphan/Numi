@@ -594,6 +594,7 @@ private struct AddRecordEditorOverlay: View {
                             accounts: accounts,
                             currencyOptions: currencyOptions,
                             bottomSafeAreaInset: bottomInset,
+                            isReview: reviewMessage != nil,
                             savedContext: savedContext,
                             onSave: onSave,
                             onDone: onDone,
@@ -650,6 +651,7 @@ private struct AddRecordEntryContent: View {
     let accounts: [Account]
     let currencyOptions: [NumiCurrencyOption]
     let bottomSafeAreaInset: CGFloat
+    let isReview: Bool
     let savedContext: SavedRecordContext?
     let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool
     let onDone: () -> Void
@@ -671,6 +673,7 @@ private struct AddRecordEntryContent: View {
         accounts: [Account],
         currencyOptions: [NumiCurrencyOption],
         bottomSafeAreaInset: CGFloat = 0,
+        isReview: Bool = false,
         savedContext: SavedRecordContext? = nil,
         onSave: @escaping (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool,
         onDone: @escaping () -> Void = {},
@@ -681,6 +684,7 @@ private struct AddRecordEntryContent: View {
         self.accounts = accounts
         self.currencyOptions = currencyOptions
         self.bottomSafeAreaInset = bottomSafeAreaInset
+        self.isReview = isReview
         self.savedContext = savedContext
         self.onSave = onSave
         self.onDone = onDone
@@ -824,7 +828,7 @@ private struct AddRecordEntryContent: View {
                 }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(selectedCurrencySymbol)
+                    Text(isReview ? selectedCurrencyCode : selectedCurrencySymbol)
                         .font(NumiFont.rounded(size: 24, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
                     Text(inputState.expression)
@@ -848,14 +852,14 @@ private struct AddRecordEntryContent: View {
                 HStack(spacing: NumiSpacing.s2) {
                     inlineAccountMenu(
                         title: NumiLocalized.string( "record.transfer.from"),
-                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string( "empty.no.selection"),
+                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
                         accessibilityIdentifier: "picker.transferSourceAccount",
                         accounts: visibleAccounts,
                         selectedID: $selectedAccountID
                     )
                     inlineAccountMenu(
                         title: NumiLocalized.string( "record.transfer.to"),
-                        selectedName: selectedTargetAccount?.localizedDisplayName ?? NumiLocalized.string( "empty.no.selection"),
+                        selectedName: selectedTargetAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
                         accessibilityIdentifier: "picker.transferTargetAccount",
                         accounts: targetAccounts,
                         selectedID: $selectedTargetAccountID
@@ -865,7 +869,7 @@ private struct AddRecordEntryContent: View {
                 HStack(spacing: NumiSpacing.s2) {
                     inlineAccountMenu(
                         title: NumiLocalized.string( "record.account"),
-                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string( "empty.no.selection"),
+                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
                         accessibilityIdentifier: "picker.inlineRecordAccount",
                         accounts: visibleAccounts,
                         selectedID: $selectedAccountID
@@ -918,11 +922,11 @@ private struct AddRecordEntryContent: View {
     }
 
     private var selectedAccount: Account? {
-        visibleAccounts.first { $0.id == selectedAccountID } ?? visibleAccounts.first
+        visibleAccounts.first { $0.id == selectedAccountID } ?? (isReview ? nil : visibleAccounts.first)
     }
 
     private var selectedTargetAccount: Account? {
-        targetAccounts.first { $0.id == selectedTargetAccountID } ?? targetAccounts.first
+        targetAccounts.first { $0.id == selectedTargetAccountID } ?? (isReview ? nil : targetAccounts.first)
     }
 
     private var categoryTitle: String {
@@ -973,14 +977,14 @@ private struct AddRecordEntryContent: View {
 
     private func ensureSelectedAccounts() {
         if !visibleAccounts.contains(where: { $0.id == selectedAccountID }) {
-            selectedAccountID = visibleAccounts.first?.id
+            selectedAccountID = isReview ? nil : visibleAccounts.first?.id
         }
         guard draft.type == .transfer else {
             selectedTargetAccountID = nil
             return
         }
         if !targetAccounts.contains(where: { $0.id == selectedTargetAccountID }) {
-            selectedTargetAccountID = targetAccounts.first?.id
+            selectedTargetAccountID = isReview ? nil : targetAccounts.first?.id
         }
     }
 
@@ -1064,6 +1068,6 @@ private struct AddRecordEntryContent: View {
         }
         .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
-        .accessibilityValue("style.neutral")
+        .accessibilityValue(isReview ? selectedName : "style.neutral")
     }
 }
