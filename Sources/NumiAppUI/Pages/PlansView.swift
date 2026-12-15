@@ -97,9 +97,7 @@ public struct PlansView: View {
     private let onUpdateSubscription: (Subscription) -> Void
     private let onDeleteSubscription: (UUID) -> Void
     private let onSkipSubscriptionBilling: (UUID) -> Void
-    private let onEnableSubscriptionReminder: (UUID) -> Void
     private let onRecordSubscriptionBilling: (UUID) -> Void
-    private let onEnableInstallmentReminder: (UUID) -> Void
     private let onAddInstallmentPlan: (InstallmentPlan) -> Void
     private let onUpdateInstallmentPlan: (InstallmentPlan) -> Void
     private let onDeleteInstallmentPlan: (UUID) -> Void
@@ -126,9 +124,7 @@ public struct PlansView: View {
         onUpdateSubscription: @escaping (Subscription) -> Void = { _ in },
         onDeleteSubscription: @escaping (UUID) -> Void = { _ in },
         onSkipSubscriptionBilling: @escaping (UUID) -> Void = { _ in },
-        onEnableSubscriptionReminder: @escaping (UUID) -> Void = { _ in },
         onRecordSubscriptionBilling: @escaping (UUID) -> Void = { _ in },
-        onEnableInstallmentReminder: @escaping (UUID) -> Void = { _ in },
         onAddInstallmentPlan: @escaping (InstallmentPlan) -> Void = { _ in },
         onUpdateInstallmentPlan: @escaping (InstallmentPlan) -> Void = { _ in },
         onDeleteInstallmentPlan: @escaping (UUID) -> Void = { _ in },
@@ -161,9 +157,7 @@ public struct PlansView: View {
         self.onAddSubscription = onAddSubscription
         self.onDeleteSubscription = onDeleteSubscription
         self.onSkipSubscriptionBilling = onSkipSubscriptionBilling
-        self.onEnableSubscriptionReminder = onEnableSubscriptionReminder
         self.onRecordSubscriptionBilling = onRecordSubscriptionBilling
-        self.onEnableInstallmentReminder = onEnableInstallmentReminder
         self.onAddInstallmentPlan = onAddInstallmentPlan
         self.onUpdateInstallmentPlan = onUpdateInstallmentPlan
         self.onDeleteInstallmentPlan = onDeleteInstallmentPlan
@@ -638,7 +632,7 @@ public struct PlansView: View {
                 }
 
                 Button {
-                    onEnableSubscriptionReminder(sub.id)
+                    PlanReminderCenter.shared.setEnabled(true, for: .subscription(sub.id))
                 } label: {
                     Label(NumiLocalized.string("subscription.reminder.enable"), picnicSymbol: "bell.badge")
                 }
@@ -775,7 +769,7 @@ public struct PlansView: View {
 
             if periods.contains(where: { $0.planID == plan.id && !$0.isPaid && !$0.isSkipped }) {
                 Button {
-                    onEnableInstallmentReminder(plan.id)
+                    PlanReminderCenter.shared.setEnabled(true, for: .installment(plan.id))
                 } label: {
                     Label(NumiLocalized.string("installment.reminder.enable"), picnicSymbol: "bell.badge")
                 }

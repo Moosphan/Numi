@@ -82,8 +82,8 @@ public struct SettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var statisticsDay = Calendar.current.startOfDay(for: .now)
     @AppStorage("app.language") private var languageCode: String = "system"
-    @AppStorage("app.installment.reminder.daysBefore") private var installmentReminderDaysBefore = 1
-    @AppStorage("app.subscription.reminder.daysBefore") private var subscriptionReminderDaysBefore = 1
+    @AppStorage(PlanReminderPreferences.installmentDays, store: PlanReminderPreferences.store) private var installmentReminderDaysBefore = 1
+    @AppStorage(PlanReminderPreferences.subscriptionDays, store: PlanReminderPreferences.store) private var subscriptionReminderDaysBefore = 1
 
     @AppStorage("app.ai.provider") private var aiProvider: String = "claude"
     @AppStorage("app.ai.claudeAPIKey") private var claudeAPIKey: String = ""

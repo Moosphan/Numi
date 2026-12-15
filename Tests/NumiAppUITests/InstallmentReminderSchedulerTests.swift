@@ -18,9 +18,9 @@ final class InstallmentReminderSchedulerTests: XCTestCase {
             InstallmentPeriod(planID: planID, periodIndex: 1, dueDate: plan.firstPaymentDate, isSkipped: true)
         ]
 
-        XCTAssertEqual(
-            InstallmentReminderScheduler.reminderAction(plan: plan, periods: periods),
-            .cancel
-        )
+        let schedule = PlanReminderSchedule(subscriptions: [], plans: [plan], periods: periods, options: .init(),
+                                              now: Date(timeIntervalSince1970: 0))
+        XCTAssertFalse(schedule.active.contains(.installment(planID)))
+        XCTAssertNil(schedule.requests[.installment(planID)])
     }
 }

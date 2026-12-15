@@ -46,6 +46,7 @@ struct PlanReminder: Equatable {
     let fire: Date
     let title: String
     let body: String
+    let anonymous: Bool
 }
 
 struct PlanReminderOptions: Equatable {
@@ -89,7 +90,7 @@ struct PlanReminderSchedule: Equatable {
             } else {
                 text = NumiLocalized.string("plan.notice.private", day)
             }
-            return PlanReminder(id: id, fire: fire, title: title, body: text)
+            return PlanReminder(id: id, fire: fire, title: title, body: text, anonymous: !options.detailsAllowed)
         }
 
         for sub in subscriptions {

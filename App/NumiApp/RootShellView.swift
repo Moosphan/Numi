@@ -43,8 +43,10 @@ struct RootShellView: View {
     @AppStorage("app.privacy.autoBlur") private var isAutoBlurEnabled = false
     @AppStorage("app.privacy.hideAmounts") private var isAmountDisplayHidden = false
     @AppStorage("app.subscription.requiresConfirmation") private var requiresSubscriptionConfirmation = false
-    @AppStorage("app.installment.reminder.daysBefore") private var installmentReminderDaysBefore = 1
-    @AppStorage("app.subscription.reminder.daysBefore") private var subscriptionReminderDaysBefore = 1
+    @AppStorage(PlanReminderPreferences.installmentDays, store: PlanReminderPreferences.store) private var installmentReminderDaysBefore = 1
+    @AppStorage(PlanReminderPreferences.subscriptionDays, store: PlanReminderPreferences.store) private var subscriptionReminderDaysBefore = 1
+    @AppStorage(PlanReminderPreferences.minute, store: PlanReminderPreferences.store) private var reminderMinute = 540
+    @AppStorage(PlanReminderPreferences.details, store: PlanReminderPreferences.store) private var reminderDetails = false
     @AppStorage("app.currency.default") private var defaultCurrencyCode = "CNY"
     @AppStorage("app.currentLedgerID") private var currentLedgerIDString: String = ""
     @AppStorage("app.ai.privacy.acknowledgedProvider") private var acknowledgedAIPrivacyProviderID = ""
@@ -266,36 +268,25 @@ struct RootShellView: View {
                 }
             }
             checkAutomaticBackup()
-            await SubscriptionReminderScheduler.schedule(
-                subscriptions: store.subscriptions,
-                daysBefore: subscriptionReminderDaysBefore
-            )
-            await InstallmentReminderScheduler.schedule(
-                plans: store.installmentPlans,
-                periods: store.installmentPeriods,
-                daysBefore: installmentReminderDaysBefore
-            )
+            refreshPlanReminders(force: true)
         }
+    }
+
+    private var reminderRevision: String {
+        "\(store.changeRevision)-\(installmentReminderDaysBefore)-\(subscriptionReminderDaysBefore)-\(reminderMinute)-\(reminderDetails)-\(isLockEnabled)-\(isAmountDisplayHidden)"
+    }
+
+    private func refreshPlanReminders(force: Bool = false) {
+        guard initializationError == nil, let data = try? store.reminderPlans() else { return }
+        PlanReminderCenter.shared.refresh(subscriptions: data.subscriptions, plans: data.plans, periods: data.periods,
+                                          locked: isLockEnabled, hideAmounts: isAmountDisplayHidden, force: force)
     }
 
     private var pagesWithLifecycle: some View {
         pagesWithNavigation
-        .onChange(of: installmentReminderDaysBefore) { _, _ in
-            Task {
-                await InstallmentReminderScheduler.schedule(
-                    plans: store.installmentPlans,
-                    periods: store.installmentPeriods,
-                    daysBefore: installmentReminderDaysBefore
-                )
-            }
-        }
-        .onChange(of: subscriptionReminderDaysBefore) { _, _ in
-            Task {
-                await SubscriptionReminderScheduler.schedule(
-                    subscriptions: store.subscriptions,
-                    daysBefore: subscriptionReminderDaysBefore
-                )
-            }
+        .onChange(of: reminderRevision) { _, _ in refreshPlanReminders() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshPlanReminders(force: true)
         }
         .onChange(of: isLocked || isBlurred) { _, shielded in
             if !shielded {
@@ -351,12 +342,7 @@ struct RootShellView: View {
                 }
             }
 
-            Task {
-                await SubscriptionReminderScheduler.schedule(
-                    subscriptions: store.subscriptions,
-                    daysBefore: subscriptionReminderDaysBefore
-                )
-            }
+            refreshPlanReminders(force: true)
 
             let shouldLock: Bool
             if let backgroundTime {
@@ -838,9 +824,6 @@ struct RootShellView: View {
                 onUpdateSubscription: { sub in
                     do {
                         try store.updateSubscription(sub)
-                        Task {
-                            await SubscriptionReminderScheduler.schedule(subscription: sub, daysBefore: subscriptionReminderDaysBefore)
-                        }
                     } catch {
                         initializationError = error.localizedDescription
                     }
@@ -848,7 +831,6 @@ struct RootShellView: View {
                 onDeleteSubscription: { id in
                     do {
                         try store.deleteSubscription(id: id)
-                        SubscriptionReminderScheduler.cancel(subscriptionID: id)
                     } catch {
                         initializationError = error.localizedDescription
                     }
@@ -860,49 +842,14 @@ struct RootShellView: View {
                         initializationError = error.localizedDescription
                     }
                 },
-                onEnableSubscriptionReminder: { id in
-                    guard let subscription = store.subscriptions.first(where: { $0.id == id }) else { return }
-                    Task {
-                        guard await SubscriptionReminderScheduler.requestAuthorization() else {
-                            showToast(NumiLocalized.string("reminder.permission.denied"), isError: true)
-                            return
-                        }
-                        guard await SubscriptionReminderScheduler.schedule(subscription: subscription, daysBefore: subscriptionReminderDaysBefore) else {
-                            showToast(NumiLocalized.string("reminder.schedule.failed"), isError: true)
-                            return
-                        }
-                    }
-                },
                 onRecordSubscriptionBilling: { id in
                     do {
                         guard try store.recordNextSubscriptionBilling(id: id) != nil else {
                             showToast(NumiLocalized.string("nm.unavailable"), isError: true)
                             return
                         }
-                        if let subscription = store.subscriptions.first(where: { $0.id == id }) {
-                            Task {
-                                await SubscriptionReminderScheduler.schedule(subscription: subscription, daysBefore: subscriptionReminderDaysBefore)
-                            }
-                        }
                     } catch {
                         initializationError = error.localizedDescription
-                    }
-                },
-                onEnableInstallmentReminder: { id in
-                    guard let plan = store.installmentPlans.first(where: { $0.id == id }) else { return }
-                    Task {
-                        guard await SubscriptionReminderScheduler.requestAuthorization() else {
-                            showToast(NumiLocalized.string("reminder.permission.denied"), isError: true)
-                            return
-                        }
-                        guard await InstallmentReminderScheduler.schedule(
-                            plan: plan,
-                            periods: store.installmentPeriods,
-                            daysBefore: installmentReminderDaysBefore
-                        ) else {
-                            showToast(NumiLocalized.string("reminder.schedule.failed"), isError: true)
-                            return
-                        }
                     }
                 },
                 onAddInstallmentPlan: { plan in
@@ -915,15 +862,6 @@ struct RootShellView: View {
                 onUpdateInstallmentPlan: { plan in
                     do {
                         try store.updateInstallmentPlan(plan)
-                        if let updatedPlan = store.installmentPlans.first(where: { $0.id == plan.id }) {
-                            Task {
-                                await InstallmentReminderScheduler.schedule(
-                                    plan: updatedPlan,
-                                    periods: store.installmentPeriods,
-                                    daysBefore: installmentReminderDaysBefore
-                                )
-                            }
-                        }
                     } catch {
                         initializationError = error.localizedDescription
                     }
@@ -931,7 +869,6 @@ struct RootShellView: View {
                 onDeleteInstallmentPlan: { id in
                     do {
                         try store.deleteInstallmentPlan(id: id)
-                        InstallmentReminderScheduler.cancel(planID: id)
                     } catch {
                         initializationError = error.localizedDescription
                     }
@@ -939,15 +876,6 @@ struct RootShellView: View {
                 onUpdateInstallmentPeriod: { period in
                     do {
                         try store.updateInstallmentPeriod(period)
-                        if let plan = store.installmentPlans.first(where: { $0.id == period.planID }) {
-                            Task {
-                                await InstallmentReminderScheduler.schedule(
-                                    plan: plan,
-                                    periods: store.installmentPeriods,
-                                    daysBefore: installmentReminderDaysBefore
-                                )
-                            }
-                        }
                     } catch {
                         initializationError = error.localizedDescription
                     }
@@ -959,15 +887,6 @@ struct RootShellView: View {
                             return
                         }
                         try store.recordInstallmentPayment(periodID: period.id, ledgerID: ledgerID, occurredAt: occurredAt)
-                        if let plan = store.installmentPlans.first(where: { $0.id == period.planID }) {
-                            Task {
-                                await InstallmentReminderScheduler.schedule(
-                                    plan: plan,
-                                    periods: store.installmentPeriods,
-                                    daysBefore: installmentReminderDaysBefore
-                                )
-                            }
-                        }
                     } catch {
                         showToast(NumiLocalized.string("error.installment.record.fail", error.localizedDescription), isError: true)
                     }
@@ -979,13 +898,6 @@ struct RootShellView: View {
                             return
                         }
                         _ = try store.settleInstallmentPlan(planID: plan.id, ledgerID: ledgerID)
-                        Task {
-                            await InstallmentReminderScheduler.schedule(
-                                plan: plan,
-                                periods: store.installmentPeriods,
-                                daysBefore: installmentReminderDaysBefore
-                            )
-                        }
                     } catch {
                         showToast(NumiLocalized.string("error.installment.settle.fail", error.localizedDescription), isError: true)
                     }
@@ -993,15 +905,6 @@ struct RootShellView: View {
                 onSkipInstallmentPeriod: { period in
                     do {
                         try store.skipInstallmentPeriod(periodID: period.id)
-                        if let plan = store.installmentPlans.first(where: { $0.id == period.planID }) {
-                            Task {
-                                await InstallmentReminderScheduler.schedule(
-                                    plan: plan,
-                                    periods: store.installmentPeriods,
-                                    daysBefore: installmentReminderDaysBefore
-                                )
-                            }
-                        }
                     } catch {
                         showToast(NumiLocalized.string("error.installment.skip.fail", error.localizedDescription), isError: true)
                     }

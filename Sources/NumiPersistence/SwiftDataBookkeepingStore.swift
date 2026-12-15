@@ -461,6 +461,14 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     // MARK: - Subscriptions
 
+    /// A failed read must not be mistaken for deletion of all reminder choices.
+    public func reminderPlans() throws -> (subscriptions: [Subscription], plans: [InstallmentPlan], periods: [InstallmentPeriod]) {
+        let subscriptions = try context.fetch(FetchDescriptor<SubscriptionEntity>()).map(\.domainModel)
+        let plans = try context.fetch(FetchDescriptor<InstallmentPlanEntity>()).map(\.domainModel)
+        let periods = try context.fetch(FetchDescriptor<InstallmentPeriodEntity>()).map(\.domainModel)
+        return (subscriptions, plans, periods)
+    }
+
     public var subscriptions: [Subscription] {
         fetchSubscriptionEntities().map(\.domainModel)
     }
