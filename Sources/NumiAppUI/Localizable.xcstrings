@@ -1,6 +1,96 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "empty.search.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "换个关键词，或放宽筛选条件试试" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Try another keyword or fewer filters." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "換個關鍵字，或放寬篩選條件試試" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "別のキーワードを使うか、絞り込み条件を減らしてみましょう" } }
+      }
+    },
+    "membership.demo.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "查看使用示例" } },
+        "en": { "stringUnit": { "state": "translated", "value": "See example" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "查看使用範例" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "使用例を見る" } }
+      }
+    },
+    "membership.demo.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "仅供演示，不会读取或修改你的账本" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sample data only. Your ledgers stay untouched." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "僅供示範，不會讀取或修改你的帳本" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "サンプルです。帳簿の読み取りや変更は行いません" } }
+      }
+    },
+    "membership.demo.unlimitedOrganization": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "日常开销、旅行和装修各用一本账，分类和账户分开管理。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Keep separate ledgers for daily life, travel and renovation, each with its own categories and accounts." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "日常開銷、旅行和裝潢各用一本帳，分類和帳戶分開管理。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "日常、旅行、リフォームの帳簿を分け、カテゴリと口座を管理します。" } }
+      }
+    },
+    "membership.demo.scheduledBills": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "音乐订阅每月 12 日扣款，电脑分期还剩 3 期。在计划页一起查看。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Music renews on the 12th. Three laptop payments remain. See both in Plans." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "音樂訂閱每月 12 日扣款，電腦分期還剩 3 期。在計畫頁一起查看。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "音楽の更新は毎月12日。パソコンの分割払いは残り3回。プランでまとめて確認できます。" } }
+      }
+    },
+    "membership.demo.currencyPreview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "旅行午餐 ¥1,500 JPY，按示例汇率 0.05 折合 75 CNY。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Lunch in Japan costs 1,500 JPY. At an example rate of 0.05, that’s 75 CNY." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "旅行午餐 ¥1,500 JPY，按範例匯率 0.05 折合 75 CNY。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "旅行中の昼食は1,500円。レートを0.05とすると75人民元です。" } }
+      }
+    },
+    "membership.demo.cloudSyncPreview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在手机记下早餐，同步完成后就能在另一台设备查看。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Log breakfast on your phone and view it on another device after sync." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在手機記下早餐，同步完成後就能在另一台裝置查看。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "スマホで朝食を記録。同期が終わると別の端末でも確認できます。" } }
+      }
+    },
+    "membership.demo.aiQuickRecordPreview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "输入「昨晚打车 32 元」，核对昨天的日期、交通分类和金额后再保存。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Enter “Taxi last night, $32”. Check yesterday’s date, Transport and the amount before saving." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "輸入「昨晚搭車 32 元」，核對昨天的日期、交通分類和金額後再儲存。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "「昨夜タクシーで3,200円」と入力。昨日の日付、交通費、金額を確認して保存します。" } }
+      }
+    },
+    "membership.demo.premiumThemes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在外观设置里选好主题，再切到深色，检查夜间记账时的配色。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Choose a theme in Appearance, then switch to dark mode to see it at night." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在外觀設定裡選好主題，再切到深色，檢查夜間記帳時的配色。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "外観でテーマを選び、ダークモードで夜の配色を確認できます。" } }
+      }
+    },
+    "membership.demo.encryptedBackup": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "换手机前导出加密备份，在新手机上用备份密码恢复账本。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Export an encrypted backup, then use the backup password to restore your ledger on your new phone." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "換手機前匯出加密備份，在新手機上用備份密碼還原帳本。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "機種変更前に暗号化バックアップを作成。新しい端末でパスワードを使い帳簿を復元します。" } }
+      }
+    },
     "insight.trend.both": {
       "extractionState": "manual",
       "localizations": {
