@@ -205,7 +205,7 @@ public struct TransactionSummary: Equatable, Sendable {
         )
     }
 
-    static func normalizedAmount(
+    package static func normalizedAmount(
         _ transaction: Transaction,
         currencyCode: String,
         exchangeRateHistory: ExchangeRateHistory?
@@ -295,7 +295,7 @@ public enum CategoryDistribution {
         }
 
         totals = totals.filter { $0.value.minorUnits > 0 }
-        let totalMinorUnits = totals.values.reduce(Int64(0)) { $0 + $1.minorUnits }
+        let totalMinorUnits = totals.values.reduce(0.0) { $0 + Double($1.minorUnits) }
         guard totalMinorUnits > 0 else { return [] }
 
         return totals
@@ -303,9 +303,12 @@ public enum CategoryDistribution {
                 CategoryDistributionItem(
                     categoryID: categoryID,
                     amount: money,
-                    percentage: Double(money.minorUnits) / Double(totalMinorUnits)
+                    percentage: Double(money.minorUnits) / totalMinorUnits
                 )
             }
-            .sorted { $0.amount.minorUnits > $1.amount.minorUnits }
+            .sorted {
+                if $0.amount == $1.amount { return $0.categoryID.uuidString < $1.categoryID.uuidString }
+                return $0.amount.minorUnits > $1.amount.minorUnits
+            }
     }
 }

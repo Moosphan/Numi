@@ -35,13 +35,19 @@ final class NumiUITests: XCTestCase {
 
     @MainActor
     func testWidgetSpendingLinksAndBudgetNavigation() {
-        let app = launchApp(seedProfile: "screenshot_showcase", arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
+        let app = launchApp(seedProfile: "screenshot_showcase", arguments: [
+            "-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO", "-widget.showAmounts", "YES"
+        ])
         XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
-        for (path, expected) in [("today", "¥28.00"), ("week", "¥706.50")] {
+        for (path, expected) in [("today", "¥28.00"), ("week", "¥706.50"), ("category", "¥410.00")] {
             XCUIDevice.shared.system.open(URL(string: "numi://\(path)")!)
             let total = app.staticTexts["search.total.expense"]
             XCTAssertTrue(total.waitForExistence(timeout: 8))
             XCTAssertEqual(total.label, expected)
+            let highest = app.staticTexts["search.total.highest"]
+            if path == "week" { XCTAssertEqual(highest.label, "¥410.00") }
+            else { XCTAssertFalse(highest.exists) }
+            XCTAssertFalse(app.staticTexts["search.total.income"].exists)
             XCTAssertTrue(app.buttons["search.remove.date"].exists)
             XCTAssertTrue(app.buttons["search.remove.type"].exists)
             XCTAssertFalse(app.keyboards.firstMatch.exists)
@@ -53,6 +59,19 @@ final class NumiUITests: XCTestCase {
         XCUIDevice.shared.system.open(URL(string: "numi://budget")!)
         XCTAssertTrue(app.scrollViews["scroll.plansHome"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["action.undoSave"].exists)
+    }
+
+    @MainActor
+    func testHiddenSpendingDoesNotRevealTopCategoryOrTotals() {
+        let app = launchApp(seedProfile: "screenshot_showcase", arguments: [
+            "-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "YES", "-widget.showAmounts", "YES"
+        ])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCUIDevice.shared.system.open(URL(string: "numi://category")!)
+        XCTAssertTrue(app.staticTexts["search.resultCount"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["search.remove.category"].exists)
+        XCTAssertFalse(app.staticTexts["search.total.expense"].exists)
+        XCTAssertFalse(app.staticTexts["search.total.highest"].exists)
     }
 
     @MainActor
@@ -627,8 +646,18 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.category.aiLab"].waitForExistence(timeout: 5))
     }
 
-    func testPicnicSubscriptionDetailToEdit() {
-        let app = launchApp()
+    @MainActor
+    func testWidgetUpcomingOpensTheSubscriptionWithoutRecordingIt() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.subscription.requiresConfirmation", "YES"])
+        createMusicSubscription(in: app)
+        XCUIDevice.shared.system.open(URL(string: "numi://upcoming")!)
+        XCTAssertTrue(app.scrollViews["scroll.subscriptionDetail"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Music"].exists)
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+    }
+
+    @discardableResult
+    private func createMusicSubscription(in app: XCUIApplication) -> XCUIElement {
         app.buttons["tab.plans"].tap()
         let scroll = app.scrollViews["scroll.plansHome"]
         let add = app.buttons["action.addSubscription.empty"]
@@ -646,6 +675,13 @@ final class NumiUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.subscription.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         if !row.isHittable { scroll.swipeUp() }
+        return row
+    }
+
+    func testPicnicSubscriptionDetailToEdit() {
+        let app = launchApp()
+        let row = createMusicSubscription(in: app)
+        let name = app.textFields["input.subscriptionName"]
         row.tap()
         let detail = app.scrollViews["scroll.subscriptionDetail"]
         XCTAssertTrue(detail.waitForExistence(timeout: 5))

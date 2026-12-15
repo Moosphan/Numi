@@ -13,6 +13,7 @@ private struct Entry: TimelineEntry {
         let now = Date()
         return Entry(date: now, locale: .autoupdatingCurrent,
             metrics: .init(today: "¥38.50", available: "¥1,286.00", weekly: "¥306.50",
+                           changeDirection: .down, changeAmount: "¥42.80",
                            dailyAmounts: [2400, 6200, 3100, 8800, 1600, 4700, 3850],
                            nextDate: Calendar.current.date(byAdding: .day, value: 2, to: now), nextAmount: "¥18.00"),
             sample: true)
@@ -90,7 +91,7 @@ private struct QuickView: View {
                             Link(destination: WidgetDestination.week.url) {
                                 chart(metrics).contentShape(Rectangle())
                             }.privacySensitive()
-                            Link(destination: WidgetDestination.upcoming.url) {
+                            Link(destination: metrics.leadingCategory == nil ? WidgetDestination.upcoming.url : WidgetDestination.category.url) {
                                 payment(metrics).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }.privacySensitive()
                         }
@@ -160,11 +161,16 @@ private struct QuickView: View {
     }
 
     private func chart(_ metrics: WidgetSnapshot.Metrics) -> some View {
-        VStack(spacing: 8) {
-            HStack {
+        VStack(spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(label("week")).font(font(13)).foregroundStyle(muted)
-                Spacer()
+                Spacer(minLength: 0)
                 Text(metrics.weekly ?? label("missing")).font(font(16))
+            }
+            if let direction = metrics.changeDirection, let amount = metrics.changeAmount {
+                let change = direction == .flat ? label("flat") : String(format: label(direction.rawValue), amount)
+                Text(change).font(font(11)).foregroundStyle(direction == .up ? accent : muted)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if metrics.dailyAmounts.count == 7 {
                 let values = metrics.dailyAmounts.map(Double.init)
@@ -208,6 +214,13 @@ private struct QuickView: View {
                         Text(date, format: .dateTime.month(.defaultDigits).day().locale(entry.locale))
                     }.font(font(11)).foregroundStyle(muted)
                     Text(metrics.nextName ?? label("music")).font(font(15))
+                }
+                Spacer(minLength: 2)
+                Text(amount).font(font(16)).foregroundStyle(accent).layoutPriority(1)
+            } else if let category = metrics.leadingCategory, let amount = metrics.leadingAmount {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label("leading")).font(font(11)).foregroundStyle(muted)
+                    Text(category).font(font(15))
                 }
                 Spacer(minLength: 2)
                 Text(amount).font(font(16)).foregroundStyle(accent).layoutPriority(1)

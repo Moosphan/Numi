@@ -129,7 +129,7 @@ public extension WidgetDestination {
         let period: TransactionSearchFilter.Period
         switch self {
         case .today: period = .today
-        case .week: period = .week
+        case .week, .category: period = .week
         case .month: period = .month
         default: return nil
         }
@@ -154,6 +154,7 @@ struct TransactionSearchRequest: Equatable, Sendable {
     enum Summary: Equatable, Sendable {
         case hidden, excluded, unavailable
         case totals(TransactionSummary)
+        case spending(net: Money, highest: Money?, refunded: Money?)
     }
 
     /// Aggregate all matches off the main actor, before the list is paginated.
@@ -164,6 +165,32 @@ struct TransactionSearchRequest: Equatable, Sendable {
             return (matches, .excluded)
         }
         try Task.checkCancellation()
+        if filter.netSpendingThrough != nil {
+            do {
+                var highest: Money?
+                var purchases = 0
+                var refunded = Money.zero(currencyCode: currency)
+                var net = Money.zero(currencyCode: currency)
+                for (index, row) in matches.enumerated() {
+                    if index.isMultiple(of: 64) { try Task.checkCancellation() }
+                    let amount = try TransactionSummary.normalizedAmount(row.transaction, currencyCode: currency,
+                                                                        exchangeRateHistory: history)
+                    if row.transaction.isRefundReceipt {
+                        refunded = try refunded.adding(amount)
+                        net = try net.subtracting(amount)
+                    } else {
+                        purchases += 1
+                        if amount.minorUnits > (highest?.minorUnits ?? 0) { highest = amount }
+                        net = try net.adding(amount)
+                    }
+                }
+                return (matches, .spending(net: net, highest: purchases > 1 ? highest : nil,
+                                           refunded: refunded.minorUnits > 0 ? refunded : nil))
+            } catch {
+                try Task.checkCancellation()
+                return (matches, .unavailable)
+            }
+        }
         let total = try? TransactionSummary.monthly(transactions: matches.map(\.transaction),
                                                    currencyCode: currency, exchangeRateHistory: history)
         return (matches, total.map(Summary.totals) ?? .unavailable)

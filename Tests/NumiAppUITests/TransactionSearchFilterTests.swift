@@ -250,3 +250,23 @@ extension TransactionSearchFilterTests {
         XCTAssertNil(WidgetDestination.upcoming.spendingFilter())
     }
 }
+
+extension TransactionSearchFilterTests {
+    func testNetSpendingCardShowsOnlyRelevantBreakdown() async throws {
+        let now = Date()
+        let a = Transaction(type: .expense, amount: Money(minorUnits: 4000, currencyCode: "CNY"), occurredAt: now)
+        let b = Transaction(type: .expense, amount: Money(minorUnits: 9999, currencyCode: "JPY"), occurredAt: now,
+                            convertedAmountAtRecord: Money(minorUnits: 3000, currencyCode: "CNY"))
+        let refund = Transaction(type: .income, amount: Money(minorUnits: 500, currencyCode: "CNY"),
+                                 occurredAt: now, refundOfTransactionID: a.id)
+        var request = searchTotalsRequest([a, b, refund])
+        request.filter = try XCTUnwrap(WidgetDestination.week.spendingFilter(now: now))
+        let result = try await request.resultsWithSummary()
+        XCTAssertEqual(result.summary, .spending(net: Money(minorUnits: 6500, currencyCode: "CNY"),
+                                                highest: a.amount, refunded: refund.amount))
+        var single = searchTotalsRequest([b])
+        single.filter = request.filter
+        let one = try await single.resultsWithSummary()
+        XCTAssertEqual(one.summary, .spending(net: b.convertedAmountAtRecord!, highest: nil, refunded: nil))
+    }
+}

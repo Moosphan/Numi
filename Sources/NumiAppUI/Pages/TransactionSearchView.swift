@@ -318,8 +318,18 @@ private struct SearchSummaryCard: View {
             case .excluded, .unavailable:
                 Text(NumiLocalized.string(summary == .excluded ? "search.excluded" : "search.noTotals"))
                     .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+            case .spending(let net, let highest, let refunded):
+                HStack(spacing: 8) {
+                    layout {
+                        metric("search.netExpense", "expense", net, NumiColor.expenseText)
+                        if let highest { metric("search.largest", "highest", highest, NumiColor.textPrimary) }
+                        if let refunded { metric("search.refunded", "refund", refunded, NumiColor.incomeText) }
+                    }
+                    if refunded == nil {
+                        NumiCompanion(.searching, size: 42).accessibilityHidden(true)
+                    }
+                }
             case .totals(let totals):
-                let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
                 layout {
                     metric("search.netExpense", "expense", totals.expense, NumiColor.expenseText)
                     metric("insight.income", "income", totals.income, NumiColor.incomeText)
@@ -331,6 +341,10 @@ private struct SearchSummaryCard: View {
         .padding(NumiSpacing.s3)
         .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: NumiRadius.card))
         .animation(NumiMotion.feedback(reduce: reduce), value: summary)
+    }
+
+    private var layout: AnyLayout {
+        size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
     }
 
     private func metric(_ title: String, _ id: String, _ value: Money, _ color: Color) -> some View {

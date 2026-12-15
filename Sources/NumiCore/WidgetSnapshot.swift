@@ -23,11 +23,17 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public let metrics: Metrics?
     public var protected = false
 
+    public enum Direction: String, Codable, Sendable { case up, down, flat }
+
     public struct Metrics: Codable, Equatable, Sendable {
         public var today: String?
         public var available: String?
         public var monthly: String?
         public var weekly: String?
+        public var changeDirection: Direction?
+        public var changeAmount: String?
+        public var leadingCategory: String?
+        public var leadingAmount: String?
         public var dailyAmounts: [Int64] = []
         public var nextName: String?
         public var nextDate: Date?
@@ -41,13 +47,13 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public func validMetrics(at now: Date, calendar: Calendar) -> Metrics? {
-        day == calendar.startOfDay(for: now) ? metrics : nil
+        !protected && day == calendar.startOfDay(for: now) ? metrics : nil
     }
 }
 
 /// Links carry no account identifiers, amounts or user-entered names.
 public enum WidgetDestination: String, CaseIterable, Sendable {
-    case quick, templates, today, week, month, budget, upcoming
+    case quick, templates, today, week, month, budget, upcoming, category
 
     public var url: URL { URL(string: "numi://" + rawValue)! }
 

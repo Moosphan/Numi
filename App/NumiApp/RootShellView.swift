@@ -1476,15 +1476,15 @@ struct RootShellView: View {
         var snapshot = WidgetSnapshot(day: day, locale: locale.identifier, metrics: nil)
         if showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger,
            let month = calendar.dateInterval(of: .month, for: day),
-           let weekStart = calendar.date(byAdding: .day, value: -6, to: day) {
+           let comparisonStart = calendar.date(byAdding: .day, value: -13, to: day) {
             let budget = store.budgetSettings.first {
                 $0.ledgerID == ledger.id && $0.isEnabled && $0.period == .month && $0.accountID == nil && $0.categoryID == nil
             }
             let monthStart = budget?.isRolloverEnabled == true
                 ? calendar.date(byAdding: .month, value: -1, to: month.start) ?? month.start : month.start
-            let interval = DateInterval(start: min(monthStart, weekStart), end: now)
+            let interval = DateInterval(start: min(monthStart, comparisonStart), end: now)
             snapshot = WidgetSnapshot.make(ledger: ledger, ledgerIDs: Set(store.ledgers.map(\.id)),
-                records: store.visibleTransactions(for: ledger.id, in: interval), budget: budget,
+                records: store.visibleTransactions(for: ledger.id, in: interval), categories: store.categories, budget: budget,
                 subscriptions: store.subscriptions, plans: store.installmentPlans, periods: store.installmentPeriods,
                 rates: rateService.history, now: now, calendar: calendar, locale: locale)
         }
@@ -1513,8 +1513,17 @@ struct RootShellView: View {
             openTemplates = route == .templates
             entryDraft = nil
             isAddingRecord = true
-        case .today, .week, .month:
-            guard let filter = route.spendingFilter(calendar: calendar) else { return }
+        case .today, .week, .month, .category:
+            let now = Date()
+            guard var filter = route.spendingFilter(now: now, calendar: calendar) else { return }
+            if route == .category, showWidgetAmounts, !isAmountDisplayHidden, !isLockEnabled,
+               let ledger = currentLedger, let range = filter.dateInterval {
+                let rows = store.visibleTransactions(for: ledger.id, in: DateInterval(start: range.start, end: now))
+                if let leading = WidgetSnapshot.leadingExpense(in: rows, currency: ledger.currencyCode, rates: rateService.history),
+                   store.categories.contains(where: { $0.id == leading.categoryID && !$0.isHidden }) {
+                    filter.categoryID = leading.categoryID
+                }
+            }
             searchStart = filter
             isTransactionSearchPresented = true
         case .budget, .upcoming:
