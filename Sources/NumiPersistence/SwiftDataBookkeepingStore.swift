@@ -1035,7 +1035,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             ledgers: ledgers,
             categories: categories,
             accounts: accounts,
-            transactions: allTransactions,
+            transactions: visibleTransactions,
             budgetSettings: budgetSettings,
             subscriptions: subscriptions,
             installmentPlans: installmentPlans,
@@ -1044,10 +1044,11 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     public func importSnapshot(_ snapshot: BookkeepingSnapshot) throws {
-        try validateConvertedAmounts(in: snapshot)
+        try snapshot.validateForRestore()
+        try replaceAllData { try insertSnapshot(snapshot) }
+    }
 
-        // 清空现有数据
-        try resetAllData()
+    private func insertSnapshot(_ snapshot: BookkeepingSnapshot) throws {
 
         // 导入账本
         for ledger in snapshot.ledgers {
@@ -1154,33 +1155,32 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             )
             context.insert(entity)
         }
-
-        try save()
-        changeRevision += 1
-        objectWillChange.send()
-    }
-
-    private func validateConvertedAmounts(in snapshot: BookkeepingSnapshot) throws {
-        let ledgersByID = Dictionary(uniqueKeysWithValues: snapshot.ledgers.map { ($0.id, $0) })
-        for transaction in snapshot.transactions {
-            guard let convertedAmount = transaction.convertedAmountAtRecord,
-                  let ledger = ledgersByID[transaction.ledgerID]
-            else { continue }
-            guard convertedAmount.currencyCode.caseInsensitiveCompare(ledger.currencyCode) == .orderedSame else {
-                throw SnapshotImportValidationError.convertedAmountCurrencyMismatch
-            }
-        }
     }
 
     public func resetAllData() throws {
-        try delete(fetchTransactionEntities(includeDeleted: true))
-        try delete(fetchInstallmentPeriodEntities())
-        try delete(fetchInstallmentPlanEntities())
-        try delete(fetchSubscriptionEntities())
-        try delete(fetchBudgetSettingEntities())
-        try delete(fetchAccountEntities())
-        try delete(fetchCategoryEntities())
-        try delete(fetchLedgerEntities())
+        try replaceAllData {}
+    }
+
+    /// Stage every deletion and insertion in the same context. Never commit a partially cleared ledger.
+    private func replaceAllData(insert: () throws -> Void) throws {
+        func removeAll<T: PersistentModel>(_ type: T.Type) throws {
+            for model in try context.fetch(FetchDescriptor<T>()) { context.delete(model) }
+        }
+        do {
+            try removeAll(TransactionEntity.self)
+            try removeAll(InstallmentPeriodEntity.self)
+            try removeAll(InstallmentPlanEntity.self)
+            try removeAll(SubscriptionEntity.self)
+            try removeAll(BudgetSettingEntity.self)
+            try removeAll(AccountEntity.self)
+            try removeAll(CategoryEntity.self)
+            try removeAll(LedgerEntity.self)
+            try insert()
+            try save()
+        } catch {
+            context.rollback()
+            throw error
+        }
         changeRevision += 1
         objectWillChange.send()
     }
@@ -1740,13 +1740,6 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         if context.hasChanges {
             try context.save()
         }
-    }
-
-    private func delete<T: PersistentModel>(_ models: [T]) throws {
-        for model in models {
-            context.delete(model)
-        }
-        try save()
     }
 
     private static func defaultExpenseCategories() -> [(key: String, name: String, icon: String)] {

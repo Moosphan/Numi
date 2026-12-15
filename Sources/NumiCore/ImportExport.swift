@@ -18,6 +18,33 @@ public enum NumiJSONExporter {
 /// A snapshot is structurally valid JSON but cannot safely be restored into a ledger.
 public enum SnapshotImportValidationError: Error, Equatable, Sendable {
     case convertedAmountCurrencyMismatch
+    case duplicateIdentifier
+}
+
+extension BookkeepingSnapshot {
+    public func validateForRestore() throws {
+        func checkIDs<T: Identifiable>(_ values: [T]) throws {
+            var seen = Set<T.ID>()
+            for value in values where !seen.insert(value.id).inserted {
+                throw SnapshotImportValidationError.duplicateIdentifier
+            }
+        }
+        try checkIDs(ledgers)
+        try checkIDs(accounts)
+        try checkIDs(categories)
+        try checkIDs(transactions)
+        try checkIDs(budgetSettings)
+        try checkIDs(subscriptions)
+        try checkIDs(installmentPlans)
+        try checkIDs(installmentPeriods)
+        let currencies = Dictionary(uniqueKeysWithValues: ledgers.map { ($0.id, $0.currencyCode) })
+        for record in transactions {
+            guard let converted = record.convertedAmountAtRecord, let currency = currencies[record.ledgerID] else { continue }
+            guard converted.currencyCode.caseInsensitiveCompare(currency) == .orderedSame else {
+                throw SnapshotImportValidationError.convertedAmountCurrencyMismatch
+            }
+        }
+    }
 }
 
 public enum NumiCSVExporter {

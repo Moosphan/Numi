@@ -15,6 +15,8 @@ private func localizedImportErrorDetail(_ error: Error) -> String {
     }
 
     switch validationError {
+    case .duplicateIdentifier:
+        return NumiLocalized.string("nm.restore.duplicate")
     case .convertedAmountCurrencyMismatch:
         return NumiLocalized.string("io.import.error.converted.amount.currency.mismatch")
     }
