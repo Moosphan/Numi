@@ -50,8 +50,9 @@ public struct InsightsView: View {
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
     private let summary: TransactionSummary
-    private let previousPeriodSummary: TransactionSummary?
+    let previousPeriodSummary: TransactionSummary?
     private let trendPoints: [CashflowTrendPoint]
+    let currentAmountsUnavailable: Bool
     private let hasUnavailableHistoricalRate: Bool
     private let expenseDistribution: [InsightsDistributionRow]
     private let incomeDistribution: [InsightsDistributionRow]
@@ -93,6 +94,7 @@ public struct InsightsView: View {
         trendPoints: [CashflowTrendPoint] = [],
         initialDimension: InsightsTimeDimension = .month,
         hasUnavailableHistoricalRate: Bool = false,
+        comparisonRateMissing: Bool = false,
         distribution: [InsightsDistributionRow],
         incomeDistribution: [InsightsDistributionRow] = [],
         categories: [NumiCore.Category] = [],
@@ -109,10 +111,11 @@ public struct InsightsView: View {
         onSelectCategory: @escaping (InsightsDistributionRow, String) -> Void = { _, _ in }
     ) {
         self.summary = summary
-        self.previousPeriodSummary = previousPeriodSummary
+        self.previousPeriodSummary = hasUnavailableHistoricalRate || comparisonRateMissing ? nil : previousPeriodSummary
         self.trendPoints = trendPoints
         _selectedDimension = State(initialValue: initialDimension)
-        self.hasUnavailableHistoricalRate = hasUnavailableHistoricalRate
+        self.currentAmountsUnavailable = hasUnavailableHistoricalRate
+        self.hasUnavailableHistoricalRate = hasUnavailableHistoricalRate || comparisonRateMissing
         self.expenseDistribution = distribution
         self.incomeDistribution = incomeDistribution
         self.categories = categories
@@ -196,7 +199,7 @@ public struct InsightsView: View {
                     activeAccountFilterChip
                 }
 
-                NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: hasUnavailableHistoricalRate)
+                NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: currentAmountsUnavailable)
 
                 if customRange != nil, let previousPeriodSummary {
                     periodComparisonSection(previousPeriodSummary)
