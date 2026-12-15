@@ -168,6 +168,7 @@ final class SubscriptionEntity {
     var cycleRawValue: String
     var customIntervalValue: Int?
     var customIntervalUnitRawValue: String?
+    var originalBillingDay: Int?
     var categoryID: UUID?
     var accountID: UUID?
     var nextBillingDate: Date
@@ -489,6 +490,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             note: sub.note
         )
         entity.ledgerID = sub.ledgerID
+        entity.originalBillingDay = sub.originalBillingDay
         context.insert(entity)
         try save()
         changeRevision += 1
@@ -506,7 +508,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         entity.customIntervalUnitRawValue = sub.customInterval?.unit.rawValue
         entity.categoryID = sub.categoryID
         entity.accountID = sub.accountID
-        entity.nextBillingDate = sub.nextBillingDate
+        entity.setBillingDate(from: sub)
         entity.isEnabled = sub.isEnabled
         entity.note = sub.note
         try save()
@@ -527,10 +529,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == id }), entity.isEnabled else {
             return false
         }
-        let nextDate = entity.domainModel.nextBillingDateAfter(entity.nextBillingDate, calendar: calendar)
-        guard nextDate > entity.nextBillingDate else { return false }
-        entity.nextBillingDate = nextDate
-        try save()
+        guard let next = entity.domainModel.advanced(calendar: calendar) else { return false }
+        entity.setBillingDate(from: next)
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
         return true
@@ -558,8 +559,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         }
 
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == id }) else { return nil }
-        let next = subscription.nextBillingDateAfter(subscription.nextBillingDate, calendar: calendar)
-        guard next > subscription.nextBillingDate else { return nil }
+        guard let next = subscription.advanced(calendar: calendar) else { return nil }
         let transaction = try createTransaction(
             type: .expense, amount: subscription.amount, categoryID: subscription.categoryID,
             accountID: accountID, ledgerID: ledger.id,
@@ -567,7 +567,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             occurredAt: subscription.nextBillingDate
         ) { _ in
             entity.ledgerID = ledger.id
-            entity.nextBillingDate = next
+            entity.setBillingDate(from: next)
         }
         objectWillChange.send()
         return transaction
@@ -780,7 +780,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         objectWillChange.send()
     }
 
-    public func matchPlan(_ item: UpcomingPlanCashflowItem, expenseID: UUID) throws {
+    public func matchPlan(_ item: UpcomingPlanCashflowItem, expenseID: UUID, calendar: Calendar = .current) throws {
         guard let source = item.sourceID, let tx = fetchTransactionEntity(id: expenseID),
               !tx.isSoftDeleted, tx.domainModel.type == .expense, tx.domainModel.amount == item.amount,
               tx.reimbursementID == nil, tx.matchedPlan == nil,
@@ -791,7 +791,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             guard let sub = fetchSubscriptionEntities().first(where: { $0.id == source }),
                   sub.isEnabled, sub.nextBillingDate == item.dueDate, owner(sub.ledgerID)?.id == tx.ledgerID,
                   sub.accountID == nil || sub.accountID == tx.accountID else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
-            sub.nextBillingDate = sub.domainModel.nextBillingDateAfter(sub.nextBillingDate)
+            guard let next = sub.domainModel.advanced(calendar: calendar) else {
+                throw SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule
+            }
+            sub.setBillingDate(from: next)
         case .installment:
             guard let period = fetchInstallmentPeriodEntities().first(where: { $0.id == source }),
                   !period.isPaid, !period.isSkipped, period.dueDate == item.dueDate,
@@ -1132,6 +1135,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 note: sub.note
             )
             entity.ledgerID = sub.ledgerID
+            entity.originalBillingDay = sub.originalBillingDay
             context.insert(entity)
         }
 
@@ -1806,6 +1810,7 @@ public enum SwiftDataBookkeepingStoreError: Error, Equatable {
     case installmentPlanNotFound
     case installmentCurrencyMismatch
     case installmentPeriodSkipped
+    case invalidSubscriptionSchedule
 }
 
 private enum BalanceAdjustment {
@@ -1936,13 +1941,18 @@ private extension BudgetSettingEntity {
 }
 
 private extension SubscriptionEntity {
+    func setBillingDate(from subscription: Subscription) {
+        nextBillingDate = subscription.nextBillingDate
+        originalBillingDay = subscription.originalBillingDay
+    }
+
     var domainModel: Subscription {
         let customInterval = customIntervalValue.flatMap { value in
             customIntervalUnitRawValue
                 .flatMap(SubscriptionIntervalUnit.init(rawValue:))
                 .flatMap { SubscriptionInterval(value: value, unit: $0) }
         }
-        return Subscription(
+        var result = Subscription(
             id: id,
             ledgerID: ledgerID,
             name: name,
@@ -1955,6 +1965,8 @@ private extension SubscriptionEntity {
             isEnabled: isEnabled,
             note: note
         )
+        result.originalBillingDay = originalBillingDay
+        return result
     }
 }
 
