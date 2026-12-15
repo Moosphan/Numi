@@ -2,6 +2,13 @@ import SwiftUI
 import LocalAuthentication
 import NumiCore
 
+extension LedgerStatistics {
+    func displayedAverageExpense(privacy: PrivacyAmountDisplayPolicy) -> String {
+        guard let averageDailyExpense else { return "—" }
+        return privacy.display(averageDailyExpense)
+    }
+}
+
 public struct SettingsView: View {
     enum AIKeyTestFailure: Equatable {
         case emptyKey
@@ -59,6 +66,7 @@ public struct SettingsView: View {
 
     @AppStorage("app.privacy.lockEnabled") private var isLockEnabled = false
     @AppStorage("app.privacy.autoBlur") private var isAutoBlurEnabled = false
+    @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @AppStorage("app.privacy.hideAmounts") private var isAmountDisplayHidden = false
     @AppStorage("app.privacy.lockMethod") private var lockMethod: String = "biometric"
     @AppStorage("app.privacy.passcode") private var storedPasscode: String = ""
@@ -385,11 +393,31 @@ public struct SettingsView: View {
 
     // MARK: - Stats Row
 
+    private var statistics: LedgerStatistics {
+        LedgerStatistics(
+            ledger: CurrentLedgerSelectionPolicy.resolve(currentLedgerID: currentLedgerID, from: ledgers),
+            transactions: transactions,
+            exchangeRateHistory: exchangeRateHistory
+        )
+    }
+
     private var statsRow: some View {
-        HStack(spacing: NumiSpacing.s2) {
-            statCard(title: NumiLocalized.string( "setting.stat.days"), value: "\(recordDays)")
-            statCard(title: NumiLocalized.string( "setting.stat.avg.expense"), value: isAmountDisplayHidden ? PrivacyAmountDisplayPolicy.placeholder : avgDailyExpense)
-            statCard(title: NumiLocalized.string( "setting.stat.max.expense"), value: topExpenseCategory)
+        let stats = statistics
+        let privacy = PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden || privacyAmountDisplayPolicy.isHidden)
+        let category = categories.first { $0.id == stats.topExpenseCategoryID }
+        return VStack(spacing: NumiSpacing.s2) {
+            HStack(spacing: NumiSpacing.s2) {
+                statCard(title: NumiLocalized.string("setting.stat.days"), value: "\(stats.recordDays)")
+                statCard(title: NumiLocalized.string("setting.stat.avg.expense"), value: stats.displayedAverageExpense(privacy: privacy))
+                statCard(title: NumiLocalized.string("setting.stat.max.expense"), value: category?.localizedDisplayName ?? "—")
+            }
+            if stats.hasUnavailableHistoricalRate {
+                Text(NumiLocalized.string("insight.exchange.rate.unavailable"))
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("settings.stats.missingRate")
+            }
         }
     }
 
@@ -407,33 +435,6 @@ public struct SettingsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
-    }
-
-    private var recordDays: Int {
-        let calendar = Calendar.current
-        let uniqueDays = Set(transactions.map { calendar.startOfDay(for: $0.occurredAt) })
-        return uniqueDays.count
-    }
-
-    private var avgDailyExpense: String {
-        let expenses = transactions.filter { $0.type == .expense }
-        guard !expenses.isEmpty else { return "¥0" }
-        let total = expenses.reduce(Int64(0)) { $0 + $1.amount.minorUnits }
-        let days = max(recordDays, 1)
-        let avg = total / Int64(days)
-        return Money(minorUnits: avg, currencyCode: "CNY").formatted()
-    }
-
-    private var topExpenseCategory: String {
-        let expenses = transactions.filter { $0.type == .expense }
-        guard !expenses.isEmpty else { return "-" }
-        var categoryTotals: [UUID: Int64] = [:]
-        for tx in expenses {
-            guard let catID = tx.categoryID else { continue }
-            categoryTotals[catID, default: 0] += tx.amount.minorUnits
-        }
-        guard let topID = categoryTotals.max(by: { $0.value < $1.value })?.key else { return "-" }
-        return categories.first { $0.id == topID }?.localizedDisplayName ?? "-"
     }
 
     @ViewBuilder

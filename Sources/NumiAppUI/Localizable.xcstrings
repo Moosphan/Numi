@@ -7112,25 +7112,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最大支出"
+            "value": "最大支出分类"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Max Expense"
+            "value": "Top Category"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "最大支出"
+            "value": "最大支出分類"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最大支出"
+            "value": "支出最多のカテゴリ"
           }
         }
       }

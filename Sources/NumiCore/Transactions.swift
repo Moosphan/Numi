@@ -198,7 +198,7 @@ public struct TransactionSummary: Equatable {
         )
     }
 
-    private static func normalizedAmount(
+    static func normalizedAmount(
         _ transaction: Transaction,
         currencyCode: String,
         exchangeRateHistory: ExchangeRateHistory?
