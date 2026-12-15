@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 import NumiCore
 import NumiAppUI
 
@@ -15,6 +16,15 @@ struct NumiApp: App {
     @StateObject private var appearanceBridge = UIKitAppearanceBridge()
 
     init() {
+        let inbox = PlanNotificationInbox.shared
+        UNUserNotificationCenter.current().delegate = inbox
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let store = env["NUMI_UI_TEST_STORE_ID"], !store.isEmpty,
+           let identifier = env["NUMI_UI_TEST_PLAN_TAP"] {
+            inbox.receive(identifier)
+        }
+        #endif
         NumiFont.installNavigationFonts()
         applyLaunchOverrides()
         NumiAppUILocalization.registerBundle()
@@ -155,5 +165,31 @@ extension ColorSchemeMode {
         case .light: return .light
         case .dark: return .dark
         }
+    }
+}
+
+/// The delegate is weakly held by iOS. Keep a tap until the first shell can consume it,
+/// including when the notification launches the app before the window exists.
+@MainActor
+final class PlanNotificationInbox: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    static let shared = PlanNotificationInbox()
+    @Published private(set) var pending: PlanReminderID?
+
+    func receive(_ identifier: String) {
+        if let target = PlanReminderID(identifier) { pending = target }
+    }
+
+    func take() -> PlanReminderID? {
+        guard let pending else { return nil }
+        self.pending = nil
+        return pending
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        let request = response.notification.request
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              request.trigger is UNCalendarNotificationTrigger else { return }
+        await receive(request.identifier)
     }
 }

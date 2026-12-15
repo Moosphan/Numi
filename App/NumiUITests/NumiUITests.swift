@@ -820,6 +820,97 @@ final class NumiUITests: XCTestCase {
         return row
     }
 
+    private func reminderApp(_ target: Int? = nil, locked: Bool = false, english: Bool = false,
+                             onResume: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["NUMI_UI_TEST_STORE_ID"] = uiTestStoreID
+        app.launchEnvironment["NUMI_UI_TEST_APP_LANGUAGE"] = english ? "en" : "zh-Hans"
+        app.launchEnvironment["NUMI_UI_TEST_MODE"] = english ? "dark" : "light"
+        app.launchEnvironment["NUMI_UI_TEST_THEME"] = english ? "ocean" : "warm"
+        app.launchEnvironment["NUMI_UI_TEST_PLAN_FIXTURE"] = "1"
+        if let target {
+            let prefix = target == 4 ? "installment" : "subscription"
+            let key = onResume ? "NUMI_UI_TEST_RESUME_PLAN_TAP" : "NUMI_UI_TEST_PLAN_TAP"
+            app.launchEnvironment[key] = "\(prefix)-reminder-17000000-0000-4000-8000-00000000000\(target)"
+        }
+        app.launchArguments = ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.hideAmounts", "NO",
+                               "-app.privacy.lockEnabled", locked ? "YES" : "NO", "-app.privacy.autoBlur", "NO",
+                               "-app.privacy.lockMethod", "passcode", "-app.privacy.passcode", "456123"]
+        app.launch()
+        return app
+    }
+
+    func testPlanTapColdLaunchOpensExactSubscriptionAfterUnlock() {
+        let app = reminderApp(2, locked: true)
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["Studio"].exists)
+        XCTAssertFalse(app.scrollViews["scroll.subscriptionDetail"].exists)
+        app.buttons["密码解锁"].tap()
+        for digit in "456123" { app.buttons[String(digit)].tap() }
+        XCTAssertTrue(app.scrollViews["scroll.subscriptionDetail"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        XCTAssertFalse(app.staticTexts["Music"].exists)
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.scrollViews["scroll.plansHome"].waitForExistence(timeout: 5))
+    }
+
+    func testPlanTapInstallmentAndMissingPlan() {
+        let app = reminderApp(4, english: true)
+        XCTAssertTrue(app.scrollViews["scroll.installmentDetail"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Camera"].exists)
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+        app.terminate()
+        let stale = reminderApp(9)
+        XCTAssertTrue(stale.staticTexts["暂时无法打开计划"].waitForExistence(timeout: 5))
+        stale.buttons["prompt.dismiss"].tap()
+        XCTAssertTrue(stale.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))
+        XCTAssertFalse(stale.scrollViews["scroll.subscriptionDetail"].exists)
+    }
+
+    func testPlanTapCrossLedgerCancelAndConfirm() {
+        let app = reminderApp(3)
+        let confirm = app.buttons["reminder.confirmLedger"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        saveScreenshot(named: "reminder-confirm")
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        confirm.tap()
+        XCTAssertTrue(app.scrollViews["scroll.subscriptionDetail"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Transit"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["plans.subscription.17000000-0000-4000-8000-000000000003"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["plans.subscription.17000000-0000-4000-8000-000000000001"].exists)
+    }
+
+    func testPlanTapWhileEditingKeepsDraftUntilDismissed() {
+        let app = reminderApp(4, onResume: true)
+        app.buttons["tab.plans"].tap()
+        let row = app.buttons["plans.subscription.17000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { app.scrollViews["scroll.plansHome"].swipeUp() }
+        row.tap()
+        let edit = app.buttons["action.editSubscription"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let note = app.textFields["input.subscriptionNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        note.typeText("Draft")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertEqual(note.value as? String, "Draft")
+        app.buttons["action.cancelSubscription"].tap()
+        let resume = app.buttons["reminder.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(app.scrollViews["scroll.installmentDetail"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Camera"].exists)
+    }
+
     private func openPlanNotifications(in app: XCUIApplication) {
         app.buttons["tab.settings"].tap()
         let entry = app.buttons["settings.category.notifications"]

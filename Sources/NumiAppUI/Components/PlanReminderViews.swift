@@ -248,3 +248,38 @@ struct PlanReminderRow: View {
         return NumiLocalized.string("plan.notice.past")
     }
 }
+
+public struct DeferredPlanReminderBanner: View {
+    private let open: () -> Void
+    private let dismiss: () -> Void
+
+    public init(open: @escaping () -> Void, dismiss: @escaping () -> Void) {
+        self.open = open
+        self.dismiss = dismiss
+    }
+
+    public var body: some View {
+        HStack {
+            Button {
+                open()
+            } label: {
+                HStack {
+                    NumiSymbol(systemName: "bell.badge", size: 24)
+                    Text(NumiLocalized.string("plan.route.pending")).font(NumiFont.bodyStrong)
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("reminder.resume")
+            Button { dismiss() } label: {
+                NumiSymbol(systemName: "xmark", size: 18).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(NumiLocalized.string("common.cancel"))
+        }
+        .buttonStyle(NumiPressStyle())
+        .foregroundStyle(NumiColor.accentDeep)
+        .padding(.leading, NumiSpacing.s4)
+        .numiCard()
+    }
+}

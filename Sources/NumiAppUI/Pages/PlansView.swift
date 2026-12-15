@@ -67,6 +67,7 @@ public struct PlansView: View {
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
     @Binding private var openUpcoming: Bool
+    @Binding private var reminderTarget: PlanReminderID?
     @State private var editingDraft: BudgetDraft?
     @State private var showAddSubscription = false
     @State private var showAddInstallment = false
@@ -109,6 +110,7 @@ public struct PlansView: View {
     public init(
         budgets: [BudgetCardModel],
         openUpcoming: Binding<Bool> = .constant(false),
+        reminderTarget: Binding<PlanReminderID?> = .constant(nil),
         allowance: MonthlyAllowance? = nil,
         expenses: [NumiCore.Transaction] = [],
         link: @escaping (UpcomingPlanCashflowItem, UUID) -> Void = { _, _ in },
@@ -134,6 +136,7 @@ public struct PlansView: View {
         onSkipInstallmentPeriod: @escaping (InstallmentPeriod) -> Void = { _ in }
     ) {
         _openUpcoming = openUpcoming
+        _reminderTarget = reminderTarget
         self.budgets = budgets
         self.allowance = allowance
         self.expenses = expenses
@@ -217,6 +220,16 @@ public struct PlansView: View {
         .navigationTitle(NumiLocalized.string("tab.plans"))
         .modifier(LargeTitleNavigationChrome())
         .task {
+            if let target = reminderTarget {
+                reminderTarget = nil
+                switch target {
+                case .subscription(let id):
+                    selectedSubscription = subscriptions.first { $0.id == id && $0.isEnabled }
+                case .installment(let id):
+                    selectedInstallmentPlan = installmentPlans.first { $0.id == id }
+                }
+                return
+            }
             guard openUpcoming else { return }
             openUpcoming = false
             let calendar = Calendar(identifier: .gregorian)

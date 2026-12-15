@@ -367,3 +367,29 @@ public enum DemoDataSeederError: Error, Equatable {
     case missingAccount(String)
     case missingCategory(String)
 }
+
+#if DEBUG
+extension DemoDataSeeder {
+    /// Fixed identifiers let the UI tests simulate a cold launch from a local notification.
+    public static func seedReminderPlans(into store: SwiftDataBookkeepingStore) throws {
+        guard store.subscriptions.isEmpty, store.installmentPlans.isEmpty, let first = store.defaultLedger() else { return }
+        let second = try store.createLedger(name: "Travel", currencyCode: first.currencyCode)
+        let account = store.accounts.first?.id
+        let amount = Money(minorUnits: 1899, currencyCode: first.currencyCode)
+        let start = Calendar.current.startOfDay(for: Date())
+        func date(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: start)! }
+        for (number, name, ledgerID, offset) in [(1, "Music", first.id, 3), (2, "Studio", first.id, 10),
+                                               (3, "Transit", second.id, 5)] {
+            let id = UUID(uuidString: "17000000-0000-4000-8000-00000000000\(number)")!
+            try store.createSubscription(Subscription(id: id, ledgerID: ledgerID, name: name, amount: amount,
+                cycle: .monthly, accountID: account, nextBillingDate: date(offset)))
+        }
+        let plan = InstallmentPlan(id: UUID(uuidString: "17000000-0000-4000-8000-000000000004")!,
+                                   ledgerID: first.id, name: "Camera", totalAmount: amount,
+                                   feePerPeriod: .zero(currencyCode: first.currencyCode), periodCount: 3,
+                                   firstPaymentDate: date(7), accountID: account)
+        try store.createInstallmentPlan(plan)
+        UserDefaults.standard.set(first.id.uuidString, forKey: "app.currentLedgerID")
+    }
+}
+#endif

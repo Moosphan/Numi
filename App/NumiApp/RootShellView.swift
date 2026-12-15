@@ -86,6 +86,14 @@ struct RootShellView: View {
     @State private var searchStart = TransactionSearchFilter()
     @State private var openUpcoming = false
     @State private var planEntryID = UUID()
+    @ObservedObject private var planInbox = PlanNotificationInbox.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var pendingPlanTap: PlanReminderID?
+    @State private var deferredPlanTap: PlanReminderID?
+    @State private var planTarget: PlanReminderID?
+    @State private var ledgerSwitch: (target: PlanReminderID, ledger: Ledger)?
+    @State private var confirmPlanSwitch = false
+    @State private var planUnavailable = false
     @State private var openTemplates = false
     @State private var isAddingRecord = false
     @State private var entryDraft: TransactionDraft?
@@ -153,6 +161,9 @@ struct RootShellView: View {
         let initialStore = Self.storeBootstrap.store()
         _store = StateObject(wrappedValue: initialStore.store)
         _initializationError = State(initialValue: initialStore.initializationError)
+        if PlanNotificationInbox.shared.pending != nil && UserDefaults.standard.bool(forKey: "app.privacy.lockEnabled") {
+            _isLocked = State(initialValue: true)
+        }
 
         // 注入 CloudKit 同步闭包
         iCloudSyncService.shared.onPerformSync = {
@@ -294,6 +305,7 @@ struct RootShellView: View {
         .onChange(of: isLocked || isBlurred) { _, shielded in
             if !shielded {
                 finishWidgetRoute()
+                finishPlanTap()
                 finishAIInput()
                 checkAutomaticBackup()
             }
@@ -361,6 +373,13 @@ struct RootShellView: View {
                     isBlurred = false
                 }
             }
+            #if DEBUG
+            let env = ProcessInfo.processInfo.environment
+            if backgroundTime != nil, let storeID = env["NUMI_UI_TEST_STORE_ID"], !storeID.isEmpty,
+               let identifier = env["NUMI_UI_TEST_RESUME_PLAN_TAP"] {
+                planInbox.receive(identifier)
+            }
+            #endif
             backgroundTime = nil
             finishAIInput()
             checkAutomaticBackup()
@@ -453,6 +472,23 @@ struct RootShellView: View {
 
     var body: some View {
         presentedPages
+            .onChange(of: planInbox.pending, initial: true) { _, _ in
+                if let target = planInbox.take() { receivePlanTap(target) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { finishPlanTap() }
+            }
+            .overlay(alignment: .bottom) { deferredReminderBanner }
+            .numiPrompt(NumiLocalized.string("plan.route.missing"), isPresented: $planUnavailable,
+                        message: NumiLocalized.string("plan.route.unavailable"), icon: "sticker20")
+            .numiPrompt(NumiLocalized.string("plan.route.switch"), isPresented: $confirmPlanSwitch,
+                        message: NumiLocalized.string("plan.route.owner", ledgerSwitch?.ledger.localizedDisplayName ?? ""),
+                        confirm: NumiLocalized.string("plan.route.view"), icon: "sticker20",
+                        identifier: "reminder.confirmLedger", onCancel: { ledgerSwitch = nil }) {
+                guard let choice = ledgerSwitch else { return }
+                ledgerSwitch = nil
+                openReminder(choice.target, confirmedLedgerID: choice.ledger.id)
+            }
             .environment(\.numiPrivacyShielded, isBlurred || isLocked)
             .environment(\.numiAppLocked, isLocked)
             .environment(\.privacyAmountDisplayPolicy, PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden))
@@ -776,7 +812,8 @@ struct RootShellView: View {
         let expenses = currentLedger.map { store.visibleTransactions(for: $0.id, in: calendar.dateInterval(of: .month, for: Date())) } ?? []
         return NavigationStack {
             PlansView(
-                budgets: cards, openUpcoming: $openUpcoming, allowance: allowance(for: cards),
+                budgets: cards, openUpcoming: $openUpcoming, reminderTarget: $planTarget,
+                allowance: allowance(for: cards),
                 expenses: expenses.filter { $0.type == .expense && $0.reimbursementID == nil && $0.occurredAt <= Date() },
                 link: { item, id in
                     do { try store.matchPlan(item, expenseID: id) }
@@ -1416,6 +1453,68 @@ struct RootShellView: View {
         WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
     }
 
+    // A reminder must never replace an in-progress record, edit sheet or system presentation.
+    private var busyWithPresentation: Bool {
+        if isAddingRecord || recordRoute != nil || isManagingLedgers || isAIRecordParsing ||
+            aiRecordDraft != nil || pendingAIRequest != nil || pendingAIInput != nil ||
+            isAIQuickRecordFailurePresented || isAIQuickRecordConfigurationPresented ||
+            membershipPaywallContext != nil || isTransactionSearchPresented || shareSheetPayload != nil ||
+            widgetRoute != nil || confirmPlanSwitch || planUnavailable { return true }
+        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .contains { $0.keyWindow?.rootViewController?.presentedViewController != nil }
+    }
+
+    private func receivePlanTap(_ target: PlanReminderID) {
+        deferredPlanTap = nil
+        if busyWithPresentation {
+            deferredPlanTap = target
+            return
+        }
+        pendingPlanTap = target
+        if isLockEnabled { isLocked = true }
+        else { finishPlanTap() }
+    }
+
+    private func finishPlanTap() {
+        guard let target = pendingPlanTap, scenePhase == .active, !isLocked, !isBlurred else { return }
+        pendingPlanTap = nil
+        if busyWithPresentation { deferredPlanTap = target }
+        else { openReminder(target) }
+    }
+
+    private func openReminder(_ target: PlanReminderID, confirmedLedgerID: UUID? = nil) {
+        guard !isLocked, !isBlurred, scenePhase == .active else { deferredPlanTap = target; return }
+        guard initializationError == nil, let data = try? store.reminderPlans() else {
+            planUnavailable = true
+            return
+        }
+        let directory = PlanReminderDirectory(ledgers: store.ledgers, subscriptions: data.subscriptions,
+                                              plans: data.plans, periods: data.periods)
+        switch directory.destination(for: target, currentLedgerID: currentLedger?.id, confirmedLedgerID: confirmedLedgerID) {
+        case .unavailable:
+            planUnavailable = true
+        case .confirm(let ledger):
+            ledgerSwitch = (target, ledger)
+            confirmPlanSwitch = true
+        case .open(let ledgerID):
+            currentLedgerIDString = ledgerID.uuidString
+            openUpcoming = false
+            planTarget = target
+            planEntryID = UUID()
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { selectedTab = .plans }
+        }
+    }
+
+    @ViewBuilder
+    private var deferredReminderBanner: some View {
+        if let target = deferredPlanTap, !isLocked, !isBlurred, !isAddingRecord, !isAIRecordParsing {
+            DeferredPlanReminderBanner(open: { receivePlanTap(target) }, dismiss: { deferredPlanTap = nil })
+                .padding(.horizontal, NumiSpacing.s4)
+                .padding(.bottom, 108)
+                .transition(.opacity)
+        }
+    }
+
     private func finishWidgetRoute() {
         guard let route = widgetRoute, !isLocked, !isBlurred, !isAddingRecord else { return }
         if isTransactionSearchPresented {
@@ -1442,6 +1541,7 @@ struct RootShellView: View {
             searchStart = filter
             isTransactionSearchPresented = true
         case .budget, .upcoming:
+            planTarget = nil
             openUpcoming = route == .upcoming
             planEntryID = UUID()
             withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { selectedTab = .plans }
@@ -1757,6 +1857,13 @@ struct RootShellView: View {
 
     private static func seedDemoDataIfNeeded(store: SwiftDataBookkeepingStore) throws {
         let environment = ProcessInfo.processInfo.environment
+        #if DEBUG
+        if let id = environment["NUMI_UI_TEST_STORE_ID"], !id.isEmpty,
+           environment["NUMI_UI_TEST_PLAN_FIXTURE"] == "1" {
+            try DemoDataSeeder.seedReminderPlans(into: store)
+            return
+        }
+        #endif
         guard let profile = DemoDataSeeder.profile(from: environment) else { return }
         try DemoDataSeeder.seed(
             profile: profile,
