@@ -1,6 +1,87 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "insight.trend.both": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "收支" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Both" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "收支" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "収支" } }
+      }
+    },
+    "insight.trend.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按住或滑动看金额，轻点查看当天明细" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Hold or slide for amounts. Tap a day for details." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按住或滑動看金額，輕點查看當天明細" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "長押しやスライドで金額を表示。タップで明細を確認できます。" } }
+      }
+    },
+    "insight.heatmap.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每日支出" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Daily spending" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每日支出" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "毎日の支出" } }
+      }
+    },
+    "insight.heatmap.low": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "少" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Low" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "少" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "少" } }
+      }
+    },
+    "insight.heatmap.high": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "多" } },
+        "en": { "stringUnit": { "state": "translated", "value": "High" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "多" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "多" } }
+      }
+    },
+    "insight.comparison.share": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "较上期 %@ 个百分点" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%@ pp vs. previous period" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "較上期 %@ 個百分點" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "前期比 %@ ポイント" } }
+      }
+    },
+    "insight.comparison.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "上期缺少历史汇率，暂无法比较" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Missing exchange rates for the previous period prevent a comparison." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "上期缺少歷史匯率，暫時無法比較" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "前期の為替レートが不足しているため比較できません。" } }
+      }
+    },
+    "insight.summary.peak": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "共 %@ 天有支出，%@ 支出最多，合计 %@。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Spending occurred on %@ day(s), peaking on %@ at %@." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "共 %@ 天有支出，%@ 支出最多，合計 %@。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "支出のあった日は %@ 日。最も多かったのは %@ で、合計 %@ でした。" } }
+      }
+    },
+    "insight.summary.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这段时间没有支出。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "No spending in this period." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這段時間沒有支出。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "この期間の支出はありません。" } }
+      }
+    },
     "pace.days": {
       "extractionState": "manual",
       "localizations": {
