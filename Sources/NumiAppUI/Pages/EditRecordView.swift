@@ -218,7 +218,7 @@ public struct EditRecordView: View {
                     Text(selectedCurrencySymbol)
                         .font(NumiFont.rounded(size: 24, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
-                    Text(inputState.displayText)
+                    Text(inputState.expression)
                         .font(NumiFont.amountLarge)
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)
@@ -360,7 +360,7 @@ public struct EditRecordView: View {
     }
 
     private var canSave: Bool {
-        guard (try? inputState.money()) != nil else { return false }
+        guard let money = try? inputState.money(), money.minorUnits > 0 else { return false }
         if selectedType == .transfer {
             return selectedAccount?.id != nil && selectedAccount?.id != selectedTargetAccount?.id && selectedTargetAccount?.id != nil
         }

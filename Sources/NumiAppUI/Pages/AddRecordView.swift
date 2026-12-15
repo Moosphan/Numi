@@ -112,7 +112,7 @@ public struct AddRecordView: View {
                         .font(NumiFont.bodySmall)
                         .foregroundStyle(NumiColor.textTertiary)
                     Spacer()
-                    Text(inputState.displayText)
+                    Text(inputState.expression)
                         .font(NumiFont.amountLarge)
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)

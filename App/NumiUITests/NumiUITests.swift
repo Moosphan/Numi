@@ -29,6 +29,46 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab.insights"].isSelected)
     }
 
+    func testRepeatAndUndoQuickExpense() {
+        let app = launchApp()
+        addFoodExpense(in: app)
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        food.press(forDuration: 0.8)
+        app.buttons["action.context.copy"].tap()
+        let submit = app.buttons["action.submitRecord"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
+        let undo = app.buttons["action.undoSave"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 4))
+        undo.tap()
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥12.00")
+        app.buttons["button.addRecord"].press(forDuration: 0.9)
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
+        XCTAssertFalse(submit.isEnabled)
+        for key in ["1","2","plus","3"] { app.buttons["keypad." + key].tap() }
+        submit.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥27.00")
+    }
+
+    func testFindCategoryAndRestoreAIEntry() {
+        let app = launchApp()
+        tapAddRecord(in: app)
+        let options = app.buttons["menu.categoryOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        for _ in 0..<2 {
+            options.tap()
+            app.buttons["action.toggleAIQuickRecord"].tap()
+        }
+        let field = app.textFields["input.categorySearch"]
+        field.tap()
+        field.typeText("餐")
+        XCTAssertTrue(categoryButton("餐饮", in: app).exists)
+        XCTAssertFalse(categoryButton("交通", in: app).exists)
+    }
+
     func testPicnicKeypadUndoAndSaveAnother() {
         let app = launchApp()
         tapAddRecord(in: app)
@@ -58,8 +98,11 @@ final class NumiUITests: XCTestCase {
         app.buttons["action.context.batchEdit"].tap()
         let apply = app.buttons["action.applyBatchCategory"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
-        XCTAssertFalse(apply.isEnabled)
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batch.edit.record.'")).firstMatch
+        XCTAssertTrue(apply.isEnabled)
+        XCTAssertEqual(row.value as? String, "selected")
+        row.tap()
+        XCTAssertFalse(apply.isEnabled)
         row.tap()
         XCTAssertEqual(row.value as? String, "selected")
         XCTAssertTrue(apply.isEnabled)

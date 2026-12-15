@@ -18,14 +18,14 @@ struct NumiPicnicHeader<Content: View>: View {
         HStack(alignment: .center, spacing: 0) {
             content()
                 .padding(.leading, 16).padding(.trailing, typeSize.isAccessibilitySize ? 16 : 6)
-                .padding(.top, 12).padding(.bottom, 35)
+                .padding(.top, scene == .ledger ? 6 : 12).padding(.bottom, scene == .ledger ? 28 : 35)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
             if !typeSize.isAccessibilitySize {
                 Color.clear.frame(width: 124, height: 120)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 137, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: scene == .ledger ? 123 : 137, alignment: .leading)
         .background(alignment: .bottom) {
             PicnicArt.image("meadow").resizable().frame(height: 81)
                 .opacity(theme.colorScheme == .dark ? 0.55 : 1)

@@ -11,6 +11,7 @@ public struct NumiAmountKeypad: View {
         case dateAccent
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding private var state: MoneyInputState
     private let dateShortcutTitleOverride: String?
     private let dateShortcutAccessibilityKeyOverride: String?
@@ -33,6 +34,7 @@ public struct NumiAmountKeypad: View {
 
     public var body: some View {
         keypadGrid
+            .sensoryFeedback(.selection, trigger: state.expression) { _, _ in !reduceMotion }
     }
 
     private var keypadGrid: some View {
@@ -56,6 +58,8 @@ public struct NumiAmountKeypad: View {
                                 .background(NumiPaper(fill: keyStyle(for: key) == .dateAccent ? NumiColor.tabMark : NumiColor.surfaceCardSubtle))
                         }
                         .buttonStyle(NumiPressStyle(scale: 0.91))
+                        .buttonRepeatBehavior(key == "delete.left" ? .enabled : .disabled)
+                        .disabled(key == "." && Money.fractionDigits(for: state.currencyCode) == 0)
                         .accessibilityIdentifier("keypad.\(accessibilityKeyName(key))")
                         .accessibilityValue(accessibilityValue(for: key))
                     }

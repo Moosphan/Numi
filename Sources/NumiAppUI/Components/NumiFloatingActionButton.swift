@@ -4,11 +4,13 @@ import NumiCore
 public struct NumiFloatingActionButton: View {
     private let title: String?
     private let systemImage: String
+    private let quickAction: (() -> Void)?
     private let action: () -> Void
 
-    public init(title: String? = nil, systemImage: String = "pencil", action: @escaping () -> Void) {
+    public init(title: String? = nil, systemImage: String = "pencil", quickAction: (() -> Void)? = nil, action: @escaping () -> Void) {
         self.title = title
         self.systemImage = systemImage
+        self.quickAction = quickAction
         self.action = action
     }
 
@@ -23,6 +25,10 @@ public struct NumiFloatingActionButton: View {
             }
         }
         .buttonStyle(NumiPressStyle(scale: 0.88))
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+            (quickAction ?? action)()
+        })
+        .accessibilityAction(named: Text(NumiLocalized.string("record.shortcut.quick"))) { (quickAction ?? action)() }
         .accessibilityLabel(title ?? NumiLocalized.string("record.new"))
     }
 }

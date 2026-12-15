@@ -43,7 +43,7 @@ public struct NumiRecordRow: View {
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                 if let secondaryText {
-                    Text(secondaryText)
+                    Text(transaction.type == .transfer ? secondaryText.replacingOccurrences(of: " -> ", with: " → ") : secondaryText)
                         .font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.textSecondary)
                         .lineLimit(2)
@@ -87,7 +87,7 @@ public struct NumiRecordRow: View {
         case .expense:
             return privacyAmountDisplayPolicy.display(transaction.amount, prefix: "-")
         case .income:
-            return privacyAmountDisplayPolicy.display(transaction.amount)
+            return privacyAmountDisplayPolicy.display(transaction.amount, prefix: "+")
         case .transfer:
             return privacyAmountDisplayPolicy.display(transaction.amount)
         }
@@ -111,7 +111,7 @@ public struct NumiRecordRow: View {
         case .income:
             return NumiColor.incomeText
         case .transfer:
-            return NumiColor.textPrimary
+            return NumiColor.textSecondary
         }
     }
 

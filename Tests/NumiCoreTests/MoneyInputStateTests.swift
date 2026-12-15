@@ -46,3 +46,22 @@ extension MoneyInputStateTests {
         }
     }
 }
+
+extension MoneyInputStateTests {
+    func testPendingCalculationCannotSaveOnlyTheLastOperand() throws {
+        var input = MoneyInputState(currencyCode: "CNY")
+        ["1","2","+","3","-","2"].forEach { input.apply(.token($0)) }
+        XCTAssertEqual(input.expression, "15 − 2")
+        XCTAssertEqual(try input.money().minorUnits, 1300)
+        input.apply(.token("="))
+        XCTAssertEqual(input.expression, "13")
+    }
+
+    func testNoFractionsInYenAndIncompleteExpressionIsNotSaved() throws {
+        var input = MoneyInputState(currencyCode: "JPY")
+        ["1",".","3","+"].forEach { input.apply(.token($0)) }
+        XCTAssertThrowsError(try input.money())
+        input.apply(.delete)
+        XCTAssertEqual(try input.money().minorUnits, 13)
+    }
+}

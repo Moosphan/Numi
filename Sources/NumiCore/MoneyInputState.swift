@@ -53,8 +53,19 @@ public struct MoneyInputState: Equatable {
         shouldReplaceDisplay = true
     }
 
+    public var expression: String {
+        guard let left = pendingValue, let op = pendingOperator else { return displayText }
+        let symbol = op == "-" ? "−" : "+"
+        return Self.format(decimal: left) + " " + symbol + (shouldReplaceDisplay ? "" : " " + displayText)
+    }
+
     public func money() throws -> Money {
-        try Money(decimalString: displayText, currencyCode: currencyCode)
+        var resolved = self
+        if pendingOperator != nil {
+            guard !shouldReplaceDisplay else { throw Money.ParseError.empty }
+            resolved.evaluate()
+        }
+        return try Money(decimalString: resolved.displayText, currencyCode: currencyCode)
     }
 
     private mutating func applyToken(_ token: String) {
@@ -80,6 +91,7 @@ public struct MoneyInputState: Equatable {
     }
 
     private mutating func appendDecimalPoint() {
+        guard Money.fractionDigits(for: currencyCode) > 0 else { return }
         if shouldReplaceDisplay {
             displayText = "0."
             shouldReplaceDisplay = false
@@ -90,13 +102,15 @@ public struct MoneyInputState: Equatable {
     }
 
     private mutating func setOperator(_ op: String) {
+        if pendingOperator != nil && !shouldReplaceDisplay { evaluate() }
+        guard (try? Money(decimalString: displayText, currencyCode: currencyCode)) != nil else { return }
         pendingValue = Decimal(string: displayText)
         pendingOperator = op
         shouldReplaceDisplay = true
     }
 
     private mutating func evaluate() {
-        guard let left = pendingValue,
+        guard !shouldReplaceDisplay, let left = pendingValue,
               let op = pendingOperator,
               let right = Decimal(string: displayText)
         else { return }
@@ -109,6 +123,13 @@ public struct MoneyInputState: Equatable {
     }
 
     private mutating func delete() {
+        if let left = pendingValue, shouldReplaceDisplay {
+            displayText = Self.format(decimal: left)
+            pendingOperator = nil
+            pendingValue = nil
+            shouldReplaceDisplay = false
+            return
+        }
         if shouldReplaceDisplay || displayText.count <= 1 {
             displayText = "0"
             shouldReplaceDisplay = true
@@ -145,6 +166,7 @@ public struct MoneyInputState: Equatable {
         let number = rounded as NSDecimalNumber
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
         formatter.minimumFractionDigits = Money.fractionDigits(for: currencyCode)
         formatter.maximumFractionDigits = Money.fractionDigits(for: currencyCode)
         formatter.locale = Locale(identifier: "en_US_POSIX")

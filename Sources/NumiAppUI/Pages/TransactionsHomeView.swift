@@ -78,6 +78,10 @@ public struct TransactionsHomeView: View {
     private let accounts: [Account]
     private let currentLedger: Ledger?
     private let ledgers: [Ledger]
+    private let scrollRequest: Int
+    private let onReuse: (NumiCore.Transaction, Bool) -> Void
+    @State private var collapsed = false
+    @State private var direction: Edge = .trailing
     private let onPreviousPeriod: () -> Void
     private let onNextPeriod: () -> Void
     private let onSelectPeriod: (HomePeriod) -> Void
@@ -116,6 +120,8 @@ public struct TransactionsHomeView: View {
         accounts: [Account] = [],
         currentLedger: Ledger? = nil,
         ledgers: [Ledger] = [],
+        scrollRequest: Int = 0,
+        onReuse: @escaping (NumiCore.Transaction, Bool) -> Void = { _, _ in },
         onPreviousPeriod: @escaping () -> Void = {},
         onNextPeriod: @escaping () -> Void = {},
         onSelectPeriod: @escaping (HomePeriod) -> Void = { _ in },
@@ -140,6 +146,8 @@ public struct TransactionsHomeView: View {
         self.accounts = accounts
         self.currentLedger = currentLedger
         self.ledgers = ledgers
+        self.scrollRequest = scrollRequest
+        self.onReuse = onReuse
         self.onPreviousPeriod = onPreviousPeriod
         self.onNextPeriod = onNextPeriod
         self.onSelectPeriod = onSelectPeriod
@@ -157,7 +165,18 @@ public struct TransactionsHomeView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            contentView
+            ScrollViewReader { reader in
+                contentView
+                    .onChange(of: scrollRequest) { _, _ in
+                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                            reader.scrollTo("home.top", anchor: .top)
+                        }
+                    }
+                    .onChange(of: periodTitle) { _, _ in
+                        collapsed = false
+                        reader.scrollTo("home.top", anchor: .top)
+                    }
+            }
                 .background(NumiColor.surfacePage)
                 .modifier(HomeToolbarChrome(periodToolbarControl: periodToolbarControl, searchToolbarButton: searchToolbarButton))
                 .numiPrompt(
@@ -224,22 +243,37 @@ public struct TransactionsHomeView: View {
         )
     }
 
+    private func changePeriod(_ edge: Edge, _ action: () -> Void) {
+        direction = edge
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { action() }
+    }
+
     private var periodToolbarControl: some View {
         HStack(spacing: 2) {
             toolbarChevronButton(
                 systemImage: "chevron.left",
                 identifier: "home.period.previous",
-                action: onPreviousPeriod
+                action: { changePeriod(.leading, onPreviousPeriod) }
             )
             Button {
                 showsPeriodPicker = true
             } label: {
                 HStack(spacing: 2) {
-                    Text(periodTitle)
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
-                        .foregroundStyle(NumiColor.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                    VStack(spacing: 0) {
+                        Text(periodTitle)
+                            .font(NumiFont.rounded(size: collapsed ? 14 : 17, weight: .semibold))
+                            .foregroundStyle(NumiColor.textPrimary)
+                            .id(periodTitle)
+                            .transition(reduceMotion ? .identity : .asymmetric(
+                                insertion: .move(edge: direction).combined(with: .opacity),
+                                removal: .opacity))
+                        if collapsed && !hasUnavailableHistoricalRate {
+                            Text(NumiLocalized.string("record.expense") + " " + privacyAmountDisplayPolicy.display(summary.expense))
+                                .font(NumiFont.caption)
+                                .foregroundStyle(NumiColor.textSecondary)
+                        }
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.75).clipped()
                     NumiSymbol(systemName: "chevron.down", size: 16)
                         .font(NumiFont.rounded(size: 12, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
@@ -255,7 +289,7 @@ public struct TransactionsHomeView: View {
                 systemImage: "chevron.right",
                 identifier: "home.period.next",
                 isEnabled: isNextPeriodEnabled,
-                action: onNextPeriod
+                action: { changePeriod(.trailing, onNextPeriod) }
             )
         }
     }
@@ -270,7 +304,7 @@ public struct TransactionsHomeView: View {
             GeometryReader { proxy in
                 NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.transactionsHome") {
                     VStack(spacing: NumiSpacing.s5) {
-                        ledgerSwitcherChip
+                        ledgerSwitcherChip.id("home.top")
                         summaryGrid
                         if hasUnavailableHistoricalRate { currencySummaryNotice }
                         homeEmptyState
@@ -282,8 +316,14 @@ public struct TransactionsHomeView: View {
                 }
             }
         } else {
-            NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.transactionsHome") {
+            NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.transactionsHome", onScroll: { offset in
+                let next = offset > 156
+                if collapsed != next {
+                    withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { collapsed = next }
+                }
+            }) {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Color.clear.frame(height: 1).id("home.top")
                     ledgerSwitcherChip
                         .padding(.horizontal, NumiSpacing.s5)
                         .padding(.top, NumiSpacing.s3)
@@ -321,7 +361,7 @@ public struct TransactionsHomeView: View {
                     }
                 }
                 .padding(.horizontal, NumiSpacing.s5)
-                .padding(.bottom, NumiSpacing.s4)
+                .padding(.bottom, NumiSpacing.s2)
             } header: {
                 HStack {
                     Text(section.title)
@@ -720,10 +760,25 @@ public struct TransactionsHomeView: View {
                 .accessibilityIdentifier("action.context.shareRecord")
 
                 Button {
-                    openBatchEditing()
+                    onReuse(row.transaction, false)
+                } label: {
+                    Label(NumiLocalized.string("record.shortcut.again"), systemImage: "arrow.clockwise")
+                }
+                .accessibilityIdentifier("action.context.again")
+
+                Button {
+                    onReuse(row.transaction, true)
+                } label: {
+                    Label(NumiLocalized.string("record.shortcut.copy"), systemImage: "doc.on.doc")
+                }
+                .accessibilityIdentifier("action.context.copy")
+
+                Button {
+                    openBatchEditing(row.transaction)
                 } label: {
                     Label(NumiLocalized.string("batch.edit"), systemImage: "checklist")
                 }
+                .disabled(row.transaction.type == .transfer)
                 .accessibilityIdentifier("action.context.batchEdit")
             }
         }
@@ -843,10 +898,11 @@ public struct TransactionsHomeView: View {
         .shadow(color: .black.opacity(0.1), radius: 16, x: 0, y: 8)
     }
 
-    private func openBatchEditing() {
+    private func openBatchEditing(_ transaction: NumiCore.Transaction) {
         switch membership.decision(for: .openBatchEdit) {
         case .granted:
             withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                selectedBatchTransactionIDs = [transaction.id]
                 isBatchEditing = true
             }
         case .blocked(let context):

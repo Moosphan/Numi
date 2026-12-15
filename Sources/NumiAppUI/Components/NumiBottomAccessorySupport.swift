@@ -166,6 +166,7 @@ private struct NumiNavigationDepthObserver: View {
 public struct NumiBottomAccessoryTrackingScrollView<Content: View>: View {
     @EnvironmentObject private var controller: NumiBottomAccessoryController
 
+    private let onScroll: (CGFloat) -> Void
     private let accessibilityIdentifier: String?
     private let content: Content
 
@@ -175,8 +176,10 @@ public struct NumiBottomAccessoryTrackingScrollView<Content: View>: View {
 
     public init(
         accessibilityIdentifier: String? = nil,
+        onScroll: @escaping (CGFloat) -> Void = { _ in },
         @ViewBuilder content: () -> Content
     ) {
+        self.onScroll = onScroll
         self.accessibilityIdentifier = accessibilityIdentifier
         self.content = content()
     }
@@ -200,6 +203,7 @@ public struct NumiBottomAccessoryTrackingScrollView<Content: View>: View {
     }
 
     private func handleOffsetChanged(_ offset: CGFloat) {
+        onScroll(offset)
         defer { lastObservedOffset = offset }
 
         if offset <= NumiChromeMetrics.bottomAccessoryTopResetThreshold {

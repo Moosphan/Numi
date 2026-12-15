@@ -90,6 +90,11 @@ struct RootShellView: View {
 
     @State private var selectedTab: Tab = .transactions
     @State private var isAddingRecord = false
+    @State private var entryDraft: TransactionDraft?
+    @State private var homeScrollRequest = 0
+    @State private var lastHomeTap: Date?
+    @State private var justSaved: NumiCore.Transaction?
+    @State private var undoableSave: NumiCore.Transaction?
     @State private var afterAddRecordDismissal: (() -> Void)?
     @StateObject private var store: SwiftDataBookkeepingStore
     @State private var initializationError: String?
@@ -191,7 +196,12 @@ struct RootShellView: View {
             consumePendingLanguageToastIfNeeded()
             CloudSyncSharedPreference.setCurrentLedgerID(currentLedger?.id)
         }
+        .onChange(of: isAddingRecord) { _, adding in
+            if adding { undoableSave = nil }
+        }
+        .onChange(of: selectedTab) { _, _ in undoableSave = nil }
         .onChange(of: currentLedgerIDString) { _, newValue in
+            undoableSave = nil
             CloudSyncSharedPreference.setCurrentLedgerID(UUID(uuidString: newValue))
         }
         .onChange(of: isBottomAccessoryHiddenByPage) { _, _ in
@@ -295,7 +305,9 @@ struct RootShellView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if showAIRecordToast, let msg = aiRecordToast {
+            if let saved = undoableSave, !isLocked, !isBlurred, !isAddingRecord, !showAIRecordToast {
+                saveConfirmation(saved)
+            } else if showAIRecordToast, let msg = aiRecordToast {
                 NumiToastView(message: msg, isError: aiRecordToastIsError)
                     .padding(.bottom, 140)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -358,6 +370,11 @@ struct RootShellView: View {
             backgroundTime = nil
         }
         .numiSheet(isPresented: $isAddingRecord, onDismiss: {
+            entryDraft = nil
+            if let justSaved {
+                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = justSaved }
+                self.justSaved = nil
+            }
             let continuation = afterAddRecordDismissal
             afterAddRecordDismissal = nil
             continuation?()
@@ -366,6 +383,8 @@ struct RootShellView: View {
                 categories: store.categories,
                 accounts: store.accounts,
                 currencyOptions: currencyOptions,
+                history: recordHistory,
+                initialDraft: entryDraft,
                 onAIQuickRecord: { prompt in
                     failedAIQuickRecordPrompt = nil
                     beginAIQuickRecord(text: prompt, dismissingAddRecord: true)
@@ -377,7 +396,7 @@ struct RootShellView: View {
                       let ledgerID = currentLedger?.id else { return false }
                 let targetAccountID = type == .transfer ? targetAccount?.id : nil
                 do {
-                    _ = try store.createTransaction(
+                    justSaved = try store.createTransaction(
                         type: type,
                         amount: money,
                         categoryID: type == .transfer ? nil : category?.id,
@@ -596,6 +615,8 @@ struct RootShellView: View {
                 accounts: store.accounts,
                 currentLedger: currentLedger,
                 ledgers: store.ledgers,
+                scrollRequest: homeScrollRequest,
+                onReuse: reuseTransaction,
                 onPreviousPeriod: moveHomePeriodBackward,
                 onNextPeriod: moveHomePeriodForward,
                 onSelectPeriod: { period in
@@ -2056,6 +2077,65 @@ struct RootShellView: View {
         isBottomAccessoryHiddenByPage || !showsBottomActionAccessory
     }
 
+    private var recordHistory: [NumiCore.Transaction] {
+        guard let id = currentLedger?.id else { return [] }
+        return store.visibleTransactions.filter { $0.ledgerID == id }
+    }
+
+    private func reuseTransaction(_ record: NumiCore.Transaction, copyAmount: Bool) {
+        guard record.ledgerID == currentLedger?.id,
+              let draft = RecordShortcut.draft(from: record, copyAmount: copyAmount,
+                                              categories: store.categories, accounts: store.accounts) else {
+            showToast(NumiLocalized.string("record.shortcut.unavailable"), isError: true)
+            return
+        }
+        entryDraft = draft
+        isAddingRecord = true
+    }
+
+    private func openQuickEntry() {
+        let accounts = store.accounts
+        let categories = store.categories
+        let recent = recordHistory.filter { record in
+            record.type == .expense && RecordShortcut.draft(from: record, copyAmount: false,
+                categories: categories, accounts: accounts) != nil
+        }.max { $0.occurredAt < $1.occurredAt }
+        if let recent { reuseTransaction(recent, copyAmount: false) }
+        else {
+            entryDraft = categories.first { !$0.isHidden && $0.kind == .expense }.map {
+                TransactionDraft(type: .expense, categoryID: $0.id, amount: .zero(currencyCode: activeCurrencyCode))
+            }
+            isAddingRecord = true
+        }
+    }
+
+    private func saveConfirmation(_ saved: NumiCore.Transaction) -> some View {
+        HStack(spacing: 12) {
+            PicnicIcon(name: "check", size: 24)
+            Text(NumiLocalized.string("record.shortcut.saved")).font(NumiFont.bodyStrong)
+            Button(NumiLocalized.string("record.undo")) {
+                defer { undoableSave = nil }
+                guard saved == transaction(id: saved.id) else { return }
+                do { try store.softDeleteTransaction(id: saved.id) }
+                catch { showToast(error.localizedDescription, isError: true) }
+            }
+            .foregroundStyle(NumiColor.accentDeep)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("action.undoSave")
+        }
+        .padding(.horizontal, 16)
+        .background(NumiColor.surfaceCard, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(NumiColor.textSecondary.opacity(0.25)))
+        .padding(.bottom, 100)
+        .transition(reduceMotion ? .identity : .scale(scale: 0.92).combined(with: .opacity))
+        .sensoryFeedback(.success, trigger: saved.id) { _, _ in !reduceMotion }
+        .task(id: saved.id) {
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard undoableSave?.id == saved.id else { return }
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = nil }
+        }
+    }
+
     private var bottomNavigationBar: some View {
         NumiBottomNavigationBar(
             items: Tab.allCases.map {
@@ -2068,13 +2148,23 @@ struct RootShellView: View {
             selectedID: selectedTab.rawValue,
             onSelect: { selectedID in
                 guard let tab = Tab(rawValue: selectedID) else { return }
+                if tab == .transactions {
+                    let now = Date()
+                    if let lastHomeTap, now.timeIntervalSince(lastHomeTap) < 0.5 { homeScrollRequest += 1 }
+                    lastHomeTap = now
+                } else {
+                    lastHomeTap = nil
+                }
                 withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                     selectedTab = tab
                 }
             },
             trailingActionTitle: NumiLocalized.string( "common.newBill"),
             trailingActionSystemImage: "pencil",
+            quickAction: openQuickEntry,
             trailingAction: {
+                guard !isAddingRecord else { return }
+                entryDraft = nil
                 isAddingRecord = true
             }
         )

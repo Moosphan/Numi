@@ -18,6 +18,7 @@ public struct NumiBottomNavigationBar: View {
     private let onSelect: (String) -> Void
     private let trailingActionTitle: String
     private let trailingActionSystemImage: String
+    private let quickAction: (() -> Void)?
     private let trailingAction: () -> Void
 
     @Namespace private var selectionNamespace
@@ -28,6 +29,7 @@ public struct NumiBottomNavigationBar: View {
         onSelect: @escaping (String) -> Void,
         trailingActionTitle: String,
         trailingActionSystemImage: String,
+        quickAction: (() -> Void)? = nil,
         trailingAction: @escaping () -> Void
     ) {
         self.items = items
@@ -35,6 +37,7 @@ public struct NumiBottomNavigationBar: View {
         self.onSelect = onSelect
         self.trailingActionTitle = trailingActionTitle
         self.trailingActionSystemImage = trailingActionSystemImage
+        self.quickAction = quickAction
         self.trailingAction = trailingAction
     }
 
@@ -46,7 +49,7 @@ public struct NumiBottomNavigationBar: View {
         HStack(spacing: 2) {
             ForEach(items) { item in
                 if item.id == items[items.count / 2].id {
-                    NumiFloatingActionButton(title: trailingActionTitle, systemImage: trailingActionSystemImage, action: trailingAction)
+                    NumiFloatingActionButton(title: trailingActionTitle, systemImage: trailingActionSystemImage, quickAction: quickAction, action: trailingAction)
                         .accessibilityIdentifier("button.addRecord")
                 }
                 tab(item)
