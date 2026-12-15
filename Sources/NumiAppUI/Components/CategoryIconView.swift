@@ -113,16 +113,29 @@ extension CategoryIconView {
 struct NumiCategoryGrid: View {
     let categories: [NumiCore.Category]
     var selectedID: UUID? = nil
+    var pinnedIDs: Set<UUID> = []
+    var editingPins = false
     let select: (NumiCore.Category) -> Void
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NumiSpacing.s3), count: 4),
                   spacing: NumiSpacing.s4) {
             ForEach(categories) { category in
-                let selected = selectedID == category.id
+                let pinned = pinnedIDs.contains(category.id)
+                let selected = editingPins ? pinned : selectedID == category.id
                 Button { select(category) } label: {
                     VStack(spacing: NumiSpacing.s2) {
                         CategoryIconView(category: category, size: 53)
+                            .overlay(alignment: .topTrailing) {
+                                if pinned || editingPins {
+                                    Image(systemName: pinned ? "pin.fill" : "pin")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(NumiColor.accentDeep)
+                                        .padding(4)
+                                        .background(NumiColor.surfacePage, in: Circle())
+                                        .accessibilityHidden(true)
+                                }
+                            }
                         Text(category.localizedDisplayName)
                             .font(NumiFont.footnote)
                             .foregroundStyle(NumiColor.textPrimary)
@@ -134,6 +147,7 @@ struct NumiCategoryGrid: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(NumiPressStyle())
+                .accessibilityValue(pinned ? NumiLocalized.string("record.templates.pinned") : "")
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("category.\(category.id.uuidString)")
             }

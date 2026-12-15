@@ -8,6 +8,7 @@ public struct AddRecordFlowView: View {
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
     private let currencyOptions: [NumiCurrencyOption]
+    private let history: [NumiCore.Transaction]
     private let reviewMessage: String?
     private let onAIQuickRecord: ((String) -> Void)?
     private let initialAIQuickRecordPrompt: String?
@@ -15,6 +16,13 @@ public struct AddRecordFlowView: View {
     private let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("record.showAI") private var showAI = true
+    @AppStorage("record.categoryOrder") private var categoryOrder = RecordCategoryOrder.standard
+    @AppStorage("record.categoryPins") private var categoryPins = RecordPins()
+    @FocusState private var searching: Bool
+    @State private var query = ""
+    @State private var editingPins = false
+    @State private var showingTemplates = false
     @State private var selectedType: TransactionType
     @State private var selectedDraft: TransactionDraft?
     @State private var savedContext: SavedRecordContext?
@@ -26,6 +34,7 @@ public struct AddRecordFlowView: View {
         categories: [NumiCore.Category],
         accounts: [Account],
         currencyOptions: [NumiCurrencyOption],
+        history: [NumiCore.Transaction] = [],
         initialDraft: TransactionDraft? = nil,
         reviewMessage: String? = nil,
         onAIQuickRecord: ((String) -> Void)? = nil,
@@ -36,6 +45,7 @@ public struct AddRecordFlowView: View {
         self.categories = categories
         self.accounts = accounts
         self.currencyOptions = currencyOptions
+        self.history = history
         self.reviewMessage = reviewMessage
         self.onAIQuickRecord = onAIQuickRecord
         self.initialAIQuickRecordPrompt = initialAIQuickRecordPrompt
@@ -102,6 +112,12 @@ public struct AddRecordFlowView: View {
             .animation(NumiMotion.feedback(reduce: reduceMotion), value: selectedDraft != nil)
         }
         .interactiveDismissDisabled(selectedDraft != nil)
+        .numiSheet(isPresented: $showingTemplates) {
+            RecordTemplatesView(type: selectedType, history: history, categories: categories, accounts: accounts) { draft in
+                showingTemplates = false
+                selectedDraft = draft
+            }
+        }
         .numiSheet(isPresented: $isAIQuickRecordComposerPresented, onDismiss: {
             guard let prompt = pendingQuickRecord else { return }
             pendingQuickRecord = nil
@@ -125,22 +141,40 @@ public struct AddRecordFlowView: View {
 
     private var categorySelectionPage: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: NumiSpacing.s5) {
+            VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                 NumiTabs(selection: $selectedType, values: [.expense, .income, .transfer], prefix: "transactionType.") {
                     NumiLocalized.string("record." + $0.rawValue)
                 }.accessibilityElement(children: .contain)
                 .accessibilityIdentifier("picker.transactionType")
 
-                if onAIQuickRecord != nil {
-                    aiQuickRecordEntry
+                if editingPins {
+                    Text(NumiLocalized.string("record.category.pinHint"))
+                        .font(NumiFont.bodySmall)
+                        .foregroundStyle(NumiColor.textSecondary)
+                } else {
+                    shortcuts
                 }
 
                 if selectedType == .transfer {
                     transferCard
                 } else {
-                    NumiCategoryGrid(categories: visibleCategories) { category in
-                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                            selectedDraft = TransactionDraft(type: selectedType, categoryID: category.id)
+                    categorySearch
+                    let results = categoryOrder.categories(
+                        categories, type: selectedType, history: history, pins: categoryPins, query: query
+                    )
+                    if results.isEmpty {
+                        Text(NumiLocalized.string("record.category.noMatch"))
+                            .foregroundStyle(NumiColor.textSecondary)
+                            .frame(maxWidth: .infinity)
+                    }
+                    NumiCategoryGrid(categories: results, pinnedIDs: Set(categoryPins.ids), editingPins: editingPins) { category in
+                        searching = false
+                        if editingPins {
+                            categoryPins.toggle(category.id)
+                        } else {
+                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                                selectedDraft = TransactionDraft(type: selectedType, categoryID: category.id)
+                            }
                         }
                     }
                 }
@@ -148,9 +182,25 @@ public struct AddRecordFlowView: View {
             .padding(NumiSpacing.s5)
             .padding(.bottom, 40)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: selectedType) { _, _ in
+            query = ""
+            searching = false
+            editingPins = false
+        }
         .accessibilityIdentifier("sheet.addRecord")
         .navigationTitle(NumiLocalized.string("record.select.category"))
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if selectedDraft == nil {
+                    if editingPins {
+                        Button(NumiLocalized.string("common.done")) { editingPins = false }
+                            .accessibilityIdentifier("action.finishCategoryPins")
+                    } else if selectedType != .transfer || onAIQuickRecord != nil {
+                        categoryOptions
+                    }
+                }
+            }
             ToolbarItem(placement: .cancellationAction) {
                 Button(NumiLocalized.string("common.cancel")) {
                     dismiss()
@@ -165,10 +215,53 @@ public struct AddRecordFlowView: View {
         .tint(NumiColor.accentDeep)
     }
 
-    private var visibleCategories: [NumiCore.Category] {
-        categories
-            .filter { $0.kind == (selectedType == .income ? .income : .expense) && !$0.isHidden }
-            .sorted { $0.sortOrder < $1.sortOrder }
+    private var categorySearch: some View {
+        HStack(spacing: NumiSpacing.s2) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(NumiColor.textSecondary)
+            TextField(NumiLocalized.string("record.category.search"), text: $query)
+                .focused($searching)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .accessibilityIdentifier("input.categorySearch")
+            if !query.isEmpty {
+                NumiClearFieldButton(text: $query)
+                    .accessibilityIdentifier("action.clearCategorySearch")
+            }
+        }
+        .padding(.horizontal, NumiSpacing.s3)
+        .frame(minHeight: 44)
+        .numiField(active: searching)
+    }
+
+    private var categoryOptions: some View {
+        Menu {
+            if selectedType != .transfer {
+                Picker(NumiLocalized.string("record.category.order"), selection: $categoryOrder) {
+                    ForEach(RecordCategoryOrder.allCases, id: \.self) { order in
+                        Text(NumiLocalized.string("record.category.order." + order.rawValue)).tag(order)
+                    }
+                }
+                .pickerStyle(.inline)
+                Button {
+                    editingPins = true
+                    searching = false
+                } label: {
+                    Label(NumiLocalized.string("record.category.pins"), systemImage: "pin")
+                }
+                .accessibilityIdentifier("action.editCategoryPins")
+            }
+            if onAIQuickRecord != nil {
+                Button { showAI.toggle() } label: {
+                    Label(NumiLocalized.string(showAI ? "record.category.hideAI" : "record.category.showAI"),
+                          systemImage: showAI ? "eye.slash" : "eye")
+                }
+                .accessibilityIdentifier("action.toggleAIQuickRecord")
+            }
+        } label: {
+            Label(NumiLocalized.string("record.category.options"), systemImage: "ellipsis.circle")
+        }
+        .accessibilityIdentifier("menu.categoryOptions")
     }
 
     private var transferCard: some View {
@@ -199,44 +292,33 @@ public struct AddRecordFlowView: View {
         .accessibilityIdentifier("category.transfer")
     }
 
-    private var aiQuickRecordEntry: some View {
-        Button {
-            isAIQuickRecordComposerPresented = true
-        } label: {
-            HStack(spacing: NumiSpacing.s3) {
-                PicnicArt.image("scene0").resizable().scaledToFit().frame(width: 72)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(NumiLocalized.string("ai.quickRecord.title"))
-                        .font(NumiFont.bodyStrong)
-                        .foregroundStyle(NumiColor.textPrimary)
-                    Text(NumiLocalized.string("ai.quickRecord.entry.detail"))
-                        .font(NumiFont.footnote)
-                        .foregroundStyle(NumiColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+    private var shortcuts: some View {
+        HStack(spacing: NumiSpacing.s2) {
+            if onAIQuickRecord != nil && showAI {
+                Button {
+                    searching = false
+                    isAIQuickRecordComposerPresented = true
+                } label: {
+                    Label(NumiLocalized.string("ai.quickRecord.title"), systemImage: "sparkles")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(NumiPaper(fill: NumiColor.sky, radius: 16))
                 }
-
-                Spacer(minLength: NumiSpacing.s2)
-
-                Text(NumiLocalized.string("ai.quickRecord.pro.badge"))
-                    .font(NumiFont.caption.weight(.semibold))
-                    .foregroundStyle(NumiColor.accentDeep)
-                    .padding(.horizontal, NumiSpacing.s2)
-                    .padding(.vertical, 4)
-                    .background(NumiColor.controlFill, in: Capsule())
-
-                NumiSymbol(systemName: "chevron.right", size: 15)
-                    .font(NumiFont.rounded(size: 13, weight: .semibold))
-                    .foregroundStyle(NumiColor.textTertiary)
+                .accessibilityHint(NumiLocalized.string("ai.quickRecord.entry.detail"))
+                .accessibilityIdentifier("action.aiQuickRecord")
             }
-            .padding(NumiSpacing.s4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NumiPaper(fill: NumiColor.sky, radius: 18))
+            Button {
+                searching = false
+                showingTemplates = true
+            } label: {
+                Label(NumiLocalized.string("record.templates.title"), systemImage: "doc.on.doc")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(NumiPaper(fill: NumiColor.controlFill, radius: 16))
+            }
+            .accessibilityIdentifier("action.recordTemplates")
         }
+        .font(NumiFont.bodySmall.weight(.semibold))
+        .foregroundStyle(NumiColor.textPrimary)
         .buttonStyle(NumiPressStyle())
-        .accessibilityLabel(NumiLocalized.string("ai.quickRecord.title"))
-        .accessibilityHint(NumiLocalized.string("ai.quickRecord.entry.detail"))
-        .accessibilityIdentifier("action.aiQuickRecord")
     }
 }
 
@@ -722,7 +804,7 @@ private struct AddRecordEntryContent: View {
                     Text(selectedCurrencySymbol)
                         .font(NumiFont.rounded(size: 24, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
-                    Text(inputState.displayText)
+                    Text(inputState.expression)
                         .font(NumiFont.amountLarge)
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)
@@ -857,7 +939,7 @@ private struct AddRecordEntryContent: View {
     }
 
     private var canSubmit: Bool {
-        guard (try? inputState.money()) != nil else { return false }
+        guard let money = try? inputState.money(), money.minorUnits > 0 else { return false }
         if draft.type == .transfer {
             return selectedAccount?.id != nil && selectedTargetAccount?.id != nil && selectedAccount?.id != selectedTargetAccount?.id
         }
