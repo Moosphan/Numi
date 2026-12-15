@@ -178,8 +178,8 @@ public struct PlanSettingsView: View {
 /// The same ordered rows drive category pages and search results.
 enum SettingsItem: String, CaseIterable {
     case plans = "setting.category.plans"
-    case widget = "nm.widget.title"
     case planSettings = "setting.category.planSettings"
+    case widget = "nm.widget.title"
     case ledgers = "setting.ledger"
     case categories = "setting.category"
     case accounts = "setting.account"
