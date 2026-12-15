@@ -41,6 +41,7 @@ struct WalletCSV {
             guard ["支付成功","交易成功","已收钱","已转账","对方已收钱","收款成功"].contains(status),
                   !["转账","退款","提现","充值","还款"].contains(where: { kind.contains($0) }),
                   direction == "收入" || direction == "支出", !order.isEmpty,
+                  !((order.contains("e") || order.contains("E")) && Double(order) != nil),
                   let date = formatter.date(from: value("交易时间")),
                   let amount = try? Money(decimalString: price, currencyCode: "CNY"), amount.minorUnits > 0 else {
                 skipped.append(.init(lineNumber: row.lineNumber, message: [kind, status, direction, merchant].joined(separator: " · "), code: .walletReview))

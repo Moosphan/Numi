@@ -59,6 +59,7 @@ final class WalletWorkbookTests: XCTestCase {
         let mac = try CSVImportDocument(walletWorkbook: data([sheet(date: "44538.5")], date1904: true))
         XCTAssertEqual(windows.rows, mac.rows)
         for xml in [sheet(status: "已退款"), sheet(identifier: "<c><v>\(order)</v></c>"),
+                    sheet(identifier: "<c t=\"inlineStr\"><is><t>4.20000123E+25</t></is></c>"),
                     sheet(identifier: "<c><f>1+1</f><v>2</v></c>")] {
             let review = try CSVImportDocument(walletWorkbook: data([xml]))
             XCTAssertTrue(review.rows.isEmpty)
