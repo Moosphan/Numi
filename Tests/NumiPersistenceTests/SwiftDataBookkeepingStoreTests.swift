@@ -1502,3 +1502,38 @@ final class SwiftDataBookkeepingStoreTests: XCTestCase {
         return directory.appendingPathComponent("Numi.store")
     }
 }
+
+extension SwiftDataBookkeepingStoreTests {
+    @MainActor
+    func testScopedReadsRespectHalfOpenDatesDeletionAndBatchBoundaries() async throws {
+        let store = try SwiftDataBookkeepingStore(inMemory: true)
+        let first = try store.createLedger(name: "Primary", currencyCode: "CNY")
+        let second = try store.createLedger(name: "Other", currencyCode: "CNY")
+        let account = try store.createAccount(name: "Wallet", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let amount = Money(minorUnits: 100, currencyCode: "CNY")
+        func save(_ second: Int, ledger: Ledger, type: TransactionType = .expense) throws -> NumiCore.Transaction {
+            try store.createTransaction(type: type, amount: amount, categoryID: nil, accountID: account.id,
+                                         ledgerID: ledger.id, note: String(second), occurredAt: Date(timeIntervalSince1970: Double(second)))
+        }
+        let original = try save(1, ledger: first)
+        for i in 2...35 { _ = try save(i, ledger: first) }
+        let deleted = try save(36, ledger: first)
+        _ = try save(37, ledger: second)
+        let income = try save(38, ledger: first, type: .income)
+        try store.softDeleteTransaction(id: deleted.id)
+        XCTAssertNil(store.visibleTransaction(id: deleted.id))
+        XCTAssertEqual(store.visibleTransaction(id: original.id), original)
+        let interval = DateInterval(start: original.occurredAt, duration: 2)
+        XCTAssertEqual(store.visibleTransactions(for: first.id, in: interval).map(\.note), ["2", "1"])
+        XCTAssertEqual(store.latestExpense(for: first.id) { _ in true }?.note, "35")
+        XCTAssertEqual(store.latestExpense(for: first.id) { $0.id == original.id }?.id, original.id)
+        for i in 1...225 { _ = try save(-i, ledger: first) }
+        let search = try await store.transactionHistory(for: first.id)
+        XCTAssertEqual(search.count, 261)
+        XCTAssertEqual(search.last?.note, "-225")
+        XCTAssertEqual(search.first?.id, income.id)
+        XCTAssertEqual(search, store.visibleTransactions(for: first.id))
+        try store.restoreTransaction(id: deleted.id)
+        XCTAssertEqual(store.visibleTransaction(id: deleted.id)?.id, deleted.id)
+    }
+}

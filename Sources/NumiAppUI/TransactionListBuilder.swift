@@ -1,7 +1,7 @@
 import Foundation
 import NumiCore
 
-public struct TransactionListBuilder {
+public struct TransactionListBuilder: Sendable {
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
 
@@ -32,15 +32,33 @@ public struct TransactionListBuilder {
         }
     }
 
-    public func searchRows(_ transactions: [NumiCore.Transaction], ledgerID: UUID?) -> [TransactionSearchRow] {
+    private func makeSearchRow() -> (NumiCore.Transaction) -> TransactionSearchRow {
         let labels = makeLabels()
-        return transactions.filter { ledgerID == nil || $0.ledgerID == ledgerID }
-            .sorted { $0.occurredAt > $1.occurredAt }
-            .map { record in
-                let label = labels(record)
-                return TransactionSearchRow(transaction: record, fallbackCategoryName: label.name,
-                                            fallbackIconName: label.icon, fallbackSubtitle: label.subtitle)
-            }
+        return { record in
+            let label = labels(record)
+            return TransactionSearchRow(transaction: record, fallbackCategoryName: label.name,
+                                        fallbackIconName: label.icon, fallbackSubtitle: label.subtitle)
+        }
+    }
+
+    /// SwiftData provides a single ledger, newest first. Skip sorting and stop promptly on dismissal.
+    public func prepareSearchRows(_ records: [NumiCore.Transaction]) async throws -> [TransactionSearchRow] {
+        let makeRow = makeSearchRow()
+        var rows = [TransactionSearchRow]()
+        rows.reserveCapacity(records.count)
+        for record in records {
+            if rows.count.isMultiple(of: 128) { try Task.checkCancellation() }
+            rows.append(makeRow(record))
+        }
+        return rows
+    }
+
+    public func searchRows(_ transactions: [NumiCore.Transaction], ledgerID: UUID?) -> [TransactionSearchRow] {
+        // Stable sort lightweight offsets for imports and other unordered collections.
+        var indices = transactions.indices.filter { ledgerID == nil || transactions[$0].ledgerID == ledgerID }
+        indices.sort { transactions[$0].occurredAt > transactions[$1].occurredAt }
+        let makeRow = makeSearchRow()
+        return indices.map { makeRow(transactions[$0]) }
     }
 
     public func summaryAndSections(

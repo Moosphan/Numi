@@ -70,14 +70,38 @@ public struct Money: Codable, Equatable, Hashable, Sendable {
     }
 
     public func formatted(locale: Locale = NumiLocalized.currentLocale) -> String {
+        formatted(using: makeFormatter(locale: locale))
+    }
+
+    private func makeFormatter(locale: Locale) -> NumberFormatter {
         let formatter = NumberFormatter()
+        formatter.locale = locale
         formatter.numberStyle = .currency
         formatter.currencyCode = currencyCode
-        formatter.locale = locale
-        formatter.minimumFractionDigits = Self.fractionDigits(for: currencyCode)
-        formatter.maximumFractionDigits = Self.fractionDigits(for: currencyCode)
+        formatter.minimumFractionDigits = Money.fractionDigits(for: currencyCode)
+        formatter.maximumFractionDigits = formatter.minimumFractionDigits
+        return formatter
+    }
+
+    private func formatted(using formatter: NumberFormatter) -> String {
         let decimal = Decimal(minorUnits) / Decimal(Self.scale(for: currencyCode))
         return formatter.string(from: decimal as NSDecimalNumber) ?? "\(currencyCode) \(decimal)"
+    }
+
+    /// Reuse within a single formatting pass, never across concurrent tasks.
+    public final class DisplayFormatter {
+        private let locale: Locale
+        private var formatters: [String: NumberFormatter] = [:]
+
+        public init(locale: Locale) { self.locale = locale }
+
+        public func string(for amount: Money) -> String {
+            let code = amount.currencyCode
+            if let formatter = formatters[code] { return amount.formatted(using: formatter) }
+            let formatter = amount.makeFormatter(locale: locale)
+            formatters[code] = formatter
+            return amount.formatted(using: formatter)
+        }
     }
 
     public static func zero(currencyCode: String) -> Money {

@@ -10,19 +10,22 @@ struct RecordTemplatesView: View {
     let history: [NumiCore.Transaction]
     let categories: [NumiCore.Category]
     let accounts: [Account]
+    let loading: Bool
+    let failed: Bool
     let use: (TransactionDraft) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let records = history.filter {
-            $0.type == type && RecordShortcut.canReuse($0, categories: categories, accounts: accounts)
-        }
-        let pinnedIDs = Set(pins.ids)
-        let pinned = pins.ids.compactMap { id in records.first { $0.id == id } }
-        let recent = records.filter { !pinnedIDs.contains($0.id) }.sorted { $0.occurredAt > $1.occurredAt }
+        let availability = RecordShortcut.Availability(categories: categories, accounts: accounts)
+        let (pinned, recent) = availability.templates(in: loading ? [] : history, type: type, pins: pins)
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: NumiSpacing.s3) {
-                    if records.isEmpty {
+                    if failed {
+                        Text(NumiLocalized.string("search.load.failed")).frame(maxWidth: .infinity)
+                    } else if loading {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if pinned.isEmpty && recent.isEmpty {
                         Text(NumiLocalized.string("record.templates.empty"))
                             .foregroundStyle(NumiColor.textSecondary)
                             .frame(maxWidth: .infinity)
@@ -33,9 +36,10 @@ struct RecordTemplatesView: View {
                     }
                     if !recent.isEmpty {
                         Text(NumiLocalized.string("record.templates.recent")).numiSectionHeading()
-                        ForEach(recent.prefix(20)) { record in row(record, pinned: false) }
+                        ForEach(recent) { record in row(record, pinned: false) }
                     }
                 }
+                .animation(NumiMotion.tab(reduce: reduceMotion), value: pins.ids)
                 .padding(NumiSpacing.s4)
             }
             .background(NumiColor.surfacePage)

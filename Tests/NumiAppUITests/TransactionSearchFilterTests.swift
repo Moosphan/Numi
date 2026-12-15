@@ -73,3 +73,102 @@ final class TransactionSearchFilterTests: XCTestCase {
         XCTAssertFalse(filter.matches(row: row, categoryName: "工资", subtitle: nil))
     }
 }
+
+extension TransactionSearchFilterTests {
+    func testTransferMatchesBothAccountsAndRespectsOriginalCurrency() throws {
+        let source = UUID(), target = UUID()
+        let tx = Transaction(type: .transfer, amount: Money(minorUnits: 355, currencyCode: "JPY"),
+                             accountID: source, targetAccountID: target)
+        let row = TransactionSearchRow(transaction: tx, fallbackCategoryName: "Transfer",
+                                        fallbackIconName: "transfer", fallbackSubtitle: nil)
+        for id in [source, target] {
+            var filter = TransactionSearchFilter(accountID: id, minimumAmount: tx.amount, maximumAmount: tx.amount)
+            XCTAssertTrue(filter.matches(row: row, categoryName: "", subtitle: nil))
+            filter.minimumAmount = .zero(currencyCode: "CNY")
+            XCTAssertFalse(filter.matches(row: row, categoryName: "", subtitle: nil))
+            XCTAssertTrue(filter.matches(row: row, categoryName: "", subtitle: nil, hideAmounts: true))
+        }
+        XCTAssertFalse(TransactionSearchFilter(accountID: UUID()).accepts(tx, hideAmounts: false))
+    }
+
+    func testBoundsRejectMalformedValuesAndSupportZeroDecimalCurrencies() throws {
+        let bounds = try TransactionSearchFilter.bounds(minimum: " 0 ", maximum: " ", currency: "JPY")
+        XCTAssertEqual(bounds.min, .zero(currencyCode: "JPY"))
+        XCTAssertNil(bounds.max)
+        for invalid in ["-", ".", "1.01", "01a", "-2", "0.0", String(repeating: "9", count: 40)] {
+            XCTAssertThrowsError(try TransactionSearchFilter.bounds(minimum: invalid, maximum: "", currency: "JPY"))
+        }
+        XCTAssertThrowsError(try TransactionSearchFilter.bounds(minimum: "1.11", maximum: "1.1", currency: "USD")) {
+            XCTAssertEqual($0 as? TransactionSearchFilter.AmountError, .reversed)
+        }
+        let exact = try TransactionSearchFilter.bounds(minimum: ".25", maximum: "0.25", currency: "USD")
+        XCTAssertEqual(exact.min?.minorUnits, 25)
+        XCTAssertEqual(exact.min, exact.max)
+    }
+
+    func testPresetsUseCalendarDaysNotFixedSeconds() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 18)))
+        for (period, days) in [(TransactionSearchFilter.Period.week, 7), (.today, 1), (.month, 10)] {
+            let interval = try XCTUnwrap(period.interval(now: now, calendar: cal))
+            XCTAssertEqual(cal.dateComponents([.day], from: interval.start, to: interval.end).day, days)
+            XCTAssertEqual(cal.component(.hour, from: interval.start), 0)
+            XCTAssertEqual(cal.component(.day, from: interval.end), 11)
+        }
+    }
+
+    func testSearchAccountNoteAndPrivateAmount() async throws {
+        let account = Account(name: "Metro", type: .debitCard, balance: .zero(currencyCode: "CNY"))
+        let tx = Transaction(type: .expense, amount: Money(minorUnits: 678910, currencyCode: "CNY"),
+                             accountID: account.id, note: "Tea")
+        let rows = TransactionListBuilder(categories: [], accounts: [account]).searchRows([tx], ledgerID: nil)
+        func search(_ query: String, hidden: Bool) async throws -> Int {
+            try await TransactionSearchRequest(rows: rows, filter: .init(query: query), accounts: [account], categories: [],
+                                              hideAmounts: hidden, locale: NumiLocalized.currentLocale).results().count
+        }
+        for (query, hidden, expected) in [(" meTro ", true, 1), ("Tea", false, 1), (tx.amount.formatted(), true, 0),
+                                          (tx.amount.formatted(), false, 1)] {
+            let count = try await search(query, hidden: hidden)
+            XCTAssertEqual(count, expected)
+        }
+    }
+
+    func testGroupedAndPlainAmountsRespectPrivacyAcrossCurrencies() async throws {
+        let records = ["USD", "JPY"].map {
+            Transaction(type: .expense, amount: Money(minorUnits: 1234567, currencyCode: $0))
+        }
+        let builder = TransactionListBuilder(categories: [], accounts: [])
+        let rows = try await builder.prepareSearchRows(records)
+        for (query, match) in [("12,345.67", records[0]), ("12345.67", records[0]), ("1234567", records[1])] {
+            for hidden in [true, false] {
+                let request = TransactionSearchRequest(rows: rows, filter: .init(query: query), accounts: [], categories: [],
+                                                       hideAmounts: hidden, locale: Locale(identifier: "en_US"))
+                let results = try await request.results()
+                XCTAssertEqual(results.map(\.id), hidden ? [] : [match.id])
+            }
+        }
+    }
+
+    func testLargeSearchCanCancelAndMatchNotes() async throws {
+        let amount = Money(minorUnits: 300, currencyCode: "EUR")
+        let records = (0..<50_000).map { index in
+            Transaction(type: .expense, amount: amount, occurredAt: Date(timeIntervalSince1970: Double(index * 3600)),
+                        note: index.isMultiple(of: 10) ? "Coffee" : "Other")
+        }
+        let rows = TransactionListBuilder(categories: [], accounts: []).searchRows(records, ledgerID: nil)
+        let request = TransactionSearchRequest(rows: rows, filter: .init(query: "Coffee"), accounts: [],
+                                               categories: [], hideAmounts: false, locale: Locale(identifier: "en_US"))
+        let task = Task { try await request.results() }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled query should not publish results")
+        } catch is CancellationError {}
+        let start = ContinuousClock.now
+        let matches = try await request.results()
+        print("50k keyword scan: \(ContinuousClock.now - start)")
+        XCTAssertEqual(matches.count, 5_000)
+        XCTAssertEqual(matches.first?.id, records[49_990].id)
+    }
+}

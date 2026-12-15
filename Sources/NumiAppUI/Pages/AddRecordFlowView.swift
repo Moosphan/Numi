@@ -8,7 +8,12 @@ public struct AddRecordFlowView: View {
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
     private let currencyOptions: [NumiCurrencyOption]
-    private let history: [NumiCore.Transaction]
+    private let loadHistory: () async throws -> [NumiCore.Transaction]
+    private let historyRevision: Int
+    @State private var history: [NumiCore.Transaction] = []
+    @State private var usage = RecordCategoryUsage()
+    @State private var loadedRevision: Int?
+    @State private var historyFailed = false
     private let reviewMessage: String?
     private let onAIQuickRecord: ((String) -> Void)?
     private let initialAIQuickRecordPrompt: String?
@@ -35,6 +40,8 @@ public struct AddRecordFlowView: View {
         accounts: [Account],
         currencyOptions: [NumiCurrencyOption],
         history: [NumiCore.Transaction] = [],
+        historyRevision: Int = 0,
+        loadHistory: (() async throws -> [NumiCore.Transaction])? = nil,
         initialDraft: TransactionDraft? = nil,
         reviewMessage: String? = nil,
         onAIQuickRecord: ((String) -> Void)? = nil,
@@ -45,7 +52,8 @@ public struct AddRecordFlowView: View {
         self.categories = categories
         self.accounts = accounts
         self.currencyOptions = currencyOptions
-        self.history = history
+        self.loadHistory = loadHistory ?? { history }
+        self.historyRevision = historyRevision
         self.reviewMessage = reviewMessage
         self.onAIQuickRecord = onAIQuickRecord
         self.initialAIQuickRecordPrompt = initialAIQuickRecordPrompt
@@ -112,8 +120,23 @@ public struct AddRecordFlowView: View {
             .animation(NumiMotion.feedback(reduce: reduceMotion), value: selectedDraft != nil)
         }
         .interactiveDismissDisabled(selectedDraft != nil)
+        .task(id: (showingTemplates || categoryOrder != .standard) ? historyRevision : nil) {
+            guard showingTemplates || categoryOrder != .standard, loadedRevision != historyRevision else { return }
+            historyFailed = false
+            do {
+                let records = try await loadHistory()
+                let summary = try await RecordCategoryUsage.build(records)
+                try Task.checkCancellation()
+                usage = summary
+                history = records
+                loadedRevision = historyRevision
+            } catch {
+                if !Task.isCancelled { historyFailed = true }
+            }
+        }
         .numiSheet(isPresented: $showingTemplates) {
-            RecordTemplatesView(type: selectedType, history: history, categories: categories, accounts: accounts) { draft in
+            RecordTemplatesView(type: selectedType, history: history, categories: categories, accounts: accounts,
+                                loading: loadedRevision != historyRevision, failed: historyFailed) { draft in
                 showingTemplates = false
                 selectedDraft = draft
             }
@@ -159,8 +182,15 @@ public struct AddRecordFlowView: View {
                     transferCard
                 } else {
                     categorySearch
+                    if categoryOrder != .standard && loadedRevision != historyRevision {
+                        if historyFailed {
+                            Text(NumiLocalized.string("search.load.failed")).font(NumiFont.footnote)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
                     let results = categoryOrder.categories(
-                        categories, type: selectedType, history: history, pins: categoryPins, query: query
+                        categories, type: selectedType, usage: usage, pins: categoryPins, query: query
                     )
                     if results.isEmpty {
                         Text(NumiLocalized.string("record.category.noMatch"))

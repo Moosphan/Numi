@@ -8,10 +8,11 @@ public enum RecordShortcut {
         categories: [NumiCore.Category],
         accounts: [Account]
     ) -> TransactionDraft? {
+        let available = Availability(categories: categories, accounts: accounts)
         var latest: NumiCore.Transaction?
         for record in records where record.ledgerID == ledgerID && record.type == .expense {
             if let latest, record.occurredAt <= latest.occurredAt { continue }
-            if canReuse(record, categories: categories, accounts: accounts) {
+            if available.canReuse(record) {
                 latest = record
             }
         }
@@ -45,21 +46,51 @@ public enum RecordShortcut {
         categories: [NumiCore.Category],
         accounts: [Account]
     ) -> Bool {
-        func isAvailable(_ id: UUID?) -> Bool {
-            accounts.contains {
-                $0.id == id && !$0.isHidden &&
-                $0.balance.currencyCode.caseInsensitiveCompare(transaction.amount.currencyCode) == .orderedSame
-            }
+        Availability(categories: categories, accounts: accounts).canReuse(transaction)
+    }
+
+    public struct Availability {
+        private let kinds: [UUID: CategoryKind]
+        private let currencies: [UUID: String]
+
+        public init(categories: [NumiCore.Category], accounts: [Account]) {
+            kinds = Dictionary(categories.filter { !$0.isHidden }.map { ($0.id, $0.kind) },
+                               uniquingKeysWith: { first, _ in first })
+            currencies = Dictionary(accounts.filter { !$0.isHidden }.map { ($0.id, $0.balance.currencyCode) },
+                                    uniquingKeysWith: { first, _ in first })
         }
 
-        guard transaction.amount.minorUnits > 0, isAvailable(transaction.accountID) else { return false }
-        if transaction.type == .transfer {
-            return transaction.categoryID == nil && transaction.accountID != transaction.targetAccountID
-                && isAvailable(transaction.targetAccountID)
+        func templates(
+            in history: [NumiCore.Transaction], type: TransactionType, pins: RecordPins
+        ) -> (pinned: [NumiCore.Transaction], recent: [NumiCore.Transaction]) {
+            let pinnedIDs = Set(pins.ids)
+            var byID: [UUID: NumiCore.Transaction] = [:]
+            var recent: [NumiCore.Transaction] = []
+            for record in history where record.type == type {
+                let pinned = pinnedIDs.contains(record.id)
+                if !pinned, recent.count == 20, let oldest = recent.last, record.occurredAt <= oldest.occurredAt { continue }
+                guard canReuse(record) else { continue }
+                if pinned {
+                    byID[record.id] = record
+                } else {
+                    let position = recent.firstIndex { $0.occurredAt < record.occurredAt } ?? recent.endIndex
+                    recent.insert(record, at: position)
+                    if recent.count > 20 { recent.removeLast() }
+                }
+            }
+            let pinned = pins.ids.compactMap { byID[$0] }
+            return (pinned, recent)
         }
-        return transaction.targetAccountID == nil && categories.contains {
-            $0.id == transaction.categoryID && !$0.isHidden &&
-            $0.kind == (transaction.type == .expense ? .expense : .income)
+
+        public func canReuse(_ record: NumiCore.Transaction) -> Bool {
+            guard record.amount.minorUnits > 0, let source = record.accountID,
+                  currencies[source] == record.amount.currencyCode else { return false }
+            if record.type == .transfer {
+                guard let target = record.targetAccountID, target != source else { return false }
+                return record.categoryID == nil && currencies[target] == record.amount.currencyCode
+            }
+            guard record.targetAccountID == nil, let id = record.categoryID else { return false }
+            return kinds[id] == (record.type == .expense ? .expense : .income)
         }
     }
 }
@@ -84,28 +115,43 @@ struct RecordPins: RawRepresentable {
     }
 }
 
+/// Build once per loaded revision. Filtering category names should only visit the categories.
+struct RecordCategoryUsage: Sendable {
+    struct Summary: Sendable {
+        var count = 0
+        var latest = Date.distantPast
+    }
+
+    private(set) var byType: [TransactionType: [UUID: Summary]] = [:]
+
+    static func build(_ history: [NumiCore.Transaction]) async throws -> Self {
+        var usage = Self()
+        for (index, record) in history.enumerated() {
+            if index.isMultiple(of: 256) { try Task.checkCancellation() }
+            guard record.type != .transfer, let id = record.categoryID else { continue }
+            var item = usage.byType[record.type]?[id] ?? Summary()
+            item.count += 1
+            item.latest = max(item.latest, record.occurredAt)
+            usage.byType[record.type, default: [:]][id] = item
+        }
+        return usage
+    }
+}
+
 enum RecordCategoryOrder: String, CaseIterable {
     case standard, frequent, recent
 
     func categories(
         _ categories: [NumiCore.Category],
         type: TransactionType,
-        history: [NumiCore.Transaction],
+        usage: RecordCategoryUsage,
         pins: RecordPins,
         query: String
     ) -> [NumiCore.Category] {
         guard type != .transfer else { return [] }
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let positions = Dictionary(uniqueKeysWithValues: pins.ids.enumerated().map { ($1, $0) })
-        var counts = [UUID: Int]()
-        var latest = [UUID: Date]()
-        if self != .standard {
-            for record in history where record.type == type {
-                guard let id = record.categoryID else { continue }
-                counts[id, default: 0] += 1
-                latest[id] = max(latest[id] ?? .distantPast, record.occurredAt)
-            }
-        }
+        let summary = usage.byType[type] ?? [:]
         return categories.filter {
             !$0.isHidden && $0.kind == (type == .income ? .income : .expense)
                 && (search.isEmpty || $0.localizedDisplayName.localizedStandardContains(search))
@@ -114,11 +160,12 @@ enum RecordCategoryOrder: String, CaseIterable {
             if positions[a] != positions[b] {
                 return (positions[a] ?? .max) < (positions[b] ?? .max)
             }
-            if self == .frequent, counts[a] != counts[b] {
-                return (counts[a] ?? 0) > (counts[b] ?? 0)
-            }
-            if self == .recent, latest[a] != latest[b] {
-                return (latest[a] ?? .distantPast) > (latest[b] ?? .distantPast)
+            if self == .frequent {
+                let left = summary[a]?.count ?? 0, right = summary[b]?.count ?? 0
+                if left != right { return left > right }
+            } else if self == .recent {
+                let left = summary[a]?.latest ?? .distantPast, right = summary[b]?.latest ?? .distantPast
+                if left != right { return left > right }
             }
             return lhs.sortOrder < rhs.sortOrder
         }

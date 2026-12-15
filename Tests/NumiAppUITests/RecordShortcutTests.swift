@@ -63,14 +63,32 @@ final class RecordShortcutTests: XCTestCase {
         XCTAssertNil(transfer(target))
     }
 
-    func testCategorySearchSortAndManualPins() {
+    func testTemplatesKeepPinOrderAndTwentyMostRecentUsableRecords() {
+        let records = (0..<40).map { expense(coffee, time: Double($0)) }
+        let unavailable = expense(rent, time: 50)
+        var pins = RecordPins()
+        for id in [records[36].id, unavailable.id, records[0].id] { pins.toggle(id) }
+        let available = RecordShortcut.Availability(categories: [coffee], accounts: [cash])
+        let history = [unavailable] + records
+        let result = available.templates(in: history, type: .expense, pins: pins)
+        XCTAssertEqual(result.pinned.map(\.id), [records[0].id, records[36].id])
+        let expected = records.reversed().filter { !pins.ids.contains($0.id) }.prefix(20)
+        XCTAssertEqual(result.recent.map(\.id), expected.map(\.id))
+        XCTAssertTrue(available.templates(in: history, type: .income, pins: pins).recent.isEmpty)
+    }
+
+    func testCategorySearchSortAndManualPins() async throws {
         var hidden = Category(kind: .expense, name: "Cafe", icon: "cup", sortOrder: 0)
         hidden.isHidden = true
         let income = Category(kind: .income, name: "Cafe", icon: "cup", sortOrder: 0)
         let history = [expense(rent, time: 30), expense(coffee, time: 20), expense(coffee, time: 10)]
         var pins = RecordPins()
+        let usage = try await RecordCategoryUsage.build(history)
+        XCTAssertEqual(usage.byType[.expense]?[coffee.id]?.count, 2)
+        XCTAssertEqual(usage.byType[.expense]?[coffee.id]?.latest, history[1].occurredAt)
+        XCTAssertNil(usage.byType[.income])
         func result(_ order: RecordCategoryOrder, query: String = "") -> [NumiCore.Category] {
-            order.categories([coffee, rent, hidden, income], type: .expense, history: history, pins: pins, query: query)
+            order.categories([coffee, rent, hidden, income], type: .expense, usage: usage, pins: pins, query: query)
         }
         XCTAssertEqual(result(.standard), [rent, coffee])
         XCTAssertEqual(result(.frequent), [coffee, rent])

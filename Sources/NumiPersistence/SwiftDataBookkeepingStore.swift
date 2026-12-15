@@ -918,15 +918,65 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     public func transactions(for ledgerID: UUID) -> [Transaction] {
-        fetchTransactionEntities(includeDeleted: false)
-            .filter { $0.ledgerID == ledgerID }
-            .map(\.domainModel)
+        visibleTransactions(for: ledgerID)
     }
 
-    public func visibleTransactions(for ledgerID: UUID) -> [Transaction] {
-        fetchTransactionEntities(includeDeleted: false)
-            .filter { $0.ledgerID == ledgerID }
-            .map(\.domainModel)
+    public func visibleTransactions(for ledgerID: UUID, in interval: DateInterval? = nil) -> [Transaction] {
+        let predicate: Predicate<TransactionEntity>
+        if let interval {
+            let start = interval.start
+            let end = interval.end
+            predicate = #Predicate {
+                !$0.isSoftDeleted && $0.ledgerID == ledgerID && $0.occurredAt >= start && $0.occurredAt < end
+            }
+        } else {
+            predicate = #Predicate { !$0.isSoftDeleted && $0.ledgerID == ledgerID }
+        }
+        let request = FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.occurredAt, order: .reverse)])
+        return (try? context.fetch(request))?.map(\.domainModel) ?? []
+    }
+
+    /// Only value types cross the actor boundary. Never pass the main context's models to a search task.
+    public func transactionHistory(for ledgerID: UUID) async throws -> [Transaction] {
+        try await Self.readHistory(in: container, ledgerID: ledgerID)
+    }
+
+    private nonisolated static func readHistory(in container: ModelContainer, ledgerID: UUID) async throws -> [Transaction] {
+        let reader = ModelContext(container)
+        var request = FetchDescriptor<TransactionEntity>(
+            predicate: #Predicate { !$0.isSoftDeleted && $0.ledgerID == ledgerID },
+            sortBy: [SortDescriptor(\.occurredAt, order: .reverse)]
+        )
+        request.includePendingChanges = false
+        let entities = try reader.fetch(request, batchSize: 256)
+        var results = [Transaction]()
+        results.reserveCapacity(entities.count)
+        for entity in entities {
+            if results.count.isMultiple(of: 128) { try Task.checkCancellation() }
+            results.append(entity.domainModel)
+        }
+        return results
+    }
+
+    public func visibleTransaction(id: UUID) -> Transaction? {
+        guard let entity = fetchTransactionEntity(id: id), !entity.isSoftDeleted else { return nil }
+        return entity.domainModel
+    }
+
+    /// Stop at the first usable expense. A hidden account can invalidate any number of recent records.
+    public func latestExpense(for ledgerID: UUID, matching accepts: (Transaction) -> Bool) -> Transaction? {
+        let expense = TransactionType.expense.rawValue
+        var request = FetchDescriptor<TransactionEntity>(
+            predicate: #Predicate { !$0.isSoftDeleted && $0.ledgerID == ledgerID && $0.typeRawValue == expense },
+            sortBy: [SortDescriptor(\.occurredAt, order: .reverse)]
+        )
+        request.includePendingChanges = false
+        guard let records = try? context.fetch(request, batchSize: 32) else { return nil }
+        for entity in records {
+            let record = entity.domainModel
+            if accepts(record) { return record }
+        }
+        return nil
     }
 
     public func defaultLedger() -> Ledger? {
@@ -1593,7 +1643,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     private func fetchTransactionEntity(id: UUID) -> TransactionEntity? {
-        fetchTransactionEntities(includeDeleted: true).first { $0.id == id }
+        let descriptor = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.id == id })
+        return try? context.fetch(descriptor).first
     }
 
     private func fetchAccountEntity(id: UUID) -> AccountEntity? {

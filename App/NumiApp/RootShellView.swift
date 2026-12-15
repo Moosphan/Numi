@@ -4,7 +4,6 @@ import LocalAuthentication
 import NumiCore
 import NumiPersistence
 import NumiAppUI
-import NumiAppUI
 
 struct RootShellView: View {
     private struct InitialStore {
@@ -372,7 +371,11 @@ struct RootShellView: View {
                 categories: store.categories,
                 accounts: store.accounts,
                 currencyOptions: currencyOptions,
-                history: recordHistory,
+                historyRevision: store.changeRevision,
+                loadHistory: { [ledgerID = currentLedger?.id] in
+                    guard let ledgerID else { return [] }
+                    return try await store.transactionHistory(for: ledgerID)
+                },
                 initialDraft: entryDraft,
                 onAIQuickRecord: { prompt in
                     failedAIQuickRecordPrompt = nil
@@ -495,14 +498,7 @@ struct RootShellView: View {
         }
         .fullScreenCover(isPresented: $isTransactionSearchPresented) {
             NavigationStack {
-                let categories = store.categories
-                let accounts = store.accounts
-                let builder = TransactionListBuilder(categories: categories, accounts: accounts)
-                TransactionSearchView(
-                    rows: builder.searchRows(store.visibleTransactions, ledgerID: currentLedger?.id),
-                    categories: categories,
-                    accounts: accounts
-                ) { transaction in
+                LedgerSearchPage(store: store, ledger: currentLedger) { transaction in
                     isTransactionSearchPresented = false
                     selectedTransactionID = transaction.id
                 }
@@ -1192,7 +1188,7 @@ struct RootShellView: View {
 
     private func transaction(id: UUID?) -> NumiCore.Transaction? {
         guard let id else { return nil }
-        return store.visibleTransactions.first { $0.id == id }
+        return store.visibleTransaction(id: id)
     }
 
     private func category(for transaction: NumiCore.Transaction) -> (localizedName: String, icon: String) {
@@ -1241,7 +1237,7 @@ struct RootShellView: View {
     private func budgetCards(today: Date = Date(), calendar: Calendar) -> [BudgetCardModel] {
         guard let ledger = currentLedger else { return [] }
         let settings = store.budgetSettings.filter { $0.ledgerID == ledger.id }
-        let records = store.visibleTransactions.filter { $0.ledgerID == ledger.id }
+        let records = store.visibleTransactions(for: ledger.id)
         let rates = rateService.history
         let categories = store.categories
         let accounts = store.accounts
@@ -1269,11 +1265,8 @@ struct RootShellView: View {
     }
 
     private func filteredHomeTransactions(ledgerID: UUID?) -> [NumiCore.Transaction] {
-        let interval = homeDateInterval
-        return store.visibleTransactions.filter { transaction in
-            InsightsCustomRangePolicy.contains(transaction.occurredAt, in: interval)
-                && (ledgerID == nil || transaction.ledgerID == ledgerID)
-        }
+        guard let ledgerID else { return [] }
+        return store.visibleTransactions(for: ledgerID, in: homeDateInterval)
     }
 
     private var homeDateInterval: DateInterval {
@@ -1786,11 +1779,6 @@ struct RootShellView: View {
         isBottomAccessoryHiddenByPage || !showsBottomActionAccessory
     }
 
-    private var recordHistory: [NumiCore.Transaction] {
-        guard let id = currentLedger?.id else { return [] }
-        return store.visibleTransactions.filter { $0.ledgerID == id }
-    }
-
     private func reuseTransaction(_ record: NumiCore.Transaction, copyAmount: Bool) {
         guard record.ledgerID == currentLedger?.id,
               let draft = RecordShortcut.draft(from: record, copyAmount: copyAmount,
@@ -1806,9 +1794,11 @@ struct RootShellView: View {
         let accounts = store.accounts
         let categories = store.categories
         let ledger = currentLedger
+        let available = RecordShortcut.Availability(categories: categories, accounts: accounts)
         entryDraft = ledger.flatMap {
-            RecordShortcut.latestExpenseDraft(in: store.visibleTransactions, ledgerID: $0.id,
-                                              categories: categories, accounts: accounts)
+            store.latestExpense(for: $0.id, matching: available.canReuse)
+        }.flatMap {
+            RecordShortcut.draft(from: $0, copyAmount: false, categories: categories, accounts: accounts)
         } ?? categories.first { !$0.isHidden && $0.kind == .expense }.map {
             TransactionDraft(type: .expense, categoryID: $0.id,
                              amount: .zero(currencyCode: ledger?.currencyCode ?? defaultCurrencyCode))
@@ -1964,4 +1954,50 @@ private extension RootShellView {
 private struct ShareSheetPayload: Identifiable {
     let id = UUID()
     let text: String
+}
+
+private struct LedgerSearchPage: View {
+    @ObservedObject var store: SwiftDataBookkeepingStore
+    let ledger: Ledger?
+    let select: (NumiCore.Transaction) -> Void
+    @Environment(\.locale) private var locale
+    @State private var rows: [TransactionSearchRow] = []
+    @State private var loading = true
+    @State private var failed = false
+    @State private var retry = 0
+
+    private struct Load: Equatable {
+        let ledgerID: UUID?
+        let revision: Int
+        let locale: Locale
+        let retry: Int
+    }
+
+    var body: some View {
+        let categories = store.categories
+        let accounts = store.accounts
+        let load = Load(ledgerID: ledger?.id, revision: store.changeRevision, locale: locale, retry: retry)
+        TransactionSearchView(rows: rows, categories: categories, accounts: accounts,
+                              currency: ledger?.currencyCode, loading: loading, onSelect: select)
+            .task(id: load) {
+                loading = true
+                rows = []
+                defer { if !Task.isCancelled { loading = false } }
+                guard let ledgerID = load.ledgerID else { return }
+                do {
+                    let records = try await store.transactionHistory(for: ledgerID)
+                    try Task.checkCancellation()
+                    let builder = TransactionListBuilder(categories: categories, accounts: accounts)
+                    let result = try await builder.prepareSearchRows(records)
+                    try Task.checkCancellation()
+                    rows = result
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
+            }
+            .alert(NumiLocalized.string("search.load.failed"), isPresented: $failed) {
+                Button(NumiLocalized.string("search.load.retry")) { retry += 1 }
+                Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
+            }
+    }
 }

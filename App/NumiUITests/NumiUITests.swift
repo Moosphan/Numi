@@ -83,6 +83,12 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("••••"))
         XCTAssertFalse(row.label.contains("12.00"))
+        app.buttons["action.openTransactionFilters"].tap()
+        let apply = app.buttons["action.applyTransactionFilters"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["input.transactionFilterMinimum"].exists)
+        XCTAssertFalse(app.textFields["input.transactionFilterMaximum"].exists)
+        apply.tap()
         app.buttons["action.closeTransactionSearch"].tap()
         tapAddRecord(in: app)
         app.buttons["action.recordTemplates"].tap()
@@ -143,6 +149,29 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(bus.isSelected)
         done.tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    }
+
+    func testFrequentCategoriesAndTemplateAfterHistoryLoads() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        tapAddRecord(in: app)
+        let options = app.buttons["menu.categoryOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        let frequent = app.descendants(matching: .any)["常用优先"].firstMatch
+        XCTAssertTrue(frequent.waitForExistence(timeout: 5))
+        frequent.tap()
+        let food = categoryButton("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        let transport = categoryButton("交通", in: app)
+        let shopping = categoryButton("购物", in: app)
+        XCTAssertTrue(shopping.waitForExistence(timeout: 5))
+        XCTAssertTrue(transport.waitForExistence(timeout: 5))
+        XCTAssertLessThan(food.frame.midX, shopping.frame.midX)
+        XCTAssertTrue(shopping.frame.midY < transport.frame.midY || shopping.frame.midX < transport.frame.midX)
+        app.buttons["action.recordTemplates"].tap()
+        let recent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.useTemplate.'")).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        XCTAssertTrue(recent.label.contains("餐饮"))
     }
 
     func testFindCategoryAndRestoreAIEntry() {
@@ -1033,6 +1062,102 @@ final class NumiUITests: XCTestCase {
 
         XCTAssertTrue(app.otherElements["page.transactionSearch"].waitForExistence(timeout: 5))
         XCTAssertTrue(transactionSearchField(in: app).waitForExistence(timeout: 5))
+    }
+
+    func testSearchRemovesDateWithoutClearingQuery() {
+        let app = launchApp(seedProfile: "screenshot_showcase", theme: "iris", mode: "dark")
+        app.buttons["action.openTransactionSearch"].tap()
+        let field = app.textFields["input.transactionSearch"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("餐饮")
+        XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        app.buttons["action.openTransactionFilters"].tap()
+        let week = app.buttons["search.period.week"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.tap()
+        XCTAssertTrue(week.isSelected)
+        Thread.sleep(forTimeInterval: 0.5)
+        saveScreenshot(named: "flow-range")
+        app.buttons["action.applyTransactionFilters"].tap()
+        let tag = app.buttons["search.remove.date"]
+        XCTAssertTrue(tag.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["search.resultCount"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        saveScreenshot(named: "flow-results")
+        tag.tap()
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: tag)
+        wait(for: [removed], timeout: 3)
+        XCTAssertEqual(field.value as? String, "餐饮")
+        app.buttons["action.clearTransactionFilters"].tap()
+        XCTAssertTrue(searchRecordElement("交通", in: app).waitForExistence(timeout: 5))
+    }
+
+    func testSearchAccountNameAndRecoverFromNoResults() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["action.openTransactionSearch"].tap()
+        let field = app.textFields["input.transactionSearch"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("微信钱包")
+        let result = searchRecordElement("交通", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.contains("微信钱包"))
+        field.typeText("zzzz")
+        XCTAssertTrue(app.descendants(matching: .any)["search.empty"].waitForExistence(timeout: 5))
+        app.buttons["action.clearSearch"].tap()
+        XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.element.exists)
+    }
+
+    func testSearchFiltersByTransferDestination() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["action.openTransactionSearch"].tap()
+        app.buttons["action.openTransactionFilters"].tap()
+        let account = app.descendants(matching: .any)["picker.transactionFilterAccount"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        account.tap()
+        let destination = app.buttons["应急金"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        destination.tap()
+        app.buttons["action.applyTransactionFilters"].tap()
+        let record = searchRecordElement("转账", in: app)
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertTrue(record.label.contains("应急金"))
+        XCTAssertFalse(searchRecordElement("餐饮", in: app).exists)
+        app.buttons["search.remove.account"].tap()
+        XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
+    }
+
+    func testSearchAmountValidationAndReset() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "light")
+        app.buttons["action.openTransactionSearch"].tap()
+        app.buttons["action.openTransactionFilters"].tap()
+        let minimum = app.textFields["input.transactionFilterMinimum"]
+        let maximum = app.textFields["input.transactionFilterMaximum"]
+        XCTAssertTrue(minimum.waitForExistence(timeout: 5))
+        let reset = app.buttons["action.resetTransactionFilters"]
+        if !minimum.isHittable || minimum.frame.maxY >= reset.frame.minY {
+            app.swipeUp()
+        }
+        XCTAssertLessThan(minimum.frame.maxY, reset.frame.minY)
+        minimum.tap()
+        minimum.typeText("88")
+        maximum.tap()
+        maximum.typeText("10")
+        let apply = app.buttons["action.applyTransactionFilters"]
+        XCTAssertFalse(apply.isEnabled)
+        let warning = app.staticTexts["search.amount.error"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 3))
+        saveScreenshot(named: "flow-bounds")
+        XCTAssertGreaterThan(warning.frame.minY, apply.frame.maxY)
+        XCTAssertLessThan(warning.frame.maxY, reset.frame.minY)
+        XCTAssertLessThan(maximum.frame.maxY, reset.frame.minY)
+        app.buttons["action.resetTransactionFilters"].tap()
+        XCTAssertTrue(apply.isEnabled)
+        apply.tap()
+        XCTAssertTrue(app.staticTexts["search.resultCount"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["search.remove.amount"].exists)
     }
 
     func testTransactionFiltersCanOpenApplyAndReset() {

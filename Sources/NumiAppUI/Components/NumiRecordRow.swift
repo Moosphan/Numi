@@ -13,6 +13,7 @@ public struct NumiRecordRow: View {
     private let categoryName: String
     private let iconName: String
     private let subtitle: String?
+    private let showsDate: Bool
     private let style: Style
     private let accessibilityIdentifier: String
     private let amountAccessibilityIdentifier: String
@@ -23,6 +24,7 @@ public struct NumiRecordRow: View {
         iconName: String,
         subtitle: String? = nil,
         style: Style = .card,
+        showsDate: Bool = false,
         accessibilityIdentifier: String? = nil,
         amountAccessibilityIdentifier: String? = nil
     ) {
@@ -31,6 +33,7 @@ public struct NumiRecordRow: View {
         self.iconName = iconName
         self.subtitle = subtitle
         self.style = style
+        self.showsDate = showsDate
         self.accessibilityIdentifier = accessibilityIdentifier ?? "record.\(transaction.id.uuidString)"
         self.amountAccessibilityIdentifier = amountAccessibilityIdentifier ?? "record.amount.\(transaction.id.uuidString)"
     }
@@ -53,7 +56,7 @@ public struct NumiRecordRow: View {
                     Text(transaction.type == .transfer ? secondaryText.replacingOccurrences(of: " -> ", with: " → ") : secondaryText)
                         .font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.textSecondary)
-                        .lineLimit(2)
+                        .lineLimit(showsDate ? 3 : 2)
                 }
             }
 
@@ -102,7 +105,13 @@ public struct NumiRecordRow: View {
     }
 
     private var secondaryText: String? {
-        let timeText = transaction.occurredAt.numiTimeText()
+        let timeText = showsDate
+            ? transaction.occurredAt.numiFormatted(.dateTime.year().month().day().hour().minute())
+            : transaction.occurredAt.numiTimeText()
+        if showsDate {
+            let detail = [subtitle, transaction.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            return detail.isEmpty ? timeText : timeText + "\n" + detail
+        }
         if let subtitle, !subtitle.isEmpty {
             if transaction.note.isEmpty {
                 return "\(timeText) · \(subtitle)"

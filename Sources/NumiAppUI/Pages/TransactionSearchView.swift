@@ -1,100 +1,23 @@
 import SwiftUI
 import NumiCore
 
-public struct TransactionSearchRow: Identifiable {
-    public let transaction: NumiCore.Transaction
-    public let fallbackCategoryName: String
-    public let fallbackIconName: String
-    public let fallbackSubtitle: String?
-
-    public var id: UUID { transaction.id }
-
-    public init(transaction: NumiCore.Transaction, fallbackCategoryName: String, fallbackIconName: String, fallbackSubtitle: String?) {
-        self.transaction = transaction
-        self.fallbackCategoryName = fallbackCategoryName
-        self.fallbackIconName = fallbackIconName
-        self.fallbackSubtitle = fallbackSubtitle
-    }
-}
-
-public struct TransactionSearchFilter: Equatable {
-    public var query: String
-    public var type: TransactionType?
-    public var categoryID: UUID?
-    public var accountID: UUID?
-    public var dateInterval: DateInterval?
-    public var minimumAmount: Money?
-    public var maximumAmount: Money?
-
-    public init(
-        query: String = "",
-        type: TransactionType? = nil,
-        categoryID: UUID? = nil,
-        accountID: UUID? = nil,
-        dateInterval: DateInterval? = nil,
-        minimumAmount: Money? = nil,
-        maximumAmount: Money? = nil
-    ) {
-        self.query = query
-        self.type = type
-        self.categoryID = categoryID
-        self.accountID = accountID
-        self.dateInterval = dateInterval
-        self.minimumAmount = minimumAmount
-        self.maximumAmount = maximumAmount
-    }
-
-    public var hasActiveCriteria: Bool {
-        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || type != nil
-            || categoryID != nil
-            || accountID != nil
-            || dateInterval != nil
-            || minimumAmount != nil
-            || maximumAmount != nil
-    }
-
-    static func days(from first: Date, through last: Date, calendar: Calendar = .current) -> DateInterval? {
-        let start = calendar.startOfDay(for: min(first, last))
-        guard let end = calendar.dateInterval(of: .day, for: max(first, last))?.end else { return nil }
-        return DateInterval(start: start, end: end)
-    }
-
-    public func matches(row: TransactionSearchRow, categoryName: String, subtitle: String?, hideAmounts: Bool = false) -> Bool {
-        let transaction = row.transaction
-        if let type, transaction.type != type { return false }
-        if let categoryID, transaction.categoryID != categoryID { return false }
-        if let accountID, transaction.accountID != accountID { return false }
-        if let dateInterval, transaction.occurredAt < dateInterval.start || transaction.occurredAt >= dateInterval.end { return false }
-
-        if !hideAmounts, let minimumAmount {
-            guard transaction.amount.currencyCode == minimumAmount.currencyCode,
-                  transaction.amount.minorUnits >= minimumAmount.minorUnits else { return false }
-        }
-        if !hideAmounts, let maximumAmount {
-            guard transaction.amount.currencyCode == maximumAmount.currencyCode,
-                  transaction.amount.minorUnits <= maximumAmount.minorUnits else { return false }
-        }
-
-        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty else { return true }
-        if [categoryName, row.fallbackCategoryName, subtitle ?? "", row.fallbackSubtitle ?? "", transaction.note]
-            .contains(where: { $0.localizedCaseInsensitiveContains(keyword) }) { return true }
-        if !hideAmounts && transaction.amount.formatted().localizedCaseInsensitiveContains(keyword) { return true }
-        return NumiDatePickerRow.displayText(for: transaction.occurredAt).localizedCaseInsensitiveContains(keyword)
-    }
-}
-
 public struct TransactionSearchView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    private let currency: String?
+    private let loading: Bool
     private let rows: [TransactionSearchRow]
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
     private let onSelect: (NumiCore.Transaction) -> Void
 
+    @State private var completed: TransactionSearchRequest?
+    @State private var filtered: [TransactionSearchRow] = []
+    @State private var visibleCount = 60
     @State private var query = ""
     @State private var filter = TransactionSearchFilter()
     @State private var isFilterPresented = false
@@ -104,38 +27,84 @@ public struct TransactionSearchView: View {
         rows: [TransactionSearchRow],
         categories: [NumiCore.Category] = [],
         accounts: [Account] = [],
+        currency: String? = nil,
+        loading: Bool = false,
         onSelect: @escaping (NumiCore.Transaction) -> Void = { _ in }
     ) {
         self.rows = rows
+        self.loading = loading
+        self.currency = currency
         self.categories = categories
         self.accounts = accounts
         self.onSelect = onSelect
     }
 
     public var body: some View {
+        let request = searchRequest
+        let active = request.filter.hasActiveCriteria
+        let pending = loading || (active && completed != request)
+        // Keep the last list in place during typing, but never show stale results across data or privacy changes.
+        let sameSource = completed?.hideAmounts == privacy.isHidden && completed?.rows == rows
+        let matches = active && sameSource ? filtered : rows
         VStack(spacing: 0) {
             searchBar
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.vertical, NumiSpacing.s2)
                 .background(NumiColor.surfacePage)
 
-            let matches = filteredRows
+            if filter.hasActiveCriteria {
+                SearchFilterTags(filter: $filter, categories: categories, accounts: accounts)
+                    .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
+            }
+            HStack {
+                if pending {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text(NumiLocalized.string("search.results.count", matches.count))
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                        .animation(NumiMotion.press(reduce: reduceMotion), value: matches.count)
+                        .accessibilityIdentifier("search.resultCount")
+                }
+                Spacer()
+                if active {
+                    Button(NumiLocalized.string("common.reset")) {
+                        filter = TransactionSearchFilter()
+                        query = ""
+                    }
+                    .font(NumiFont.bodySmall).foregroundStyle(NumiColor.accentDeep)
+                    .buttonStyle(NumiPressStyle())
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("action.clearTransactionFilters")
+                }
+            }
+            .padding(.horizontal, NumiSpacing.s5)
+            .frame(minHeight: 40)
             List {
-                if matches.isEmpty {
+                if loading || (pending && matches.isEmpty) {
+                    EmptyView()
+                } else if matches.isEmpty {
                     searchEmptyState
                         .listRowInsets(EdgeInsets(top: 48, leading: NumiSpacing.s5, bottom: 0, trailing: NumiSpacing.s5))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } else {
-                    ForEach(matches) { row in
+                    ForEach(matches.prefix(visibleCount)) { row in
                         NumiRecordRow(
                             transaction: row.transaction,
                             categoryName: resolvedCategoryName(for: row),
                             iconName: resolvedIconName(for: row),
                             subtitle: resolvedSubtitle(for: row),
-                            style: .card
+                            style: .card, showsDate: true
                         )
                         .contentShape(Rectangle())
+                        .onAppear {
+                            if visibleCount < matches.count, row.id == matches[visibleCount - 1].id {
+                                visibleCount += 60
+                            }
+                        }
+                        .accessibilityAddTraits(.isButton)
                         .onTapGesture {
                             onSelect(row.transaction)
                         }
@@ -146,12 +115,41 @@ public struct TransactionSearchView: View {
                     }
                 }
             }
+            .allowsHitTesting(!pending)
+            .accessibilityHidden(pending)
+            .opacity(pending && !reduceMotion ? 0.65 : 1)
+            .animation(NumiMotion.press(reduce: reduceMotion), value: pending)
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(NumiColor.surfacePage)
             .accessibilityIdentifier("list.transactionSearchResults")
         }
         .background(NumiColor.surfacePage)
+        .animation(NumiMotion.panel(reduce: reduceMotion), value: filter.hasActiveCriteria)
+        .onChange(of: privacy.isHidden) {
+            if privacy.isHidden {
+                filter.minimumAmount = nil
+                filter.maximumAmount = nil
+            }
+        }
+        .task(id: request) {
+            visibleCount = 60
+            guard active else {
+                filtered = []
+                completed = nil
+                return
+            }
+            do {
+                if !request.filter.query.isEmpty && rows.count > 300 {
+                    try await Task.sleep(for: .milliseconds(140))
+                }
+                let result = try await request.results()
+                try Task.checkCancellation()
+                filtered = result
+                completed = request
+            } catch { /* Superseded by a newer search or dismissed. */ }
+        }
         .navigationTitle(NumiLocalized.string("common.search"))
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -159,28 +157,20 @@ public struct TransactionSearchView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
+                    isSearchFocused = false
                     isFilterPresented = true
                 } label: {
                     PicnicIcon(name: "filter", size: 25)
                         .overlay(alignment: .topTrailing) {
-                            if hasActiveSearchCriteria {
+                            if filter.hasActiveCriteria {
                                 Circle().fill(NumiColor.accentPrimary).frame(width: 7, height: 7)
                             }
                         }
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(NumiPressStyle())
                 .accessibilityLabel(NumiLocalized.string("search.filters"))
                 .accessibilityIdentifier("action.openTransactionFilters")
-            }
-            if hasActiveSearchCriteria {
-                ToolbarItem(placement: .secondaryAction) {
-                    Button {
-                        filter = TransactionSearchFilter()
-                        query = ""
-                    } label: {
-                        Text(NumiLocalized.string("common.reset"))
-                    }
-                    .accessibilityIdentifier("action.clearTransactionFilters")
-                }
             }
             ToolbarItem(placement: .cancellationAction) {
                 Button {
@@ -197,7 +187,9 @@ public struct TransactionSearchView: View {
             TransactionSearchFilterSheet(
                 filter: $filter,
                 categories: categories,
-                accounts: accounts
+                accounts: accounts,
+                currency: currency,
+                codes: Set(rows.lazy.map { $0.transaction.amount.currencyCode })
             )
         }
         .onAppear {
@@ -210,8 +202,11 @@ public struct TransactionSearchView: View {
             HStack(spacing: NumiSpacing.s2) {
                 NumiSymbol(systemName: "magnifyingglass", size: 22)
                     .foregroundStyle(NumiColor.textTertiary)
-                TextField(NumiLocalized.string("common.search"), text: $query)
+                TextField(NumiLocalized.string("search.placeholder"), text: $query)
                     .focused($isSearchFocused)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { isSearchFocused = false }
                     .textFieldStyle(.plain)
                     .font(NumiFont.body)
                     .accessibilityIdentifier("input.transactionSearch")
@@ -238,22 +233,15 @@ public struct TransactionSearchView: View {
         }
     }
 
-    private var filteredRows: [TransactionSearchRow] {
-        var activeFilter = filter
-        activeFilter.query = query
-        guard activeFilter.hasActiveCriteria else { return rows }
-        return rows.filter { row in
-            activeFilter.matches(
-                row: row,
-                categoryName: resolvedCategoryName(for: row),
-                subtitle: resolvedSubtitle(for: row),
-                hideAmounts: privacy.isHidden
-            )
+    private var searchRequest: TransactionSearchRequest {
+        var criteria = filter
+        criteria.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if privacy.isHidden {
+            criteria.minimumAmount = nil
+            criteria.maximumAmount = nil
         }
-    }
-
-    private var hasActiveSearchCriteria: Bool {
-        filter.hasActiveCriteria || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return TransactionSearchRequest(rows: rows, filter: criteria, accounts: accounts, categories: categories,
+                                        hideAmounts: privacy.isHidden, locale: locale)
     }
 
     private func resolvedCategoryName(for row: TransactionSearchRow) -> String {
@@ -273,7 +261,11 @@ public struct TransactionSearchView: View {
     }
 
     private func resolvedSubtitle(for row: TransactionSearchRow) -> String? {
-        RuntimeLocalizedDisplay.transferSubtitle(
+        if row.transaction.type != .transfer, let id = row.transaction.accountID,
+           let account = accounts.first(where: { $0.id == id }) {
+            return account.localizedDisplayName
+        }
+        return RuntimeLocalizedDisplay.transferSubtitle(
             for: row.transaction,
             accounts: accounts,
             fallbackSubtitle: row.fallbackSubtitle
@@ -293,146 +285,6 @@ public struct TransactionSearchView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
-    }
-}
-
-private struct TransactionSearchFilterSheet: View {
-    @Environment(\.privacyAmountDisplayPolicy) private var privacy
-    @Environment(\.dismiss) private var dismiss
-    @Binding var filter: TransactionSearchFilter
-    let categories: [NumiCore.Category]
-    let accounts: [Account]
-
-    @State private var type: TransactionType?
-    @State private var categoryID: UUID?
-    @State private var accountID: UUID?
-    @State private var useDateRange = false
-    @State private var startDate = Date()
-    @State private var endDate = Date()
-    @State private var minimumAmountText = ""
-    @State private var maximumAmountText = ""
-
-    init(filter: Binding<TransactionSearchFilter>, categories: [NumiCore.Category], accounts: [Account]) {
-        self._filter = filter
-        self.categories = categories.filter { !$0.isHidden }
-        self.accounts = accounts.filter { !$0.isHidden }
-        let value = filter.wrappedValue
-        _type = State(initialValue: value.type)
-        _categoryID = State(initialValue: value.categoryID)
-        _accountID = State(initialValue: value.accountID)
-        _useDateRange = State(initialValue: value.dateInterval != nil)
-        _startDate = State(initialValue: value.dateInterval?.start ?? Date())
-        _endDate = State(initialValue: value.dateInterval?.end.addingTimeInterval(-1) ?? Date())
-        _minimumAmountText = State(initialValue: value.minimumAmount.map(Self.decimalText) ?? "")
-        _maximumAmountText = State(initialValue: value.maximumAmount.map(Self.decimalText) ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            NumiForm {
-                Section(NumiLocalized.string("search.filter.type")) {
-                    NumiTabs(selection: $type, values: [nil, .expense, .income, .transfer], prefix: "filter.type.") { value in
-                        if let value { return NumiLocalized.string("record." + value.rawValue) }
-                        return NumiLocalized.string("search.filter.allTypes")
-                    }
-                    .accessibilityElement(children: .contain)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .accessibilityIdentifier("picker.transactionFilterType")
-                }
-                Section(NumiLocalized.string("search.filter.scope")) {
-                    Picker(NumiLocalized.string("search.filter.category"), selection: $categoryID) {
-                        Text(NumiLocalized.string("search.filter.allCategories")).tag(UUID?.none)
-                        ForEach(categories.filter { $0.kind == .expense || $0.kind == .income }) { category in
-                            Text(category.localizedDisplayName).tag(Optional(category.id))
-                        }
-                    }
-                    .accessibilityIdentifier("picker.transactionFilterCategory")
-                    Picker(NumiLocalized.string("search.filter.account"), selection: $accountID) {
-                        Text(NumiLocalized.string("search.filter.allAccounts")).tag(UUID?.none)
-                        ForEach(accounts) { account in
-                            Text(account.localizedDisplayName).tag(Optional(account.id))
-                        }
-                    }
-                    .accessibilityIdentifier("picker.transactionFilterAccount")
-                }
-                Section(NumiLocalized.string("search.filter.date")) {
-                    Toggle(NumiLocalized.string("search.filter.enableDate"), isOn: $useDateRange)
-                        .toggleStyle(NumiSwitchStyle())
-                        .accessibilityIdentifier("toggle.transactionFilterDate")
-                    if useDateRange {
-                        DatePicker(NumiLocalized.string("search.filter.from"), selection: $startDate, displayedComponents: .date)
-                        DatePicker(NumiLocalized.string("search.filter.to"), selection: $endDate, displayedComponents: .date)
-                    }
-                }
-                if !privacy.isHidden {
-                    Section(NumiLocalized.string("search.filter.amount")) {
-                        TextField(NumiLocalized.string("search.filter.minimum"), text: $minimumAmountText)
-                            #if os(iOS)
-                            .keyboardType(.decimalPad)
-                            #endif
-                            .accessibilityIdentifier("input.transactionFilterMinimum")
-                        TextField(NumiLocalized.string("search.filter.maximum"), text: $maximumAmountText)
-                            #if os(iOS)
-                            .keyboardType(.decimalPad)
-                            #endif
-                            .accessibilityIdentifier("input.transactionFilterMaximum")
-                    }
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button(NumiLocalized.string("common.reset")) { reset() }
-                    .buttonStyle(NumiActionStyle(primary: false, icon: "again"))
-                    .accessibilityIdentifier("action.resetTransactionFilters")
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.vertical, NumiSpacing.s2)
-                    .background(NumiColor.surfacePage)
-            }
-            .scrollContentBackground(.hidden)
-            .background(NumiColor.surfacePage)
-            .navigationTitle(NumiLocalized.string("search.filters"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(NumiLocalized.string("common.cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("common.apply")) {
-                        apply()
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("action.applyTransactionFilters")
-                }
-            }
-        }
-    }
-
-    private func apply() {
-        let currencyCode = accounts.first?.balance.currencyCode ?? "CNY"
-        filter.type = type
-        filter.categoryID = categoryID
-        filter.accountID = accountID
-        filter.dateInterval = useDateRange
-            ? TransactionSearchFilter.days(from: startDate, through: endDate)
-            : nil
-        filter.minimumAmount = try? Money(decimalString: minimumAmountText, currencyCode: currencyCode)
-        filter.maximumAmount = try? Money(decimalString: maximumAmountText, currencyCode: currencyCode)
-    }
-
-    private func reset() {
-        type = nil
-        categoryID = nil
-        accountID = nil
-        useDateRange = false
-        minimumAmountText = ""
-        maximumAmountText = ""
-    }
-
-    private static func decimalText(_ money: Money) -> String {
-        let scale = Money.scale(for: money.currencyCode)
-        let whole = abs(money.minorUnits) / scale
-        let fractionDigits = Money.fractionDigits(for: money.currencyCode)
-        guard fractionDigits > 0 else { return "\(whole)" }
-        let fraction = abs(money.minorUnits) % scale
-        return "\(whole).\(String(format: "%0\(fractionDigits)lld", fraction))"
+        .accessibilityIdentifier("search.empty")
     }
 }

@@ -1,0 +1,198 @@
+import Foundation
+import NumiCore
+
+public struct TransactionSearchRow: Identifiable, Equatable, Sendable {
+    public let transaction: NumiCore.Transaction
+    public let fallbackCategoryName: String
+    public let fallbackIconName: String
+    public let fallbackSubtitle: String?
+
+    public var id: UUID { transaction.id }
+
+    public init(transaction: NumiCore.Transaction, fallbackCategoryName: String, fallbackIconName: String, fallbackSubtitle: String?) {
+        self.transaction = transaction
+        self.fallbackCategoryName = fallbackCategoryName
+        self.fallbackIconName = fallbackIconName
+        self.fallbackSubtitle = fallbackSubtitle
+    }
+}
+
+public struct TransactionSearchFilter: Equatable, Sendable {
+    public var query: String
+    public var type: TransactionType?
+    public var categoryID: UUID?
+    public var accountID: UUID?
+    public var dateInterval: DateInterval?
+    public var minimumAmount: Money?
+    public var maximumAmount: Money?
+
+    public init(
+        query: String = "",
+        type: TransactionType? = nil,
+        categoryID: UUID? = nil,
+        accountID: UUID? = nil,
+        dateInterval: DateInterval? = nil,
+        minimumAmount: Money? = nil,
+        maximumAmount: Money? = nil
+    ) {
+        self.query = query
+        self.type = type
+        self.categoryID = categoryID
+        self.accountID = accountID
+        self.dateInterval = dateInterval
+        self.minimumAmount = minimumAmount
+        self.maximumAmount = maximumAmount
+    }
+
+    public var hasActiveCriteria: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || type != nil
+            || categoryID != nil
+            || accountID != nil
+            || dateInterval != nil
+            || minimumAmount != nil
+            || maximumAmount != nil
+    }
+
+    static func days(from first: Date, through last: Date, calendar: Calendar = .current) -> DateInterval? {
+        let start = calendar.startOfDay(for: min(first, last))
+        guard let end = calendar.dateInterval(of: .day, for: max(first, last))?.end else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    func accepts(_ transaction: NumiCore.Transaction, hideAmounts: Bool) -> Bool {
+        if let type, transaction.type != type { return false }
+        if let categoryID, transaction.categoryID != categoryID { return false }
+        if let accountID, transaction.accountID != accountID,
+           !(transaction.type == .transfer && transaction.targetAccountID == accountID) { return false }
+        if let dateInterval, transaction.occurredAt < dateInterval.start || transaction.occurredAt >= dateInterval.end { return false }
+        if hideAmounts { return true }
+        if let minimumAmount {
+            guard transaction.amount.currencyCode == minimumAmount.currencyCode,
+                  transaction.amount.minorUnits >= minimumAmount.minorUnits else { return false }
+        }
+        if let maximumAmount {
+            guard transaction.amount.currencyCode == maximumAmount.currencyCode,
+                  transaction.amount.minorUnits <= maximumAmount.minorUnits else { return false }
+        }
+        return true
+    }
+
+    public func matches(row: TransactionSearchRow, categoryName: String, subtitle: String?, hideAmounts: Bool = false) -> Bool {
+        guard accepts(row.transaction, hideAmounts: hideAmounts) else { return false }
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return true }
+        return SearchKeyword(keyword, hideAmounts: hideAmounts).matches(row, category: categoryName, subtitle: subtitle)
+    }
+
+    enum AmountError: Error, Equatable { case invalid, reversed }
+
+    static func bounds(minimum: String, maximum: String, currency: String) throws -> (min: Money?, max: Money?) {
+        func parse(_ raw: String) throws -> Money? {
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { return nil }
+            guard text.contains(where: { $0.isNumber }), text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }),
+                  let money = try? Money(decimalString: text, currencyCode: currency) else { throw AmountError.invalid }
+            return money
+        }
+        let lower = try parse(minimum)
+        let upper = try parse(maximum)
+        if let lower, let upper, lower.minorUnits > upper.minorUnits { throw AmountError.reversed }
+        return (lower, upper)
+    }
+
+    enum Period: String, CaseIterable {
+        case today, week, month
+
+        func interval(now: Date, calendar: Calendar = .current) -> DateInterval? {
+            let today = calendar.startOfDay(for: now)
+            let start: Date?
+            switch self {
+            case .today: start = today
+            case .week: start = calendar.date(byAdding: .day, value: -6, to: today)
+            case .month: start = calendar.dateInterval(of: .month, for: today)?.start
+            }
+            return start.flatMap { TransactionSearchFilter.days(from: $0, through: today, calendar: calendar) }
+        }
+    }
+}
+
+/// A pass owns its formatters and dictionaries. SwiftUI cancels the pass as soon as a newer request arrives.
+struct TransactionSearchRequest: Equatable, Sendable {
+    let rows: [TransactionSearchRow]
+    let filter: TransactionSearchFilter
+    let accounts: [Account]
+    let categories: [NumiCore.Category]
+    let hideAmounts: Bool
+    let locale: Locale
+
+    func results() async throws -> [TransactionSearchRow] {
+        try Task.checkCancellation()
+        guard filter.hasActiveCriteria else { return rows }
+        let text = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keyword = text.isEmpty ? nil : SearchKeyword(text, hideAmounts: hideAmounts, locale: locale)
+        let names = Dictionary(categories.map { ($0.id, $0.localizedDisplayName) }, uniquingKeysWith: { first, _ in first })
+        let matchingAccounts = Set(accounts.filter { !text.isEmpty && $0.localizedDisplayName.localizedCaseInsensitiveContains(text) }.map(\.id))
+        var result = [TransactionSearchRow]()
+        for (index, row) in rows.enumerated() {
+            if index.isMultiple(of: 64) { try Task.checkCancellation() }
+            let tx = row.transaction
+            guard filter.accepts(tx, hideAmounts: hideAmounts) else { continue }
+            if let keyword, tx.accountID.map(matchingAccounts.contains) != true,
+               tx.targetAccountID.map(matchingAccounts.contains) != true,
+               !keyword.matches(row, category: tx.categoryID.flatMap { names[$0] }, subtitle: row.fallbackSubtitle) { continue }
+            result.append(row)
+        }
+        return result
+    }
+}
+
+private final class SearchKeyword {
+    private var amountMatches: [Money: Bool] = [:]
+    let text: String
+    let money: Money.DisplayFormatter?
+    let groupingSeparator: String?
+    let date: DateFormatter
+    let today: Date
+    let yesterday: Date
+    let earlier: Date
+    let tomorrow: Date
+    let relative: [String]
+
+    init(_ text: String, hideAmounts: Bool, locale: Locale = NumiLocalized.currentLocale) {
+        self.text = text
+        money = hideAmounts ? nil : Money.DisplayFormatter(locale: locale)
+        groupingSeparator = text.first?.isNumber == true ? locale.groupingSeparator : nil
+        date = DateFormatter()
+        date.locale = locale
+        date.setLocalizedDateFormatFromTemplate("yMMMdjm")
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: Date())
+        today = start
+        yesterday = cal.date(byAdding: .day, value: -1, to: start) ?? start
+        earlier = cal.date(byAdding: .day, value: -2, to: start) ?? start
+        tomorrow = cal.date(byAdding: .day, value: 1, to: start) ?? start
+        relative = ["date.today", "date.yesterday", "date.dayBeforeYesterday"].map { NumiLocalized.string($0) }
+    }
+
+    func matches(_ row: TransactionSearchRow, category: String?, subtitle: String?) -> Bool {
+        let tx = row.transaction
+        if row.fallbackCategoryName.localizedCaseInsensitiveContains(text)
+            || tx.note.localizedCaseInsensitiveContains(text)
+            || (category != row.fallbackCategoryName && category?.localizedCaseInsensitiveContains(text) == true)
+            || subtitle?.localizedCaseInsensitiveContains(text) == true
+            || (subtitle != row.fallbackSubtitle && row.fallbackSubtitle?.localizedCaseInsensitiveContains(text) == true) { return true }
+        let time = tx.occurredAt
+        if time >= earlier && time < tomorrow,
+           relative[time >= today ? 0 : time >= yesterday ? 1 : 2].localizedCaseInsensitiveContains(text) { return true }
+        if date.string(from: time).localizedCaseInsensitiveContains(text) { return true }
+        guard let money else { return false }
+        if let matched = amountMatches[tx.amount] { return matched }
+        let display = money.string(for: tx.amount)
+        let matched = display.localizedCaseInsensitiveContains(text) || groupingSeparator.map {
+            display.replacingOccurrences(of: $0, with: "").localizedCaseInsensitiveContains(text)
+        } == true
+        if amountMatches.count < 512 { amountMatches[tx.amount] = matched }
+        return matched
+    }
+}

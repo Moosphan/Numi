@@ -1,6 +1,114 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "search.results.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "共 %@ 笔" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Results · %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "共 %@ 筆" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ 件" } }
+      }
+    },
+    "search.removeFilter": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "移除筛选「%@」" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Remove filter “%@”" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "移除篩選「%@」" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "「%@」を解除" } }
+      }
+    },
+    "search.period.week": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "近 7 天" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Last 7 days" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "近 7 天" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "過去7日間" } }
+      }
+    },
+    "search.period.month": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本月至今" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Month to date" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本月至今" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "今月分" } }
+      }
+    },
+    "search.period.today": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "今天" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Today" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "今天" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "今日" } }
+      }
+    },
+    "search.amount.currency": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "原币种" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Original currency" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "原幣別" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "取引通貨" } }
+      }
+    },
+    "search.amount.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请输入非负金额，%@ 最多支持 %@ 位小数" } },
+        "en": { "stringUnit": { "state": "translated", "value": "For %@, enter zero or more with up to %@ decimal places." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請輸入非負金額，%@ 最多支援 %@ 位小數" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ は 0 以上で小数点以下 %@ 桁まで入力できます" } }
+      }
+    },
+    "search.amount.reversed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "最低金额不能高于最高金额" } },
+        "en": { "stringUnit": { "state": "translated", "value": "The minimum cannot exceed the maximum." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "最低金額不能高於最高金額" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "最小金額は最大金額以下にしてください" } }
+      }
+    },
+    "search.amount.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "仅匹配所选币种的原始金额" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Only original amounts in this currency are matched." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "僅比對所選幣別的原始金額" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "選択した通貨の元の金額だけを対象にします" } }
+      }
+    },
+    "search.load.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "账单暂时无法读取" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Couldn’t load transactions" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫時無法讀取帳目" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "取引を読み込めませんでした" } }
+      }
+    },
+    "search.load.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "重试" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Retry" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "重試" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "再試行" } }
+      }
+    },
+    "search.placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "分类、账户、备注或日期" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Category, account, note or date" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "分類、帳戶、備註或日期" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "カテゴリ、口座、メモ、日付" } }
+      }
+    },
     "icon.category.picnic": {
       "extractionState": "manual",
       "localizations": {
