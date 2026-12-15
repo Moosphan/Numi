@@ -52,6 +52,8 @@ public struct InsightsView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
+    private let receipt: MonthlyReceipt?
+    private let openPlans: () -> Void
     private let summary: TransactionSummary
     let previousPeriodSummary: TransactionSummary?
     private let previousInterval: DateInterval?
@@ -98,6 +100,7 @@ public struct InsightsView: View {
 
     public init(
         summary: TransactionSummary,
+        receipt: MonthlyReceipt? = nil, openPlans: @escaping () -> Void = {},
         previousPeriodSummary: TransactionSummary? = nil,
         previousInterval: DateInterval? = nil,
         trendPoints: [CashflowTrendPoint] = [],
@@ -121,6 +124,8 @@ public struct InsightsView: View {
         onApplyAccountFilter: @escaping (UUID?) -> Void = { _ in },
         onSelectCategory: @escaping (InsightsDistributionRow, String) -> Void = { _, _ in }
     ) {
+        self.receipt = receipt
+        self.openPlans = openPlans
         self.summary = summary
         self.previousPeriodSummary = hasUnavailableHistoricalRate || comparisonRateMissing ? nil : previousPeriodSummary
         self.previousInterval = previousInterval
@@ -194,6 +199,8 @@ public struct InsightsView: View {
                 }
 
                 NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: currentAmountsUnavailable)
+
+                if showsAmounts, canCompare, let receipt { MonthlyReceiptView(model: receipt, budget: openPlans) }
 
                 if showsAmounts, !trendPoints.isEmpty {
                     InsightsTrendView(points: trendPoints, calendar: calendar, onSelect: { selectedDay = $0 })

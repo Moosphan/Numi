@@ -210,6 +210,7 @@ public struct PlansView: View {
                 cashflowForecastSection
                 subscriptionsSection
                 installmentsSection
+                if let ledger { SavingsCard(ledger: ledger, accounts: accounts).id(ledger.id) }
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 96)

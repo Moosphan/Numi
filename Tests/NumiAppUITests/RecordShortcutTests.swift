@@ -13,6 +13,16 @@ final class RecordShortcutTests: XCTestCase {
               categoryID: category.id, accountID: cash.id, note: "private")
     }
 
+    func testReceiptFindsLargestChangeAndRequiresHistory() {
+        let record = expense(coffee, time: 10)
+        let next = expense(coffee, time: 20)
+        let report = MonthlyReceipt(previous: [record], current: [record, next], categories: [coffee],
+                                    currency: "JPY", history: ExchangeRateHistory())
+        XCTAssertEqual(report?.after.minorUnits, 1000)
+        XCTAssertEqual(report?.before.minorUnits, 500)
+        XCTAssertNil(MonthlyReceipt(previous: [], current: [next], categories: [coffee], currency: "JPY", history: ExchangeRateHistory()))
+    }
+
     func testQuickTemplateIsIndependent() throws {
         var saved = QuickTemplates()
         saved.save(expense(coffee, time: 5), name: "Flat white")

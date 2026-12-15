@@ -36,6 +36,7 @@ public enum CashflowTrend {
         }
 
         for transaction in transactions where transaction.type != .transfer {
+            guard let type = transaction.reportingType else { continue }
             let day = calendar.startOfDay(for: transaction.occurredAt)
             guard var dailyTotal = totals[day] else { continue }
             let amount = try normalizedAmount(
@@ -43,9 +44,9 @@ public enum CashflowTrend {
                 currencyCode: normalizedCurrencyCode,
                 exchangeRateHistory: exchangeRateHistory
             )
-            switch transaction.type {
+            switch type {
             case .expense:
-                dailyTotal.expense = try dailyTotal.expense.adding(amount)
+                dailyTotal.expense = try transaction.isRefundReceipt ? dailyTotal.expense.subtracting(amount) : dailyTotal.expense.adding(amount)
             case .income:
                 dailyTotal.income = try dailyTotal.income.adding(amount)
             case .transfer:

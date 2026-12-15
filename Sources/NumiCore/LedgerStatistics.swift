@@ -29,7 +29,7 @@ public struct LedgerStatistics: Equatable, Sendable {
             for transaction in transactions where transaction.ledgerID == ledger.id {
                 count += 1
                 days.insert(calendar.startOfDay(for: transaction.occurredAt))
-                guard transaction.type == .expense, !missingRate else { continue }
+                guard transaction.reportingType == .expense, !missingRate else { continue }
                 guard let amount = try? TransactionSummary.normalizedAmount(
                     transaction,
                     currencyCode: ledger.currencyCode,
@@ -39,9 +39,9 @@ public struct LedgerStatistics: Equatable, Sendable {
                     missingRate = true
                     continue
                 }
-                let units = Decimal(amount.minorUnits)
+                let units = Decimal(amount.minorUnits) * (transaction.isRefundReceipt ? -1 : 1)
                 expense += units
-                if let categoryID = transaction.categoryID {
+                if let categoryID = transaction.reportingCategory {
                     categoryTotals[categoryID, default: .zero] += units
                 }
             }

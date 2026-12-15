@@ -5,6 +5,8 @@ public struct RecordDetailView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @Environment(\.dynamicTypeSize) private var typeSize
+    private let collectionRecords: [NumiCore.Transaction]
+    private let onCollection: ((CollectionAction) throws -> Void)?
     private let transaction: NumiCore.Transaction
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
@@ -17,11 +19,15 @@ public struct RecordDetailView: View {
         transaction: NumiCore.Transaction,
         categories: [NumiCore.Category] = [],
         accounts: [Account] = [],
+        collectionRecords: [NumiCore.Transaction] = [],
+        onCollection: ((CollectionAction) throws -> Void)? = nil,
         fallbackCategoryName: String? = nil,
         fallbackIconName: String? = nil,
         onClose: @escaping () -> Void = {},
         onEdit: @escaping () -> Void
     ) {
+        self.collectionRecords = collectionRecords
+        self.onCollection = onCollection
         self.transaction = transaction
         self.categories = categories
         self.accounts = accounts
@@ -38,6 +44,9 @@ public struct RecordDetailView: View {
                     amountHeader
                     NumiInsetDivider(leadingInset: NumiSpacing.s4, trailingInset: NumiSpacing.s4)
                     detailRows
+                    if transaction.type == .expense, let onCollection {
+                        CollectionCard(record: transaction, records: collectionRecords, update: onCollection)
+                    }
                 }
                 .numiCard()
                 .padding(NumiSpacing.s4)

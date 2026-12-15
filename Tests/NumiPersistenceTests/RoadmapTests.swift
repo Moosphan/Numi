@@ -127,6 +127,54 @@ final class RoadmapTests: XCTestCase {
         XCTAssertEqual(db.accounts.first(where: { $0.id == source.id })?.checks, checks)
     }
 
+    func testReceiptsAcrossMonthsDoNotInflateIncome() throws {
+        let db = try SwiftDataBookkeepingStore(inMemory: true)
+        try db.seedDefaultsIfNeeded()
+        let ledger = try XCTUnwrap(db.ledgers.first)
+        let account = try XCTUnwrap(db.accounts.first)
+        func cash(_ units: Int64) -> Money { Money(minorUnits: units, currencyCode: ledger.currencyCode) }
+        func create(_ type: TransactionType, _ value: Int64, _ time: TimeInterval) throws -> UUID {
+            try db.createTransaction(type: type, amount: cash(value), categoryID: nil, accountID: account.id,
+                ledgerID: ledger.id, note: "Travel", occurredAt: Date(timeIntervalSince1970: time)).id
+        }
+        let expense = try create(.expense, 30000, 1000)
+        let first = try create(.income, 18000, 2000)
+        let last = try create(.income, 12000, 4000000)
+        let originalBalance = db.accounts.first?.balance
+        try db.updateCollection(expenseID: expense, action: .start(.reimbursement))
+        try db.updateCollection(expenseID: expense, action: .link(first))
+        let row = try XCTUnwrap(db.visibleTransactions.first { $0.id == expense })
+        XCTAssertEqual(CollectionState(expense: row, records: db.visibleTransactions).remaining, cash(12000))
+        XCTAssertThrowsError(try db.updateCollection(expenseID: expense, action: .link(first)))
+        try db.updateCollection(expenseID: expense, action: .link(last))
+        XCTAssertEqual(CollectionState(expense: row, records: db.visibleTransactions).remaining, cash(0))
+        XCTAssertEqual(try TransactionSummary.monthly(transactions: db.visibleTransactions, currencyCode: ledger.currencyCode).income, cash(0))
+        XCTAssertEqual(originalBalance, db.accounts.first?.balance)
+        try db.updateCollection(expenseID: expense, action: .unlink(first))
+        try db.updateCollection(expenseID: expense, action: .unlink(last))
+        try db.updateCollection(expenseID: expense, action: .clear)
+        try db.updateCollection(expenseID: expense, action: .start(.refund))
+        try db.updateCollection(expenseID: expense, action: .link(last))
+        let nextMonth = db.visibleTransactions.filter { $0.id == last }
+        let result = try TransactionSummary.monthly(transactions: nextMonth, currencyCode: ledger.currencyCode)
+        XCTAssertEqual(result.income, cash(0))
+        XCTAssertEqual(result.expense, cash(-12000))
+        XCTAssertEqual(try BudgetSpendingCalculator.spending(from: nextMonth, currencyCode: ledger.currencyCode), cash(-12000))
+    }
+
+    func testSavingsUsesBalanceWithoutCreatingTransactions() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = Date(timeIntervalSince1970: 1741200000)
+        let amount = Money(minorUnits: 10000, currencyCode: "CNY")
+        var account = Account(name: "Trip", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let target = SavingsTarget(amount: amount, deadline: calendar.date(byAdding: .month, value: 2, to: date)!,
+                                   accountID: account.id, manual: amount)
+        XCTAssertEqual(target.progress(accounts: [account], today: date, calendar: calendar)?.monthly.minorUnits, 3334)
+        account.balance = amount
+        XCTAssertEqual(target.progress(accounts: [account], today: date, calendar: calendar)?.monthly.minorUnits, 0)
+        XCTAssertNil(target.progress(accounts: [], today: date, calendar: calendar))
+    }
+
     func testDuplicateCSV() throws {
         let id = UUID()
         let doc = try CSVImportDocument(csv: "id,type,amount,date,note\n\(id),expense,10,2026-10-01,Coffee\n\(id),expense,10,2026-10-01,Coffee\n\(id),expense,20,2026-10-01,Coffee\n,expense,10,2026-10-01,Coffee")

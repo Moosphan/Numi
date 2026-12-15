@@ -108,11 +108,13 @@ public enum BudgetSpendingCalculator {
                 guard transaction.reimbursementID == nil else { continue }
                 result = try result.adding(normalizedAmount(transaction))
             case .income:
-                guard let originalID = transaction.refundOfTransactionID,
-                      let original = expensesByID[originalID],
-                      original.type == .expense,
-                      original.reimbursementID == nil,
-                      matchesScope(original) else { continue }
+                guard let originalID = transaction.refundOfTransactionID else { continue }
+                if let original = expensesByID[originalID] {
+                    guard original.type == .expense, original.reimbursementID == nil, matchesScope(original) else { continue }
+                } else {
+                    guard categoryID == nil || categoryID == transaction.refundCategoryID,
+                          accountID == nil || accountID == transaction.accountID else { continue }
+                }
                 result = try result.subtracting(normalizedAmount(transaction))
             case .transfer:
                 continue

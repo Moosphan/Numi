@@ -676,7 +676,7 @@ struct RootShellView: View {
 
         return NavigationStack {
             InsightsView(
-                summary: report.summary,
+                summary: report.summary, receipt: report.receipt, openPlans: { selectedTab = .plans },
                 previousPeriodSummary: report.previousSummary,
                 previousInterval: report.previousInterval,
                 trendPoints: report.trend,
@@ -725,7 +725,7 @@ struct RootShellView: View {
                     CategoryTransactionsDetailView(
                         categoryID: selectedCategoryRow.categoryID,
                         transactions: report.transactions.filter {
-                            $0.categoryID == selectedCategoryRow.id && $0.type == (isExpense ? .expense : .income)
+                            $0.reportingCategory == selectedCategoryRow.id && $0.reportingType == (isExpense ? .expense : .income)
                         },
                         categories: categories,
                         accentColor: accentColor,
@@ -2025,7 +2025,10 @@ private struct RecordPanel: View {
                 }, onSave: save)
                 .transition(transition)
             } else {
-                RecordDetailView(transaction: route.transaction, categories: store.categories, accounts: store.accounts,
+                let rows = store.visibleTransactions(for: record.ledgerID)
+                RecordDetailView(transaction: rows.first { $0.id == record.id } ?? record,
+                                 categories: store.categories, accounts: store.accounts,
+                                 collectionRecords: rows, onCollection: { try store.updateCollection(expenseID: record.id, action: $0) },
                                  onClose: { dismiss() }, onEdit: { editing = true })
                     .transition(transition)
             }

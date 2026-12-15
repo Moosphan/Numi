@@ -73,6 +73,8 @@ final class AccountEntity {
 @Model
 final class TransactionEntity {
     var matchedPlan: UUID?
+    var pendingRefund: Bool?
+    var refundCategoryID: UUID?
     @Attribute(.unique) var id: UUID
     var typeRawValue: String
     var amountMinorUnits: Int64
@@ -738,6 +740,38 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return true
     }
 
+    public func updateCollection(expenseID: UUID, action: CollectionAction) throws {
+        guard let expense = fetchTransactionEntity(id: expenseID), !expense.isSoftDeleted,
+              expense.domainModel.type == .expense else { throw SwiftDataBookkeepingStoreError.transactionNotFound }
+        let state = CollectionState(expense: expense.domainModel, records: visibleTransactions(for: expense.ledgerID))
+        switch action {
+        case .start(let kind):
+            guard state.kind == nil else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+            expense.pendingRefund = kind == .refund
+            expense.reimbursementID = kind == .reimbursement ? expense.id : nil
+        case .clear:
+            guard state.linked.isEmpty else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+            expense.pendingRefund = nil
+            expense.reimbursementID = nil
+        case .link(let id):
+            guard let kind = state.kind, state.candidates.contains(where: { $0.id == id }),
+                  let receipt = fetchTransactionEntity(id: id) else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+            if kind == .refund {
+                receipt.refundOfTransactionID = expense.id
+                receipt.refundCategoryID = expense.categoryID
+            } else { receipt.reimbursementID = expense.reimbursementID }
+        case .unlink(let id):
+            guard state.linked.contains(where: { $0.id == id }), let receipt = fetchTransactionEntity(id: id)
+            else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+            receipt.refundOfTransactionID = nil
+            receipt.refundCategoryID = nil
+            receipt.reimbursementID = nil
+        }
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+        objectWillChange.send()
+    }
+
     public func matchPlan(_ item: UpcomingPlanCashflowItem, expenseID: UUID) throws {
         guard let source = item.sourceID, let tx = fetchTransactionEntity(id: expenseID),
               !tx.isSoftDeleted, tx.domainModel.type == .expense, tx.domainModel.amount == item.amount,
@@ -1055,6 +1089,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 isSoftDeleted: false
             )
             entity.matchedPlan = tx.matchedPlan
+            entity.pendingRefund = tx.pendingRefund
+            entity.refundCategoryID = tx.refundCategoryID
             context.insert(entity)
         }
 
@@ -1290,6 +1326,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         )
 
         let oldDomain = transaction.domainModel
+        if oldDomain.reimbursementID != nil || oldDomain.refundOfTransactionID != nil || oldDomain.pendingRefund == true {
+            guard oldDomain.type == type, oldDomain.amount == amount else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+        }
         let updatedDomain = Transaction(
             id: transaction.id,
             type: type,
@@ -1418,6 +1457,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     public func softDeleteTransaction(id: UUID) throws {
         guard let transaction = fetchTransactionEntity(id: id), !transaction.isSoftDeleted else { return }
+        if transaction.domainModel.type == .expense && (transaction.pendingRefund == true || transaction.reimbursementID != nil) {
+            let state = CollectionState(expense: transaction.domainModel, records: visibleTransactions(for: transaction.ledgerID))
+            guard state.linked.isEmpty else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+        }
         try updateBalances(reversing: transaction.domainModel, applying: nil)
         transaction.isSoftDeleted = true
         try save()
@@ -1725,6 +1768,7 @@ public enum SwiftDataBookkeepingStoreError: Error, Equatable {
     case categoryNotFound
     case invalidCategory
     case transactionNotFound
+    case invalidCollection
     case duplicateTransaction
     case ledgerNotFound
     case transferTargetRequired
@@ -1842,6 +1886,8 @@ private extension TransactionEntity {
             }()
         )
         result.matchedPlan = matchedPlan
+        result.pendingRefund = pendingRefund
+        result.refundCategoryID = refundCategoryID
         return result
     }
 }

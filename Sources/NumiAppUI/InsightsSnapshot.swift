@@ -38,6 +38,7 @@ struct InsightsPeriods {
 /// One ledger/account selection shared by the header, trend, comparisons and drill-downs.
 public struct InsightsSnapshot {
     public let transactions: [NumiCore.Transaction]
+    public let receipt: MonthlyReceipt?
     public let summary: TransactionSummary
     public let previousSummary: TransactionSummary?
     public let previousInterval: DateInterval?
@@ -70,6 +71,8 @@ public struct InsightsSnapshot {
         }
         let currentTotals = totals(current)
         let previousTotals = compare ? totals(previous) : nil
+        receipt = compare && !custom && dimension == .month && previousTotals != nil && currentTotals != nil ?
+            MonthlyReceipt(previous: previous, current: current, categories: categories, currency: currencyCode, history: history) : nil
         transactions = current
         currentRateMissing = currentTotals == nil
         previousRateMissing = compare && previousTotals == nil

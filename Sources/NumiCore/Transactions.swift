@@ -8,6 +8,8 @@ public enum TransactionType: String, Codable, Sendable {
 
 public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public var matchedPlan: UUID?
+    public var pendingRefund: Bool?
+    public var refundCategoryID: UUID?
     public let id: UUID
     public let type: TransactionType
     public let amount: Money
@@ -24,7 +26,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public let convertedAmountAtRecord: Money?
 
     private enum CodingKeys: String, CodingKey {
-        case matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
+        case pendingRefund, refundCategoryID, matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
         case reimbursementID, refundOfTransactionID, convertedAmountAtRecord
     }
 
@@ -122,6 +124,8 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
         self.targetAccountID = try container.decodeIfPresent(UUID.self, forKey: .targetAccountID)
         self.ledgerID = try container.decode(UUID.self, forKey: .ledgerID)
         self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        pendingRefund = try container.decodeIfPresent(Bool.self, forKey: .pendingRefund)
+        refundCategoryID = try container.decodeIfPresent(UUID.self, forKey: .refundCategoryID)
         self.matchedPlan = try container.decodeIfPresent(UUID.self, forKey: .matchedPlan)
         self.reimbursementID = try container.decodeIfPresent(UUID.self, forKey: .reimbursementID)
         self.refundOfTransactionID = try container.decodeIfPresent(UUID.self, forKey: .refundOfTransactionID)
@@ -172,14 +176,15 @@ public struct TransactionSummary: Equatable {
         var income = Money.zero(currencyCode: currencyCode)
 
         for transaction in transactions {
-            switch transaction.type {
+            guard let type = transaction.reportingType else { continue }
+            switch type {
             case .expense:
                 let amount = try normalizedAmount(
                     transaction,
                     currencyCode: currencyCode,
                     exchangeRateHistory: exchangeRateHistory
                 )
-                expense = try expense.adding(amount)
+                expense = try transaction.isRefundReceipt ? expense.subtracting(amount) : expense.adding(amount)
             case .income:
                 let amount = try normalizedAmount(
                     transaction,
@@ -268,8 +273,8 @@ public enum CategoryDistribution {
     ) throws -> [CategoryDistributionItem] {
         var totals: [UUID: Money] = [:]
 
-        for transaction in transactions where transaction.type == type {
-            guard let categoryID = transaction.categoryID else { continue }
+        for transaction in transactions where transaction.reportingType == type {
+            guard let categoryID = transaction.reportingCategory else { continue }
             let amount: Money
             if transaction.amount.currencyCode == currencyCode.uppercased() {
                 amount = transaction.amount
@@ -286,9 +291,10 @@ public enum CategoryDistribution {
                 )
             }
             let current = totals[categoryID] ?? .zero(currencyCode: currencyCode)
-            totals[categoryID] = try current.adding(amount)
+            totals[categoryID] = try transaction.isRefundReceipt ? current.subtracting(amount) : current.adding(amount)
         }
 
+        totals = totals.filter { $0.value.minorUnits > 0 }
         let totalMinorUnits = totals.values.reduce(Int64(0)) { $0 + $1.minorUnits }
         guard totalMinorUnits > 0 else { return [] }
 
