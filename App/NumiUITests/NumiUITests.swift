@@ -1484,7 +1484,11 @@ final class NumiUITests: XCTestCase {
         tabButton("计划", in: app).tap()
 
         XCTAssertTrue(app.buttons["action.editBudget.week"].waitForExistence(timeout: 5))
-        app.buttons["action.editBudget.week"].tap()
+        let edit = app.buttons["action.editBudget.week"]
+        if !edit.isHittable || edit.frame.maxY > app.frame.maxY - 110 {
+            app.scrollViews["scroll.plansHome"].swipeUp()
+        }
+        edit.tap()
 
         let amountField = app.textFields["input.budgetAmount"]
         XCTAssertTrue(amountField.waitForExistence(timeout: 5))

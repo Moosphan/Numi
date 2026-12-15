@@ -563,8 +563,7 @@ public struct InsightsView: View {
         tint: Color,
         accessibilityKey: String
     ) -> some View {
-        let delta = current.minorUnits - previous.minorUnits
-        let deltaAmount = Money(minorUnits: abs(delta), currencyCode: current.currencyCode)
+        let change = InsightsReportFormatter.deltaText(current: current, previous: previous)
 
         HStack(spacing: NumiSpacing.s3) {
             Circle()
@@ -582,9 +581,9 @@ public struct InsightsView: View {
                 .foregroundStyle(NumiColor.textSecondary)
             }
             Spacer()
-            Text(delta == 0 ? "–" : "\(delta > 0 ? "+" : "−")\(privacyAmountDisplayPolicy.display(deltaAmount))")
+            Text(privacyAmountDisplayPolicy.isHidden ? PrivacyAmountDisplayPolicy.placeholder : change)
                 .font(NumiFont.bodyStrong)
-                .foregroundStyle(delta == 0 ? NumiColor.textSecondary : tint)
+                .foregroundStyle(current == previous ? NumiColor.textSecondary : tint)
                 .accessibilityIdentifier("insights.periodComparison.\(accessibilityKey)")
         }
     }

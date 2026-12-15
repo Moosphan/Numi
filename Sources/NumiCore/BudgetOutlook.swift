@@ -22,7 +22,8 @@ public struct BudgetOutlook: Equatable, Sendable {
                 categoryID: setting?.categoryID, accountID: setting?.accountID,
                 currencyCode: amount.currencyCode, exchangeRateHistory: rates)
         }
-        spent = try spending(range)
+        let throughToday = calendar.dateInterval(of: .day, for: today)?.end ?? today
+        spent = try spending(DateInterval(start: range.start, end: min(range.end, throughToday)))
         if let setting, setting.isEnabled, setting.isRolloverEnabled,
            let previous = calendar.date(byAdding: component, value: -1, to: range.start) {
             carryover = try BudgetCalculator.unusedCarryover(

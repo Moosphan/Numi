@@ -59,11 +59,19 @@ public enum InsightsReportFormatter {
         return lines.joined(separator: "\n")
     }
 
-    private static func deltaText(current: Money, previous: Money, locale: Locale) -> String {
-        let delta = current.minorUnits - previous.minorUnits
-        guard delta != 0 else { return "–" }
-        let amount = Money(minorUnits: abs(delta), currencyCode: current.currencyCode).formatted(locale: locale)
-        return "\(delta > 0 ? "+" : "−")\(amount)"
+    static func deltaText(current: Money, previous: Money, locale: Locale = NumiLocalized.currentLocale) -> String {
+        guard current.currencyCode == previous.currencyCode else { return "—" }
+        let diff = Decimal(current.minorUnits) - Decimal(previous.minorUnits)
+        guard diff != 0 else { return "–" }
+        let amount = abs(diff) / Decimal(Money.scale(for: current.currencyCode))
+        let format = NumberFormatter()
+        format.locale = locale
+        format.numberStyle = .currency
+        format.currencyCode = current.currencyCode
+        format.minimumFractionDigits = Money.fractionDigits(for: current.currencyCode)
+        format.maximumFractionDigits = format.minimumFractionDigits
+        guard let text = format.string(from: amount as NSDecimalNumber) else { return "—" }
+        return (diff > 0 ? "+" : "−") + text
     }
 
     private static func decimalText(_ amount: Money) -> String {

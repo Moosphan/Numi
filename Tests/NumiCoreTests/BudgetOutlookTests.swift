@@ -10,6 +10,7 @@ final class BudgetOutlookTests: XCTestCase {
 
     func testPaceUsesLocalCalendarAndExclusiveEnd() throws {
         let transactions = [Transaction(type: .expense, amount: money(100), occurredAt: date(10)),
+                            Transaction(type: .expense, amount: money(500), occurredAt: date(20)),
                             Transaction(type: .expense, amount: money(500), occurredAt: date(30))]
         let outlook = try BudgetOutlook(period: .month, amount: money(500), records: transactions,
                                         today: date(10), calendar: calendar)
