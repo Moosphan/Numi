@@ -36,6 +36,17 @@ final class BackupReminderCenterTests: XCTestCase {
     private lazy var defaults = UserDefaults(suiteName: suite)!
     private var now = Date(timeIntervalSince1970: 1_800_000_005)
 
+    func testReminderMessagesAreLocalized() {
+        NumiAppUILocalization.registerBundle()
+        for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            let locale = Locale(identifier: language)
+            for label in ["latest", "none", "next", "due", "tomorrow", "retry", "authorization.failed", "schedule.failed"] {
+                let key = "backup.reminder." + label
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+        }
+    }
+
     override func tearDown() {
         defaults.removePersistentDomain(forName: suite)
         super.tearDown()

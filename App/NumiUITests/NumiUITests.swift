@@ -2696,6 +2696,92 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.category.dataManagement"].waitForExistence(timeout: 5))
     }
 
+    private func backupReminderScreen(local: Bool = false, english: Bool = false, pro: Bool = true,
+                                      permission: String = "allowed", extra: [String] = []) -> XCUIApplication {
+        var arguments = ["-numi.test.notifications", permission, "-app.privacy.lockEnabled", "NO"] + extra
+        if english { arguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"] }
+        let app = launchApp(languageCode: english ? "en" : "zh-Hans",
+                            mode: english ? "dark" : "light", arguments: arguments)
+        app.buttons["tab.settings"].tap()
+        if pro { app.buttons["settings.debugProToggle"].tap() }
+        if local {
+            openDataManagement(in: app)
+            app.buttons["settings.backup"].tap()
+            XCTAssertTrue(app.scrollViews["scroll.backupManagement"].waitForExistence(timeout: 5))
+        } else {
+            openPlanNotifications(in: app)
+            app.scrollViews["scroll.settingsCategory.notifications"].swipeUp()
+        }
+        XCTAssertTrue(app.switches["toggle.backup.reminder.enable"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    func testBackupReminderSharedAcrossPagesAndFreeDisable() {
+        let app = backupReminderScreen(permission: "undecided", extra: ["-numi.test.manualBackup", "recent"])
+        XCTAssertTrue(app.buttons["reminder.allow"].exists)
+        app.switches["toggle.backup.reminder.enable"].tap()
+        let next = app.descendants(matching: .any)["backup.reminder.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["reminder.permission"].label, "系统通知已开启")
+        app.scrollViews["scroll.settingsCategory.notifications"].swipeUp()
+        app.buttons["backup.reminder.days.7"].tap()
+        let week = next.label
+        app.buttons["backup.reminder.days.30"].tap()
+        let month = next.label
+        XCTAssertNotEqual(week, month)
+        saveScreenshot(named: "backup-notice-scheduled")
+        app.terminate()
+
+        let local = backupReminderScreen(local: true, pro: false)
+        XCTAssertTrue(local.buttons["backup.reminder.days.30"].isSelected)
+        XCTAssertEqual(local.descendants(matching: .any)["backup.reminder.next"].label, month)
+        let toggle = local.switches["toggle.backup.reminder.enable"]
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(local.buttons["backup.reminder.days.30"].exists)
+        local.terminate()
+        let reopened = backupReminderScreen(pro: false)
+        XCTAssertEqual(reopened.switches["toggle.backup.reminder.enable"].value as? String, "0")
+        reopened.switches["toggle.backup.reminder.enable"].tap()
+        XCTAssertTrue(reopened.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+    }
+
+    func testBackupReminderDueAndTomorrow() {
+        let app = backupReminderScreen(extra: ["-numi.test.manualBackup", "due"])
+        let tomorrow = app.buttons["backup.reminder.tomorrow"]
+        XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["backup.reminder.due"].exists)
+        saveScreenshot(named: "backup-notice-due")
+        tomorrow.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["backup.reminder.next"].waitForExistence(timeout: 5))
+        XCTAssertFalse(tomorrow.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["backup.reminder.latest"].label.contains("尚未备份"))
+    }
+
+    func testBackupReminderEnglishDarkDenied() {
+        let app = backupReminderScreen(local: true, english: true, permission: "denied")
+        XCTAssertEqual(app.staticTexts["app.theme.active"].value as? String, "dark")
+        let toggle = app.switches["toggle.backup.reminder.enable"]
+        toggle.tap()
+        XCTAssertTrue(app.buttons["backup.reminder.settings"].waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(app.staticTexts["backup.reminder.authorization.failed"].label.contains("Notification permission"))
+        saveScreenshot(named: "backup-notice-denied-en")
+    }
+
+    func testBackupReminderMissingRequestDoesNotRemainOn() {
+        let app = backupReminderScreen(extra: ["-numi.test.dropBackup", "YES"])
+        let toggle = app.switches["toggle.backup.reminder.enable"]
+        toggle.tap()
+        let retry = app.buttons["backup.reminder.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.scrollViews["scroll.settingsCategory.notifications"].swipeUp()
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["backup.reminder.schedule.failed"].waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     private func backupScreen(english: Bool = false, pro: Bool = true) -> XCUIApplication {
         var arguments = ["-app.privacy.lockEnabled", "NO"]
         if english { arguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"] }

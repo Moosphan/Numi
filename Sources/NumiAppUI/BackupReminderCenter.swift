@@ -79,7 +79,21 @@ extension IsolatedPlanNotifications: BackupReminderClient {
 /// reconciles the saved deadline without sending another alert after it passed.
 @MainActor
 public final class BackupReminderCenter: ObservableObject {
-    public static let shared = BackupReminderCenter(client: ReminderClients.shared, defaults: PlanReminderPreferences.store)
+    public static let shared: BackupReminderCenter = {
+        let defaults = PlanReminderPreferences.store
+        #if DEBUG
+        if ReminderClients.shared is IsolatedPlanNotifications {
+            let fixture = UserDefaults.standard.string(forKey: "numi.test.manualBackup")
+            if fixture == "due" {
+                defaults.set(true, forKey: Key.enabled)
+                defaults.set(Date().addingTimeInterval(-60), forKey: Key.deadline)
+            } else if fixture == "recent" {
+                defaults.set(Date().addingTimeInterval(-86400).timeIntervalSince1970, forKey: Key.last)
+            }
+        }
+        #endif
+        return BackupReminderCenter(client: ReminderClients.shared, defaults: defaults)
+    }()
 
     private enum Key {
         static let enabled = "app.backup.reminder.enabled"

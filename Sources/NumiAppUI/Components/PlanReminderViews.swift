@@ -4,21 +4,28 @@ import NumiCore
 import UIKit
 #endif
 
-private struct ReminderPermissionAction: View {
-    @ObservedObject private var center = PlanReminderCenter.shared
+struct NotificationSettingsButton: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        #if os(iOS)
+        Button {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+        } label: {
+            Label(NumiLocalized.string("plan.notice.settings"), picnicSymbol: "slider.horizontal.3")
+        }
+        .buttonStyle(NumiPressStyle())
+        #endif
+    }
+}
+
+private struct ReminderPermissionAction: View {
+    @ObservedObject private var center = PlanReminderCenter.shared
+
+    var body: some View {
         if center.access == .denied {
-            #if os(iOS)
-            Button {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-            } label: {
-                Label(NumiLocalized.string("plan.notice.settings"), picnicSymbol: "slider.horizontal.3")
-            }
-            .buttonStyle(NumiPressStyle())
-            .accessibilityIdentifier("reminder.openSettings")
-            #endif
+            NotificationSettingsButton()
+                .accessibilityIdentifier("reminder.openSettings")
         } else if center.access == .undecided {
             Button {
                 Task { await center.requestPermission() }

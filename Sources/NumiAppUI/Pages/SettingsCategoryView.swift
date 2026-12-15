@@ -108,6 +108,7 @@ public struct SettingsCategoryPage<Content: View>: View {
                 if category == .notifications {
                     PlanReminderSettings()
                     PlanReminderList()
+                    BackupReminderSettings()
                 }
             }
             .padding(NumiSpacing.s5)

@@ -427,7 +427,6 @@ public struct BackupView: View {
     @State private var shareURL: ShareableURL?
     @State private var toast: NumiToastMessage?
     @State private var membershipPaywallContext: MembershipPaywallContext?
-    @ObservedObject private var reminders = BackupReminderCenter.shared
 
     public init(
         exportSnapshot: @escaping () -> BookkeepingSnapshot,
@@ -442,7 +441,7 @@ public struct BackupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                     createBackupSection
-                    backupReminderSection
+                    BackupReminderSettings()
                     restoreBackupSection
                     AutomaticBackupSection(export: exportSnapshot, share: { shareURL = ShareableURL(url: $0) },
                                            restore: { handleRestore(.success($0), password: $1) },
@@ -472,12 +471,6 @@ public struct BackupView: View {
             }
         }
         .task { await membership.start() }
-        .onChange(of: reminders.status) { _, status in
-            if status == .failed || status == .denied {
-                let key = status == .denied ? "backup.reminder.authorization.failed" : "backup.reminder.schedule.failed"
-                toast = NumiToastMessage(NumiLocalized.string(key), isError: true)
-            }
-        }
         .membershipPaywall(context: $membershipPaywallContext)
     }
 
@@ -534,52 +527,6 @@ public struct BackupView: View {
             .buttonStyle(NumiActionStyle(icon: "sticker19"))
             .disabled(backupPassword.isEmpty)
         }
-    }
-
-    private var backupReminderSection: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            Text(NumiLocalized.string("backup.reminder.title"))
-                .numiSectionHeading()
-
-            VStack(spacing: 0) {
-                HStack(spacing: NumiSpacing.s3) {
-                    NumiSymbol(systemName: "bell.badge", size: 25)
-                        .numiIconTile()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(NumiLocalized.string("backup.reminder.enable"))
-                            .font(NumiFont.rounded(size: 17, weight: .medium))
-                            .foregroundStyle(NumiColor.textPrimary)
-                        Text(NumiLocalized.string("backup.reminder.desc"))
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.textTertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer()
-                    Toggle(NumiLocalized.string("backup.reminder.enable"), isOn: Binding(
-                        get: { reminders.enabled },
-                        set: { configureBackupReminder($0) }
-                    ))
-                    .toggleStyle(NumiSwitchStyle(showsLabel: false))
-                    .accessibilityIdentifier("toggle.backup.reminder.enable")
-                }
-                .padding(.horizontal, NumiSpacing.s4)
-                .padding(.vertical, 14)
-
-                if reminders.enabled {
-                    NumiInsetDivider(leadingInset: 48)
-                    Picker(NumiLocalized.string("backup.reminder.interval"), selection: Binding(get: { reminders.days }, set: reminders.setInterval)) {
-                        Text(NumiLocalized.string("backup.reminder.interval.7")).tag(7)
-                        Text(NumiLocalized.string("backup.reminder.interval.14")).tag(14)
-                        Text(NumiLocalized.string("backup.reminder.interval.30")).tag(30)
-                    }
-                    .font(NumiFont.body)
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.vertical, 8)
-                }
-            }
-            .numiCard()
-        }
-        .accessibilityIdentifier("backup.reminder")
     }
 
     // MARK: - Restore Backup
@@ -685,7 +632,7 @@ public struct BackupView: View {
         let result = BackupService.shared.createBackup(snapshot: snapshot, password: backupPassword)
         switch result {
         case .success(let url):
-            reminders.manualBackupCreated()
+            BackupReminderCenter.shared.manualBackupCreated()
             shareURL = ShareableURL(url: url)
             // 延迟显示 toast，避免与分享面板冲突
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -693,14 +640,6 @@ public struct BackupView: View {
             }
         case .failure(let error):
             toast = NumiToastMessage(error.displayMessage, isError: true)
-        }
-    }
-
-    private func configureBackupReminder(_ requested: Bool) {
-        guard requested else { reminders.setEnabled(false); return }
-        switch membership.decision(for: .openEncryptedBackup) {
-        case .granted: reminders.setEnabled(true)
-        case .blocked(let context): membershipPaywallContext = context
         }
     }
 
