@@ -1,6 +1,13 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "nm.restore.jsonWarning": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "确认后将替换当前账本。导入前的副本保留到下次导入，可在数据管理中恢复。"}}, "en": {"stringUnit": {"state": "translated", "value": "This replaces your ledgers. You can restore the previous copy in Data Management until the next import."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "確認後將取代目前帳本。匯入前的副本會保留到下次匯入，可在資料管理中還原。"}}, "ja": {"stringUnit": {"state": "translated", "value": "現在の帳簿を置き換えます。次の読み込みまではデータ管理で元に戻せます。"}}}},
+    "nm.restore.jsonAction": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "保存恢复点并覆盖"}}, "en": {"stringUnit": {"state": "translated", "value": "Save recovery point and replace"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "儲存還原點並覆蓋"}}, "ja": {"stringUnit": {"state": "translated", "value": "復元ポイントを保存して置き換える"}}}},
+    "nm.restore.legacy": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "旧版文件未包含模板、商户规则和储蓄目标。将保留本机设置。"}}, "en": {"stringUnit": {"state": "translated", "value": "This older file leaves your local templates, merchant rules and savings goals unchanged."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "舊版檔案未包含範本、商戶規則和儲蓄目標。將保留本機設定。"}}, "ja": {"stringUnit": {"state": "translated", "value": "旧形式のため、このデバイスのテンプレート、店舗ルール、貯蓄目標は変更されません。"}}}},
+    "nm.restore.extras": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "模板 %lld · 商户规则 %lld · 储蓄目标 %lld"}}, "en": {"stringUnit": {"state": "translated", "value": "Templates %lld · Merchant rules %lld · Savings goals %lld"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "範本 %lld · 商戶規則 %lld · 儲蓄目標 %lld"}}, "ja": {"stringUnit": {"state": "translated", "value": "テンプレート %lld · 店舗ルール %lld · 貯蓄目標 %lld"}}}},
+    "nm.restore.file": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "恢复后"}}, "en": {"stringUnit": {"state": "translated", "value": "After restore"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "還原後"}}, "ja": {"stringUnit": {"state": "translated", "value": "復元後"}}}},
+    "nm.restore.device": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前设备"}}, "en": {"stringUnit": {"state": "translated", "value": "On this device"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前裝置"}}, "ja": {"stringUnit": {"state": "translated", "value": "このデバイス"}}}},
+    "nm.restore.review": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "核对恢复内容"}}, "en": {"stringUnit": {"state": "translated", "value": "Review restore"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "核對還原內容"}}, "ja": {"stringUnit": {"state": "translated", "value": "復元内容の確認"}}}},
     "nm.restore.invalidSettings": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "模板、商户规则或储蓄目标数据异常，操作已停止。"}}, "en": {"stringUnit": {"state": "translated", "value": "Check your templates, merchant rules and savings goals. The operation was stopped."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "範本、商戶規則或儲蓄目標資料異常，操作已停止。"}}, "ja": {"stringUnit": {"state": "translated", "value": "テンプレート、店舗ルール、貯蓄目標のデータを確認してください。処理を中止しました。"}}}},
     "nm.restore.duplicate": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "文件中有重复编号，请检查后重试。"}}, "en": {"stringUnit": {"state": "translated", "value": "The file contains duplicate IDs. Check the file and try again."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檔案中有重複編號，請檢查後重試。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ファイル内に重複する ID があります。内容を確認してください。"}}}},
     "nm.saveMore": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "把省下的钱计入储蓄目标 ›"}}, "en": {"stringUnit": {"state": "translated", "value": "Review your savings goal ›"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "把省下的錢計入儲蓄目標 ›"}}, "ja": {"stringUnit": {"state": "translated", "value": "貯金目標を確認する ›"}}}},
@@ -46,7 +53,7 @@
     "nm.name": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "模板名称"}}, "en": {"stringUnit": {"state": "translated", "value": "Template name"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "範本名稱"}}, "ja": {"stringUnit": {"state": "translated", "value": "テンプレート名"}}}},
     "nm.replace": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "恢复后 · "}}, "en": {"stringUnit": {"state": "translated", "value": "After restore · "}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "還原後 · "}}, "ja": {"stringUnit": {"state": "translated", "value": "復元後 ·"}}}},
     "nm.current": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前 · "}}, "en": {"stringUnit": {"state": "translated", "value": "Current · "}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前 · "}}, "ja": {"stringUnit": {"state": "translated", "value": "現在 · "}}}},
-    "nm.restore.summary": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "%lld 个账本 · %lld 笔 · 最近 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "%lld ledgers · %lld records · Latest %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%lld 個帳本 · %lld 筆 · 最近 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "帳簿 %lld · 取引 %lld 件 · 最新 %@"}}}},
+    "nm.restore.summary": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "%lld 个账本 · %lld 笔 · 最近 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Ledgers %lld · Records %lld · Latest %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%lld 個帳本 · %lld 筆 · 最近 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "帳簿 %lld · 取引 %lld 件 · 最新 %@"}}}},
     "nm.restore.info": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "撤回需使用本次恢复密码。副本保留至下次恢复或手动删除。"}}, "en": {"stringUnit": {"state": "translated", "value": "Use this password to undo. Kept until the next restore or manual deletion."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "撤回需使用本次還原密碼。副本保留至下次還原或手動刪除。"}}, "ja": {"stringUnit": {"state": "translated", "value": "取り消しには同じパスワードが必要です。次の復元または削除まで保持します。"}}}},
     "nm.restore": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "确认覆盖并保留加密副本"}}, "en": {"stringUnit": {"state": "translated", "value": "Replace and keep encrypted copy"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "確認覆蓋並保留加密副本"}}, "ja": {"stringUnit": {"state": "translated", "value": "暗号化コピーを保存し置き換える"}}}},
     "nm.erase": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "删除恢复副本"}}, "en": {"stringUnit": {"state": "translated", "value": "Delete recovery copy"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "刪除還原副本"}}, "ja": {"stringUnit": {"state": "translated", "value": "復元用コピーを削除"}}}},
@@ -9902,25 +9909,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 AES-GCM 加密，保护数据隐私"
+            "value": "用 AES-GCM 加密账本、模板、商户规则和储蓄目标"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses AES-GCM encryption to protect data privacy"
+            "value": "AES-GCM protects your ledgers, templates, merchant rules and savings goals"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 AES-GCM 加密，保護資料隱私"
+            "value": "用 AES-GCM 加密帳本、範本、商戶規則和儲蓄目標"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "AES-GCM暗号化でデータのプライバシーを保護"
+            "value": "帳簿、テンプレート、店舗ルール、貯蓄目標を AES-GCM で暗号化します"
           }
         }
       }
@@ -10308,25 +10315,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "包含账户、分类、交易、预算、订阅等所有数据"
+            "value": "未加密，含账本、模板、商户规则和储蓄目标"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Includes all data: accounts, categories, transactions, budgets, subscriptions, etc."
+            "value": "Unencrypted ledgers, templates, merchant rules and savings goals"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "包含帳戶、分類、交易、預算、訂閱等所有資料"
+            "value": "未加密，含帳本、範本、商戶規則和儲蓄目標"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "口座、カテゴリ、取引、予算、サブスクリプションなど、すべてのデータを含みます"
+            "value": "帳簿、テンプレート、店舗ルール、貯蓄目標を暗号化せずに書き出します"
           }
         }
       }
@@ -10742,25 +10749,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入会覆盖当前数据，建议先导出备份。"
+            "value": "JSON 确认后替换账本，CSV 只追加选中的流水。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importing will overwrite current data. It's recommended to export a backup first."
+            "value": "JSON replaces ledgers after confirmation. CSV adds only the selected records."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯入會覆蓋目前資料，建議先匯出備份。"
+            "value": "JSON 確認後取代帳本，CSV 只新增選取的交易。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "インポートすると現在のデータが上書きされます。先にバックアップをエクスポートすることをおすすめします。"
+            "value": "JSON は確認後に帳簿を置き換え、CSV は選択した取引のみを追加します。"
           }
         }
       }

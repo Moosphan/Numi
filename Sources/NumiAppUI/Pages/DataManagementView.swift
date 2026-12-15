@@ -42,7 +42,7 @@ public struct DataManagementView: View {
     @State private var csvImportSnapshot: BookkeepingSnapshot?
     @State private var csvImportLedger: Ledger?
     @State private var hasImportRecoveryPoint: Bool
-    @State private var showRestoreRecoveryConfirmation = false
+    @State private var review: RestoreReview?
     @State private var shareURL: ShareableURL?
     @State private var toast: NumiToastMessage?
 
@@ -88,13 +88,12 @@ public struct DataManagementView: View {
             }
 #endif
         }
-        .numiPrompt(
-            NumiLocalized.string("io.import.restore.confirm.title"),
-            isPresented: $showRestoreRecoveryConfirmation,
-            message: NumiLocalized.string("io.import.restore.confirm.message"),
-            confirm: NumiLocalized.string("io.import.restore.confirm.action"),
-            icon: "restore", destructive: true, action: restoreRecoveryPoint
-        )
+        .numiSheet(item: $review) { item in
+            RestoreReviewSheet(review: item, cancel: { review = nil }) {
+                review = nil
+                confirmImport(item)
+            }
+        }
         .numiSheet(isPresented: $showCSVImportReview) {
             if let csvImportDocument, let csvImportSnapshot, let csvImportLedger {
                 CSVImportReviewSheet(
@@ -197,7 +196,7 @@ public struct DataManagementView: View {
                 NumiInsetDivider(leadingInset: 48)
 
                 Button {
-                    showRestoreRecoveryConfirmation = true
+                    reviewImport(.recoveryPoint) { try recoveryPointService.load() }
                 } label: {
                     exportRow(
                         icon: "arrow.uturn.backward.circle",
@@ -272,42 +271,43 @@ public struct DataManagementView: View {
     private func handleImport(_ result: Result<URL, Error>) {
         switch result {
         case .success(let url):
-            do {
-                // 确保能访问安全范围资源
+            reviewImport(.json) {
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-
-                try importDecodedSnapshot(BackupService.shared.importJSON(from: url))
-            } catch let error as ImportRecoveryPointError {
-                toast = NumiToastMessage(error.displayMessage, isError: true)
-            } catch {
-                toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
+                return try BackupService.shared.importJSON(from: url)
             }
         case .failure(let error):
             toast = NumiToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription), isError: true)
         }
     }
 
-    private func importDecodedSnapshot(_ snapshot: BookkeepingSnapshot) throws {
-        try snapshot.validateForRestore()
-        let backup = LedgerBackup()
-        try recoveryPointService.save(backup.capture(exportSnapshot()))
-        hasImportRecoveryPoint = true
-        try backup.restore(snapshot, writeLedger: importSnapshot)
-        toast = NumiToastMessage(NumiLocalized.string("io.import.success.withRecovery", snapshot.transactions.count))
+    private func reviewImport(_ source: RestoreReview.Source, read: () throws -> BookkeepingSnapshot) {
+        do {
+            review = try RestoreReview(source: source, incoming: read(), current: LedgerBackup().capture(exportSnapshot()))
+        } catch { showImportError(error) }
     }
 
-    private func restoreRecoveryPoint() {
+    private func confirmImport(_ item: RestoreReview) {
         do {
-            try LedgerBackup().restore(recoveryPointService.load(), writeLedger: importSnapshot)
-            try recoveryPointService.discard()
-            hasImportRecoveryPoint = false
-            toast = NumiToastMessage(NumiLocalized.string("io.import.restore.success"))
-        } catch let error as ImportRecoveryPointError {
-            toast = NumiToastMessage(error.displayMessage, isError: true)
-        } catch {
-            toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
-        }
+            let backup = LedgerBackup()
+            if item.source == .recoveryPoint {
+                try backup.restore(item.incoming, writeLedger: importSnapshot)
+                try recoveryPointService.discard()
+                hasImportRecoveryPoint = false
+                toast = NumiToastMessage(NumiLocalized.string("io.import.restore.success"))
+            } else {
+                try recoveryPointService.save(backup.capture(exportSnapshot()))
+                hasImportRecoveryPoint = true
+                try backup.restore(item.incoming, writeLedger: importSnapshot)
+                toast = NumiToastMessage(NumiLocalized.string("io.import.success.withRecovery", item.incoming.transactions.count))
+            }
+        } catch { showImportError(error) }
+    }
+
+    private func showImportError(_ error: Error) {
+        let message = (error as? ImportRecoveryPointError)?.displayMessage
+            ?? NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error))
+        toast = NumiToastMessage(message, isError: true)
     }
 
     private func handleCSVImport(_ result: Result<URL, Error>) {
@@ -386,10 +386,9 @@ public struct BackupView: View {
     @ObservedObject private var membership = MembershipController.shared
     @State private var backupPassword = ""
     @State private var restorePassword = ""
-    @State private var pendingRestore: BookkeepingSnapshot?
+    @State private var pendingRestore: RestoreReview?
     @State private var undoAvailable = FileManager.default.fileExists(atPath: BackupService.recoveryURL.path)
     @State private var confirmErase = false
-    @State private var showBackupFile = false
     @State private var showRestoreFile = false
     @State private var shareURL: ShareableURL?
     @State private var toast: NumiToastMessage?
@@ -429,6 +428,12 @@ public struct BackupView: View {
 #if canImport(UIKit)
             NumiShareSheet(items: [item.url])
 #endif
+        }
+        .numiSheet(item: $pendingRestore) { item in
+            RestoreReviewSheet(review: item, cancel: { pendingRestore = nil }) {
+                pendingRestore = nil
+                replace(with: item.incoming)
+            }
         }
         .task { await membership.start() }
         .onChange(of: backupReminderIntervalDays) { _, _ in
@@ -613,22 +618,13 @@ public struct BackupView: View {
                 }.disabled(restorePassword.isEmpty)
                 Button(NumiLocalized.string("nm.erase"), role: .destructive) { confirmErase = true }
                     .numiPrompt(NumiLocalized.string("nm.erase"), isPresented: $confirmErase,
-                                confirm: NumiLocalized.string("common.delete"), destructive: true) {
+                                confirm: NumiLocalized.string("common.delete"), destructive: true, action: {
                         do {
                             try FileManager.default.removeItem(at: BackupService.recoveryURL)
                             undoAvailable = false
                             pendingRestore = nil
                         } catch { toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true) }
-                    }
-            }
-            if let pendingRestore {
-                VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-                    Text(NumiLocalized.string("nm.current") + summary(exportSnapshot()))
-                    Text(NumiLocalized.string("nm.replace") + summary(pendingRestore))
-                    Button(NumiLocalized.string("nm.restore")) { replace(with: pendingRestore) }
-                        .buttonStyle(NumiActionStyle())
-                    Button(NumiLocalized.string("common.cancel")) { self.pendingRestore = nil }
-                }.font(NumiFont.bodySmall).padding(NumiSpacing.s3).numiCard()
+                    })
             }
             Text(NumiLocalized.string("backup.restore.warning"))
                 .font(NumiFont.footnote)
@@ -714,11 +710,6 @@ public struct BackupView: View {
         return true
     }
 
-    private func summary(_ snapshot: BookkeepingSnapshot) -> String {
-        let latest = snapshot.transactions.map(\.occurredAt).max()?.formatted(date: .numeric, time: .omitted)
-        return NumiLocalized.string("nm.restore.summary", snapshot.ledgers.count, snapshot.transactions.count, latest ?? "—")
-    }
-
     private func replace(with snapshot: BookkeepingSnapshot) {
         do {
             try snapshot.validateForRestore()
@@ -742,7 +733,12 @@ public struct BackupView: View {
             pendingRestore = nil
             switch BackupService.shared.restoreBackup(from: url, password: restorePassword) {
             case .success(let snapshot):
-                pendingRestore = snapshot
+                do {
+                    pendingRestore = try RestoreReview(source: .encrypted, incoming: snapshot,
+                                                       current: LedgerBackup().capture(exportSnapshot()))
+                } catch {
+                    toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true)
+                }
             case .failure(let error):
                 toast = NumiToastMessage(error.displayMessage, isError: true)
             }

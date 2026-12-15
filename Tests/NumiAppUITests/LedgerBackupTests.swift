@@ -119,4 +119,33 @@ final class LedgerBackupTests: XCTestCase {
         try device.restore(captured) { _ in }
         XCTAssertNil(device.defaults.string(forKey: "record.templatePins"))
     }
+
+    func testReviewDistinguishesOlderFilesFromEmptySettingsAndRejectsDuplicateIDs() throws {
+        let device = try populated()
+        let current = try device.capture(ledger)
+        let legacy = try RestoreReview(source: .json, incoming: ledger, current: current)
+        XCTAssertNil(legacy.incoming.backupPreferences)
+        var empty = ledger
+        empty.backupPreferences = BackupPreferences()
+        let encrypted = try RestoreReview(source: .encrypted, incoming: empty, current: current)
+        XCTAssertNotNil(encrypted.incoming.backupPreferences)
+        XCTAssertNotEqual(legacy.actionTitle, encrypted.actionTitle)
+        empty.ledgers.append(daily)
+        XCTAssertThrowsError(try RestoreReview(source: .json, incoming: empty, current: current))
+        XCTAssertEqual(try device.capture(ledger).backupPreferences, current.backupPreferences)
+    }
+
+    func testReviewLabelsAreLocalized() {
+        NumiAppUILocalization.registerBundle()
+        for code in ["zh-Hans", "en", "zh-Hant", "ja"] {
+            let locale = Locale(identifier: code)
+            for key in ["review", "device", "file", "extras", "legacy", "jsonAction", "jsonWarning",
+                        "invalidSettings", "duplicate"] {
+                let fullKey = "nm.restore." + key
+                let value = NumiLocalized.lookup(fullKey, locale: locale)
+                XCTAssertFalse(value.isEmpty)
+                XCTAssertNotEqual(value, fullKey)
+            }
+        }
+    }
 }
