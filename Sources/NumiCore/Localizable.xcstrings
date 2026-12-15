@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "shortcut.changed": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账本或账户已变化，请重新确认。"}}, "en": {"stringUnit": {"state": "translated", "value": "Your ledger or account changed. Please try again."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳本或帳戶已變更，請重新確認。"}}, "ja": {"stringUnit": {"state": "translated", "value": "帳簿または口座が変更されました。もう一度確認してください。"}}}},
     "currency.name.CNY": {
       "extractionState": "manual",
       "localizations": {

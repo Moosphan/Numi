@@ -10,8 +10,8 @@ struct RecordTransactionIntent: AppIntent {
     @Parameter(title: "intent.param.content")
     var text: String
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let service = TransactionService.shared
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let service = RootShellView.shortcutService()
         guard service.isAvailable else {
             let message = NumiLocalized.string("error.transaction.initialization.failed")
             return .result(dialog: IntentDialog("\(message)"))

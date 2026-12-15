@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - AI 解析结果
 
-public struct ParsedTransaction: Codable, Equatable {
+public struct ParsedTransaction: Codable, Equatable, Sendable {
     public let type: TransactionType
     public let amount: Decimal
     public let categoryName: String

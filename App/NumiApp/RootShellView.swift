@@ -128,6 +128,16 @@ struct RootShellView: View {
     @StateObject private var bottomAccessoryController = NumiBottomAccessoryController()
     @State private var isManagingLedgers = false
 
+    @MainActor static func shortcutService() -> TransactionService {
+        let initial = storeBootstrap.store()
+        return TransactionService(
+            store: initial.initializationError == nil ? initial.store : nil,
+            storageMode: CloudSyncStorePolicy.storageMode(isCloudSyncEnabled: CloudSyncSharedPreference.isCloudSyncEnabled)
+        ) {
+            UserDefaults.standard.string(forKey: "app.currentLedgerID").flatMap(UUID.init(uuidString:))
+        }
+    }
+
     init() {
         let initialStore = Self.storeBootstrap.store()
         _store = StateObject(wrappedValue: initialStore.store)
