@@ -3,6 +3,20 @@ import NumiCore
 @testable import NumiAppUI
 
 final class MembershipCommerceTests: XCTestCase {
+    func testPassShowsOnlyIncludedShortcutsWithTranslatedLabels() {
+        NumiAppUILocalization.registerBundle()
+        XCTAssertEqual(MembershipBenefit.included.map(\.id),
+                       ["unlimitedOrganization", "scheduledBills", "premiumThemes", "encryptedBackup"])
+        XCTAssertEqual(MembershipBenefit.previews.map(\.id),
+                       ["currencyPreview", "cloudSyncPreview", "aiQuickRecordPreview"])
+        for benefit in MembershipBenefit.included {
+            let key = "membership.pass." + benefit.id
+            for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
+            }
+        }
+    }
+
     func testLoadedProductsExposeARealPriceForAnnualSavings() {
         let product = MembershipProduct(plan: .monthlyPro, displayPrice: "$8.00", price: 8)
         XCTAssertEqual(product.price, 8)

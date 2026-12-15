@@ -356,21 +356,101 @@ struct NumiSwitchStyle: ToggleStyle {
                     configuration.label
                     Spacer(minLength: 8)
                 }
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    NumiPaper(fill: configuration.isOn ? NumiColor.controlFillStrong : NumiColor.surfaceCardSubtle, radius: 15)
-                    PicnicIcon(name: "flower", size: 28)
-                        .rotationEffect(.degrees(configuration.isOn && !reduce ? 20 : 0))
-                        .padding(.horizontal, 3)
-                }
-                .frame(width: 55, height: 32)
-                .animation(NumiMotion.tab(reduce: reduce), value: configuration.isOn)
+                NumiSwitchTrack(isOn: configuration.isOn)
             }
             .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(NumiPressStyle())
+        .buttonStyle(NumiPressStyle(scale: 0.99))
         .sensoryFeedback(.selection, trigger: configuration.isOn) { _, _ in !reduce }
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        }
+    }
+}
+
+/// The track stays still while the picnic pup slides between its two resting positions.
+private struct NumiSwitchTrack: View {
+    let isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.layoutDirection) private var direction
+
+    var body: some View {
+        ZStack {
+            Capsule()
+                .fill(isOn ? NumiColor.controlFillStrong : NumiColor.switchRest)
+                .overlay(Capsule().strokeBorder(NumiColor.strongStroke, lineWidth: 1.3))
+            if isOn {
+                PicnicIcon(name: "check", size: 14)
+                    .foregroundStyle(NumiColor.onControlFillStrong)
+                    .offset(x: direction == .rightToLeft ? 12 : -12)
+                    .transition(reduce ? .identity : .opacity)
+            }
+            NumiSwitchPup(awake: isOn)
+                .frame(width: 30, height: 30)
+                .offset(x: (isOn == (direction == .leftToRight)) ? 11 : -11)
+        }
+        .frame(width: 52, height: 28)
+        .animation(NumiMotion.orange(reduce: reduce), value: isOn)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct NumiSwitchPup: View {
+    let awake: Bool
+
+    var body: some View {
+        ZStack {
+            Canvas { context, _ in
+                let ink = NumiColor.pupInk
+                let stroke = StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round)
+                var head = Path()
+                head.move(to: CGPoint(x: 3, y: 16))
+                head.addCurve(to: CGPoint(x: 15, y: 3), control1: CGPoint(x: 3, y: 8), control2: CGPoint(x: 8, y: 3))
+                head.addCurve(to: CGPoint(x: 27, y: 16), control1: CGPoint(x: 22, y: 3), control2: CGPoint(x: 27, y: 9))
+                head.addCurve(to: CGPoint(x: 15, y: 27), control1: CGPoint(x: 28, y: 24), control2: CGPoint(x: 22, y: 27))
+                head.addCurve(to: CGPoint(x: 3, y: 16), control1: CGPoint(x: 7, y: 27), control2: CGPoint(x: 2, y: 24))
+                context.fill(head, with: .color(NumiColor.pupCream))
+                context.stroke(head, with: .color(ink), style: stroke)
+
+                for side: CGFloat in [-1, 1] {
+                    var part = context
+                    part.translateBy(x: 15, y: 0)
+                    part.scaleBy(x: side, y: 1)
+                    var ear = Path()
+                    ear.move(to: CGPoint(x: 6, y: 5))
+                    ear.addCurve(to: CGPoint(x: 13.5, y: 15), control1: CGPoint(x: 11, y: 5), control2: CGPoint(x: 15, y: 11))
+                    ear.addQuadCurve(to: CGPoint(x: 8, y: 10), control: CGPoint(x: 10, y: 18))
+                    part.fill(ear, with: .color(NumiColor.pupCream))
+                    part.stroke(ear, with: .color(ink), style: stroke)
+                    part.fill(Path(ellipseIn: CGRect(x: 5, y: 17, width: 4, height: 3)), with: .color(NumiColor.pupBlush))
+                    if awake {
+                        part.fill(Path(ellipseIn: CGRect(x: 3, y: 13.3, width: 2.4, height: 3.1)), with: .color(ink))
+                    } else {
+                        var eye = Path()
+                        eye.move(to: CGPoint(x: 2.6, y: 15))
+                        eye.addQuadCurve(to: CGPoint(x: 6.1, y: 15), control: CGPoint(x: 4.4, y: 17))
+                        part.stroke(eye, with: .color(ink), style: stroke)
+                    }
+                    var smile = Path()
+                    smile.move(to: CGPoint(x: 0, y: 18))
+                    smile.addQuadCurve(to: CGPoint(x: 2.1, y: 18), control: CGPoint(x: 1, y: 20.5))
+                    part.stroke(smile, with: .color(ink), style: stroke)
+                }
+            }
+            if awake {
+                ZStack {
+                    Ellipse().fill(NumiColor.pupOrange)
+                        .overlay(Ellipse().stroke(NumiColor.pupInk, lineWidth: 1))
+                        .frame(width: 10, height: 7)
+                    Ellipse().fill(NumiColor.pupLeaf)
+                        .overlay(Ellipse().stroke(NumiColor.pupInk, lineWidth: 0.9))
+                        .frame(width: 5, height: 3)
+                        .rotationEffect(.degrees(-32))
+                        .offset(x: 2, y: -4)
+                }
+                .offset(y: -12)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
         }
     }
 }

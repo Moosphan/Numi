@@ -1,6 +1,105 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "membership.pass.unlimited": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不限" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Unlimited" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不限" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "無制限" } }
+      }
+    },
+    "membership.pass.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "糯米会员卡" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Picnic Pass" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "糯米會員卡" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "糯米メンバーカード" } }
+      }
+    },
+    "membership.pass.unlimitedOrganization": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无限账本" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Ledgers" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無限帳本" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "帳簿無制限" } }
+      }
+    },
+    "membership.pass.scheduledBills": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "订阅分期" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Bills" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "訂閱分期" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "定期支出" } }
+      }
+    },
+    "membership.pass.premiumThemes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "专属主题" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Themes" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "專屬主題" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "テーマ" } }
+      }
+    },
+    "membership.pass.encryptedBackup": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "加密备份" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Backup" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "加密備份" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "暗号化保存" } }
+      }
+    },
+    "membership.pass.preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "功能预览 · 不含在 Pro 中" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Previews · Not included in Pro" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "功能預覽 · 不含在 Pro 中" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "プレビュー（Pro 対象外）" } }
+      }
+    },
+    "membership.pass.monthly": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按月续订" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Monthly" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按月續訂" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "月払い" } }
+      }
+    },
+    "membership.pass.yearly": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按年续订" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Yearly" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按年續訂" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "年払い" } }
+      }
+    },
+    "membership.pass.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "重新获取价格" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Reload prices" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "重新取得價格" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "価格を再取得" } }
+      }
+    },
+    "membership.pass.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂未开放购买" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Purchases unavailable" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫未開放購買" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "現在は購入できません" } }
+      }
+    },
     "edit.discard.title": {
       "extractionState": "manual",
       "localizations": {
@@ -18255,19 +18354,19 @@
     "membership.limit.currency": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自动汇率是 Pro 权益。升级后可自动更新汇率。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Automatic exchange rates are a Pro benefit. Upgrade to keep rates up to date." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自動匯率是 Pro 權益。升級後可自動更新匯率。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "自動為替レートはProの特典です。アップグレードすると自動更新できます。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "多货币与自动汇率目前仅供预览，暂未包含在 Pro 中。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Multi-currency and automatic rates are in preview and are not included in Pro." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "多貨幣與自動匯率目前僅供預覽，暫未包含在 Pro 中。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "複数通貨と自動為替レートはプレビュー機能で、現在 Pro には含まれません。" } }
       }
     },
     "membership.limit.sync": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "iCloud 同步是 Pro 权益。升级后可在设备间同步数据。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "iCloud sync is a Pro benefit. Upgrade to keep data in sync across devices." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "iCloud 同步是 Pro 權益。升級後可在裝置間同步資料。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "iCloud同期はProの特典です。アップグレードするとデバイス間で同期できます。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "iCloud 同步目前仅供预览，暂未包含在 Pro 中。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "iCloud sync is in preview and is not included in Pro." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "iCloud 同步目前僅供預覽，暫未包含在 Pro 中。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "iCloud 同期はプレビュー機能で、現在 Pro には含まれません。" } }
       }
     },
     "membership.limit.backup": {
@@ -18291,10 +18390,10 @@
     "membership.limit.ai": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 智能功能是 Pro 权益。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "AI-powered features are a Pro benefit." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 智慧功能是 Pro 權益。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "AI機能はProの特典です。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 记账目前仅供预览，暂未包含在 Pro 中。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "AI entry is in preview and is not included in Pro." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 記帳目前僅供預覽，暫未包含在 Pro 中。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "AI 記帳はプレビュー機能で、現在 Pro には含まれません。" } }
       }
     },
     "membership.limit.themes": {

@@ -510,12 +510,12 @@ public struct BackupView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Toggle("", isOn: Binding(
+                    Toggle(NumiLocalized.string("backup.reminder.enable"), isOn: Binding(
                         get: { isBackupReminderEnabled },
                         set: { configureBackupReminder($0) }
                     ))
                     .toggleStyle(NumiSwitchStyle(showsLabel: false))
-                    .tint(NumiColor.accentDeep)
+                    .accessibilityIdentifier("toggle.backup.reminder.enable")
                 }
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.vertical, 14)

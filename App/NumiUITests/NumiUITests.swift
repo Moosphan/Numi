@@ -320,6 +320,8 @@ final class NumiUITests: XCTestCase {
         let toggle = app.switches["settings.planSettings.subscriptionConfirmation"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         let previous = toggle.value as? String
+        XCTAssertGreaterThanOrEqual(toggle.frame.height, 44)
+        saveScreenshot(named: "switch-before")
         let previousHorizon = [30, 90, 365].first { app.buttons["forecast.\($0)"].isSelected } ?? 30
         let target = app.buttons[previousHorizon == 90 ? "forecast.30" : "forecast.90"]
         target.tap()
@@ -1820,9 +1822,11 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(foodToggle.waitForExistence(timeout: 5))
         foodToggle.tap()
         XCTAssertEqual(foodToggle.value as? String, "0")
+        saveScreenshot(named: "pro-switch-states")
 
         app.navigationBars.buttons.firstMatch.tap()
-        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.scrollViews["scroll.settingsCategory.dataManagement"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons["我的"].tap()
         assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         tapAddRecord(in: app)
@@ -2241,41 +2245,86 @@ final class NumiUITests: XCTestCase {
     }
 
     func testMembershipBenefitsDisplaysDetails() {
-        let app = launchMembershipVisualReviewApp()
-
-        let settingsTab = tabButton("我的", in: app)
-        XCTAssertTrue(settingsTab.waitForExistence(timeout: 5))
-        settingsTab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-
-        let membershipCard = app.descendants(matching: .any)["settings.membership"]
-        XCTAssertTrue(membershipCard.waitForExistence(timeout: 5))
-        membershipCard.tap()
-
+        let app = launchApp(theme: "default", mode: "light")
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.membership"].tap()
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["membership.benefit.pager"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.images["membership.hero.illustration"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["membership.plan.monthlyPro"].exists)
-        XCTAssertTrue(app.buttons["membership.plan.yearlyPro"].exists)
-        XCTAssertTrue(app.buttons["membership.plan.lifetimePro"].exists)
-        saveScreenshot(named: "membership-benefits-details")
-        let preview = app.buttons["membership.demo.open"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 5))
-        preview.tap()
-        XCTAssertTrue(app.staticTexts["membership.demo.unlimitedOrganization"].waitForExistence(timeout: 5))
-        saveScreenshot(named: "membership-demo")
-        app.buttons["membership.demo.close"].tap()
-        let pager = app.collectionViews["membership.benefit.pager"]
-        for scene in ["ledgers", "currency", "security", "budget"] {
-            pager.swipeLeft()
-            saveScreenshot(named: "membership-banner-\(scene)")
+        XCTAssertTrue(app.images["membership.hero.illustration"].exists)
+        let monthly = app.buttons["membership.plan.monthlyPro"]
+        let yearly = app.buttons["membership.plan.yearlyPro"]
+        let lifetime = app.buttons["membership.plan.lifetimePro"]
+        XCTAssertTrue(yearly.isSelected)
+        XCTAssertTrue(app.buttons["membership.restore"].exists)
+        XCTAssertTrue(app.buttons["membership.purchase"].exists)
+        monthly.tap()
+        XCTAssertTrue(monthly.isSelected)
+        lifetime.tap()
+        XCTAssertTrue(lifetime.isSelected)
+        yearly.tap()
+        XCTAssertTrue(yearly.isSelected)
+        saveScreenshot(named: "pro-membership")
+        for id in ["unlimitedOrganization", "scheduledBills", "premiumThemes", "encryptedBackup"] {
+            let entry = app.buttons["membership.example." + id]
+            XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            entry.tap()
+            XCTAssertTrue(app.staticTexts["membership.demo." + id].waitForExistence(timeout: 5))
+            saveScreenshot(named: "pro-example-" + id.lowercased())
+            app.buttons["membership.demo.close"].tap()
         }
+        let preview = app.buttons["membership.example.aiQuickRecordPreview"]
+        for _ in 0..<5 where !preview.isHittable { app.swipeUp() }
+        XCTAssertTrue(preview.isHittable)
+        saveScreenshot(named: "pro-preview-list")
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["membership.demo.aiQuickRecordPreview"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["功能预览 · 暂未包含在 Pro 中"].exists)
+        saveScreenshot(named: "pro-preview-example")
     }
 
-    private func launchMembershipVisualReviewApp() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchEnvironment["NUMI_UI_TEST_APP_LANGUAGE"] = "zh-Hans"
-        app.launch()
-        return app
+    func testPicnicActivatedProPass() {
+        let app = launchApp(theme: "iris", mode: "dark")
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["settings.membership"].tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["membership.example.encryptedBackup"].exists)
+        XCTAssertFalse(app.buttons["membership.plan.yearlyPro"].exists)
+        XCTAssertFalse(app.buttons["membership.purchase"].exists)
+        XCTAssertTrue(app.buttons["membership.restore"].exists)
+        saveScreenshot(named: "pro-activated")
+    }
+
+    func testPicnicSyncSwitchOpensContextualPassWithoutEnablingSync() {
+        let app = launchApp(theme: "ocean", mode: "dark")
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.sync"].tap()
+        let toggle = app.switches["toggle.sync.enable"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["iCloud 同步目前仅供预览，暂未包含在 Pro 中。"].exists)
+        saveScreenshot(named: "pro-sync-context")
+        app.buttons["取消"].tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    func testPicnicLargeTextProPass() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark",
+                            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.membership"].tap()
+
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "pro-large-text")
+        let plan = app.buttons["membership.plan.monthlyPro"]
+        for _ in 0..<5 where !plan.isHittable { app.swipeUp() }
+        XCTAssertTrue(plan.isHittable)
+        plan.tap()
+        XCTAssertTrue(plan.isSelected)
+        saveScreenshot(named: "pro-large-plans")
     }
 
     private func launchApp(

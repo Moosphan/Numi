@@ -155,12 +155,12 @@ public struct CurrencyManagementView: View {
 
                 Spacer()
 
-                Toggle("", isOn: Binding(
+                Toggle(NumiLocalized.string("currency.auto.update"), isOn: Binding(
                     get: { hasAutoExchangeRateAccess && isAutoUpdateEnabled },
                     set: { setAutoExchangeRateEnabled($0) }
                 ))
                     .toggleStyle(NumiSwitchStyle(showsLabel: false))
-                    .tint(NumiColor.accentDeep)
+                    .accessibilityIdentifier("toggle.currency.auto.update")
             }
             .padding(.horizontal, NumiSpacing.s4)
             .padding(.vertical, 14)

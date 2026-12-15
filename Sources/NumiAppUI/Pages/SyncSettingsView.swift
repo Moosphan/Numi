@@ -418,12 +418,12 @@ public struct SyncSettingsView: View {
 
                 Spacer()
 
-                Toggle("", isOn: Binding(
+                Toggle(NumiLocalized.string("sync.enable"), isOn: Binding(
                     get: { syncService.isSyncEnabled },
                     set: { setSyncEnabled($0) }
                 ))
                 .toggleStyle(NumiSwitchStyle(showsLabel: false))
-                .tint(NumiColor.accentDeep)
+                .accessibilityIdentifier("toggle.sync.enable")
             }
             .padding(.horizontal, NumiSpacing.s4)
             .padding(.vertical, 14)
@@ -447,12 +447,12 @@ public struct SyncSettingsView: View {
 
                     Spacer()
 
-                    Toggle("", isOn: Binding(
+                    Toggle(NumiLocalized.string("sync.cellular"), isOn: Binding(
                         get: { syncService.isCellularSyncEnabled },
                         set: { _ in syncService.toggleCellularSync() }
                     ))
                     .toggleStyle(NumiSwitchStyle(showsLabel: false))
-                    .tint(NumiColor.accentDeep)
+                    .accessibilityIdentifier("toggle.sync.cellular")
                 }
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.vertical, 14)

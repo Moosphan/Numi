@@ -4,6 +4,15 @@ import NumiCore
 // MARK: - NumiColor
 
 public enum NumiColor {
+    // Illustration pigments match the original picnic scenes across themes.
+    static let passGold = hexColor("#FFC33A")
+    static let pupOrange = hexColor("#FF9225")
+    static let pupLeaf = hexColor("#93AF52")
+    static let pupInk = hexColor("#613B2B")
+    static let pupCream = hexColor("#FFF6E6")
+    static let pupBlush = hexColor("#FFA18A")
+    static var switchRest: Color { mix(base: surfaceCard, overlay: textPrimary, amount: isDark ? 0.16 : 0.12) }
+
     public static var modalScrim: Color { Color.black.opacity(isDark ? 0.32 : 0.16) }
     public static var floatingShadow: Color { Color.black.opacity(isDark ? 0.18 : 0.08) }
     public static var surfacePage: Color { hexColor(palette.background) }
