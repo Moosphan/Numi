@@ -49,9 +49,7 @@ public struct CurrencyManagementView: View {
         .modifier(LargeTitleNavigationChrome())
         .task {
             await membership.start()
-            if hasAutoExchangeRateAccess {
-                await rateService.fetchRatesIfNeeded(base: defaultCurrencyCode)
-            }
+            await refreshAutomatically()
         }
         .membershipPaywall(context: $membershipPaywallContext)
         .numiSheet(isPresented: $showsManualRateEditor) {
@@ -91,14 +89,7 @@ public struct CurrencyManagementView: View {
             Menu {
                 ForEach(CurrencyDefinition.all) { item in
                     Button {
-                        defaultCurrencyCode = item.code
-                        if ExchangeRateNetworkAccessPolicy.mayFetchRates(
-                            accessDecision: membership.decision(for: .openAutoExchangeRate)
-                        ) {
-                            Task {
-                                await rateService.fetchRates(base: item.code)
-                            }
-                        }
+                        selectCurrency(item.code)
                     } label: {
                         HStack {
                             Text("\(item.code) \(item.name)")
@@ -279,15 +270,30 @@ public struct CurrencyManagementView: View {
         return false
     }
 
+    @MainActor private func refreshAutomatically() async {
+        guard AutomaticExchangeRateRefreshPolicy.shouldRefresh(
+            isEnabled: isAutoUpdateEnabled, accessDecision: membership.decision(for: .openAutoExchangeRate)
+        ) else { return }
+        await rateService.fetchRatesIfNeeded(base: defaultCurrencyCode)
+    }
+
+    private func selectCurrency(_ code: String) {
+        guard code != defaultCurrencyCode else { return }
+        rateService.invalidatePendingRequest()
+        defaultCurrencyCode = code
+        Task { await refreshAutomatically() }
+    }
+
     private func setAutoExchangeRateEnabled(_ isEnabled: Bool) {
         guard isEnabled else {
             isAutoUpdateEnabled = false
+            rateService.invalidatePendingRequest()
             return
         }
         switch membership.decision(for: .openAutoExchangeRate) {
         case .granted:
             isAutoUpdateEnabled = true
-            Task { await rateService.fetchRatesIfNeeded(base: defaultCurrencyCode) }
+            Task { await refreshAutomatically() }
         case .blocked(let context):
             membershipPaywallContext = context
         }
@@ -301,6 +307,7 @@ public struct CurrencyManagementView: View {
                 let result = await rateService.fetchRates(base: defaultCurrencyCode)
                 isRefreshing = false
                 switch result {
+                case .superseded: break
                 case .success:
                     toast = NumiToastMessage(NumiLocalized.string("currency.update.success"))
                 case .failure(let error):
@@ -343,14 +350,7 @@ public struct CurrencyManagementView: View {
                     let isDefault = currency.code == defaultCurrencyCode
 
                     Button {
-                        defaultCurrencyCode = currency.code
-                        if ExchangeRateNetworkAccessPolicy.mayFetchRates(
-                            accessDecision: membership.decision(for: .openAutoExchangeRate)
-                        ) {
-                            Task {
-                                await rateService.fetchRates(base: currency.code)
-                            }
-                        }
+                        selectCurrency(currency.code)
                     } label: {
                         HStack(spacing: NumiSpacing.s3) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -442,16 +442,9 @@ public struct CurrencyManagementView: View {
         formatter.numberStyle = .decimal
         formatter.locale = locale
 
-        if rate >= 100 {
-            formatter.minimumFractionDigits = 0
-            formatter.maximumFractionDigits = 0
-        } else if rate >= 1 {
-            formatter.minimumFractionDigits = 2
-            formatter.maximumFractionDigits = 2
-        } else {
-            formatter.minimumFractionDigits = 4
-            formatter.maximumFractionDigits = 4
-        }
+        formatter.minimumFractionDigits = rate >= 100 ? 0 : (rate >= 1 ? 2 : 4)
+        formatter.maximumFractionDigits = 8
+        if rate > 0, rate < 0.00000001 { formatter.numberStyle = .scientific }
 
         let value = formatter.string(from: NSNumber(value: rate)) ?? String(rate)
         return "1:\(value)"
@@ -492,7 +485,7 @@ private struct ManualExchangeRateEditor: View {
     }
 
     private var parsedRate: Double? {
-        let normalized = rateText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = rateText.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
         guard let rate = Double(normalized), rate.isFinite, rate > 0 else { return nil }
         return rate
     }
@@ -586,11 +579,7 @@ private struct ManualExchangeRateEditor: View {
             rateText = ""
             return
         }
-        rateText = rate.formatted(
-            .number
-                .locale(Locale(identifier: "en_US_POSIX"))
-                .precision(.fractionLength(0...8))
-        )
+        rateText = String(rate)
     }
 
     private func saveRate() {

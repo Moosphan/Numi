@@ -107,16 +107,20 @@ public struct ExchangeRateHistory: Codable, Equatable, Sendable {
 
 public enum FetchRateResult {
     case success
+    case superseded
     case failure(FetchRateFailure)
 }
 
 public enum FetchRateFailure: Equatable {
     case invalidURL
+    case invalidResponse
     case httpStatus(Int)
     case network(String)
 
     public var displayMessage: String {
         switch self {
+        case .invalidResponse:
+            return NumiLocalized.string("error.exchangeRate.invalidResponse")
         case .invalidURL:
             return NumiLocalized.string("error.exchangeRate.invalidURL")
         case .httpStatus(let statusCode):
@@ -136,12 +140,19 @@ public final class ExchangeRateService: ObservableObject {
     private let historyCacheKey = "app.currency.exchangeRateHistory"
     private let manualRateCacheKey = "app.currency.exchangeRates.isManual"
     private let defaults: UserDefaults
+    private let load: @MainActor (URL) async throws -> (Data, URLResponse)
+    private var pendingRequest: UUID?
 
     @Published public private(set) var rateData: ExchangeRateData?
     @Published public private(set) var history: ExchangeRateHistory
     @Published public private(set) var usesManualRate: Bool
 
-    public init(defaults: UserDefaults = .standard) {
+    public convenience init(defaults: UserDefaults = .standard) {
+        self.init(defaults: defaults) { try await URLSession.shared.data(from: $0) }
+    }
+
+    init(defaults: UserDefaults, load: @escaping @MainActor (URL) async throws -> (Data, URLResponse)) {
+        self.load = load
         self.defaults = defaults
         self.history = ExchangeRateHistory()
         self.usesManualRate = false
@@ -150,72 +161,82 @@ public final class ExchangeRateService: ObservableObject {
 
     // MARK: - Public API
 
-    /// 获取汇率（优先使用缓存，超过 1 小时自动刷新）
-    public func fetchRatesIfNeeded(base: String = "CNY") async {
-        if let cached = rateData,
-           cached.baseCode == base,
-           Date().timeIntervalSince(cached.lastUpdated) < 3600 {
+    @MainActor public func invalidatePendingRequest() {
+        pendingRequest = nil
+    }
+
+    @MainActor public func fetchRatesIfNeeded(base: String = "CNY") async {
+        if !usesManualRate, let cached = rateData, cached.baseCode == base.uppercased(),
+           (0..<3600).contains(Date().timeIntervalSince(cached.lastUpdated)) {
             return
         }
         _ = await fetchRates(base: base)
     }
 
-    /// 强制刷新汇率，返回结果
     @MainActor
     @discardableResult
     public func fetchRates(base: String = "CNY") async -> FetchRateResult {
-        guard let url = URL(string: "https://api.frankfurter.dev/v2/rates?base=\(base)") else {
+        let code = base.uppercased()
+        guard Self.validCode(code),
+              let url = URL(string: "https://api.frankfurter.dev/v2/rates?base=\(code)") else {
             return .failure(.invalidURL)
         }
-
+        let request = UUID()
+        pendingRequest = request
+        defer { if pendingRequest == request { pendingRequest = nil } }
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await load(url)
+            guard pendingRequest == request, !Task.isCancelled else { return .superseded }
+            guard let http = response as? HTTPURLResponse else { return .failure(.invalidResponse) }
+            guard http.statusCode == 200 else { return .failure(.httpStatus(http.statusCode)) }
+            let now = Date()
+            guard let items = try? JSONDecoder().decode([FrankfurterRateItem].self, from: data),
+                  !items.isEmpty else { return .failure(.invalidResponse) }
 
-            if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode != 200 {
-                return .failure(.httpStatus(httpResponse.statusCode))
-            }
-
-            let items = try JSONDecoder().decode([FrankfurterRateItem].self, from: data)
-
-            var rates: [String: Double] = [:]
-            rates[base] = 1.0
+            // Different markets may have different closing dates. Publish the
+            // batch only after every row and its effective date are valid.
+            var tables: [String: [String: Double]] = [:]
+            var rates = [code: 1.0]
             for item in items {
+                guard item.base == code, Self.validCode(item.quote), rates[item.quote] == nil,
+                      item.rate.isFinite, item.rate > 0 else { return .failure(.invalidResponse) }
                 rates[item.quote] = item.rate
+                tables[item.date, default: [code: 1]][item.quote] = item.rate
             }
-
-            let rateData = ExchangeRateData(
-                baseCode: base,
-                rates: rates,
-                lastUpdated: Date()
-            )
-            let snapshot = ExchangeRateSnapshot(
-                baseCode: base,
-                rates: rates,
-                effectiveDate: Self.effectiveDate(from: items.first?.date) ?? rateData.lastUpdated
-            )
-            self.rateData = rateData
-            history.append(snapshot)
+            var updated = history
+            for (date, table) in tables {
+                guard let effective = Self.effectiveDate(from: date), effective <= now else {
+                    return .failure(.invalidResponse)
+                }
+                updated.append(.init(baseCode: code, rates: table, effectiveDate: effective))
+            }
+            let current = ExchangeRateData(baseCode: code, rates: rates, lastUpdated: now)
+            history = updated
+            rateData = current
             usesManualRate = false
-            saveCache(rateData)
+            saveCache(current)
             return .success
         } catch {
+            guard pendingRequest == request, !Task.isCancelled else { return .superseded }
             return .failure(.network(error.localizedDescription))
         }
     }
 
-    /// 获取两个货币间的汇率
+    private static func validCode(_ code: String) -> Bool {
+        code.utf8.count == 3 && code.utf8.allSatisfy { (65...90).contains($0) }
+    }
+
     public func rate(from: String, to: String) -> Double? {
         guard let data = rateData else { return nil }
-        if from == to { return 1.0 }
-        guard let fromRate = data.rates[from],
-              let toRate = data.rates[to] else { return nil }
-        return toRate / fromRate
+        if from.uppercased() == to.uppercased() { return 1 }
+        return history.quote(from: from, to: to, on: data.lastUpdated)?.rate(from: from, to: to)
     }
 
     /// 金额转换
     public func convert(_ amount: Double, from: String, to: String) -> Double? {
         guard let rate = rate(from: from, to: to) else { return nil }
-        return amount * rate
+        let value = amount * rate
+        return value.isFinite ? value : nil
     }
 
     /// Saves a locally entered current exchange rate without requesting an
@@ -230,19 +251,16 @@ public final class ExchangeRateService: ObservableObject {
     ) -> Bool {
         let normalizedBase = base.uppercased()
         let normalizedQuote = quote.uppercased()
-        guard !normalizedBase.isEmpty,
-              !normalizedQuote.isEmpty,
-              rate.isFinite,
-              rate > 0
-        else {
-            return false
-        }
+        guard Self.validCode(normalizedBase), Self.validCode(normalizedQuote), normalizedBase != normalizedQuote,
+              effectiveDate <= Date(), rate.isFinite, rate > 0 else { return false }
 
-        var rates = history.snapshot(baseCode: normalizedBase, on: effectiveDate)?.rates
-            ?? (rateData?.baseCode == normalizedBase ? rateData?.rates : nil)
-            ?? [:]
+        invalidatePendingRequest()
+        // A manual observation must not give unrelated older quotes a new date.
+        var rates = history.snapshots.last {
+            $0.baseCode == normalizedBase && $0.effectiveDate == effectiveDate
+        }?.rates ?? [:]
         rates[normalizedBase] = 1
-        rates[normalizedQuote] = normalizedBase == normalizedQuote ? 1 : rate
+        rates[normalizedQuote] = rate
 
         let snapshot = ExchangeRateSnapshot(
             baseCode: normalizedBase,
@@ -265,13 +283,15 @@ public final class ExchangeRateService: ObservableObject {
     /// snapshots remain intact so records already saved with that rate stay stable.
     @MainActor
     public func clearManualRate() {
+        invalidatePendingRequest()
         usesManualRate = false
         rateData = nil
         defaults.removeObject(forKey: cacheKey)
         defaults.set(false, forKey: manualRateCacheKey)
     }
 
-    public func replaceHistory(_ history: ExchangeRateHistory) {
+    @MainActor public func replaceHistory(_ history: ExchangeRateHistory) {
+        invalidatePendingRequest()
         self.history = history
         usesManualRate = false
         rateData = history.snapshots.last { $0.effectiveDate <= Date() }.map {
@@ -317,7 +337,8 @@ public final class ExchangeRateService: ObservableObject {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.date(from: value)
+        guard let date = formatter.date(from: value), formatter.string(from: date) == value else { return nil }
+        return date
     }
 }
 
