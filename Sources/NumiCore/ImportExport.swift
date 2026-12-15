@@ -99,7 +99,7 @@ public enum NumiCSVExporter {
 }
 
 public enum CSVImportErrorCode: Equatable, Sendable {
-    case walletReview
+    case walletReview(WalletReviewReason)
     case accountCurrencyMismatch
     case convertedAmountCurrencyMismatch
 }
@@ -407,7 +407,7 @@ public enum NumiCSVImporter {
                 let merchant = value(for: .note, in: values, mapping: mapping) ?? ""
                 let rule = document.wallet && type == .expense ? merchantRules[merchant] : nil
                 if let rule, !context.categories.contains(where: { $0.id == rule && !$0.isHidden && $0.kind == .expense }) {
-                    throw ImportFailure("Unavailable category · " + merchant)
+                    throw ImportFailure(merchant, code: .walletReview(.category))
                 }
                 let categoryID = type == .transfer ? nil : try rule ?? resolvedCategoryID(
                     from: value(for: .category, in: values, mapping: mapping),

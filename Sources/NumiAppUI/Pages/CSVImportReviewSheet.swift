@@ -346,8 +346,8 @@ public struct CSVImportReviewSheet: View {
 
     private func localizedMessage(for error: CSVImportError) -> String {
         switch error.code {
-        case .walletReview:
-            NumiLocalized.string("nm.skipWallet", error.message)
+        case .walletReview(let reason):
+            NumiLocalized.string("statement.skip." + reason.rawValue) + (error.message.isEmpty ? "" : " · " + error.message)
         case .accountCurrencyMismatch:
             NumiLocalized.string("io.import.csv.error.account.currency.mismatch")
         case .convertedAmountCurrencyMismatch:
