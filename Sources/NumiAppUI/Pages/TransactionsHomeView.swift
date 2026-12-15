@@ -68,6 +68,9 @@ public struct TransactionHomeSection: Identifiable {
 public struct TransactionsHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
+    @AppStorage("record.templates.v2") private var templates = QuickTemplates()
+    @AppStorage("allowance.home") private var showAllowance = true
+    private let allowance: MonthlyAllowance?
     private let summary: TransactionSummary
     private let hasUnavailableHistoricalRate: Bool
     private let periodTitle: String
@@ -112,6 +115,7 @@ public struct TransactionsHomeView: View {
 
     public init(
         summary: TransactionSummary,
+        allowance: MonthlyAllowance? = nil,
         hasUnavailableHistoricalRate: Bool = false,
         periodTitle: String,
         selectedPeriod: HomePeriod,
@@ -137,6 +141,7 @@ public struct TransactionsHomeView: View {
         onBatchCategory: @escaping (Set<UUID>, UUID) -> Bool = { _, _ in false },
         onUndoBatchCategory: @escaping () -> Bool = { false }
     ) {
+        self.allowance = allowance
         self.summary = summary
         self.hasUnavailableHistoricalRate = hasUnavailableHistoricalRate
         self.periodTitle = periodTitle
@@ -298,7 +303,14 @@ public struct TransactionsHomeView: View {
     }
 
     private var summaryGrid: some View {
-        NumiCashflowHeader(summary: summary, analysis: false, amountsUnavailable: hasUnavailableHistoricalRate)
+        VStack(spacing: NumiSpacing.s2) {
+            NumiCashflowHeader(summary: summary, analysis: false, amountsUnavailable: hasUnavailableHistoricalRate)
+            if showAllowance, let available = allowance?.available {
+                Text(NumiLocalized.string(available.minorUnits < 0 ? "nm.short" : "nm.left",
+                                          privacyAmountDisplayPolicy.display(available)))
+                    .font(NumiFont.bodyStrong).foregroundStyle(NumiColor.accentDeep)
+            }
+        }
     }
 
     @ViewBuilder
@@ -741,6 +753,14 @@ public struct TransactionsHomeView: View {
                     Label(NumiLocalized.string("record.shortcut.copy"), picnicSymbol: "doc.on.doc")
                 }
                 .accessibilityIdentifier("action.context.copy")
+
+                if !templates.values.contains(where: { $0.id == row.id }) {
+                    Button {
+                        templates.save(row.transaction, name: row.transaction.note.isEmpty ? row.fallbackCategoryName : row.transaction.note)
+                    } label: {
+                        Label(NumiLocalized.string("nm.template"), picnicSymbol: "bookmark")
+                    }
+                }
 
                 Button {
                     openBatchEditing(row.transaction)

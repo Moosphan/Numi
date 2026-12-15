@@ -71,6 +71,7 @@ final class AccountEntity {
 
 @Model
 final class TransactionEntity {
+    var matchedPlan: UUID?
     @Attribute(.unique) var id: UUID
     var typeRawValue: String
     var amountMinorUnits: Int64
@@ -705,7 +706,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         guard let entity = fetchInstallmentPeriodEntities().first(where: { $0.id == period.id }) else { return }
         if !period.isPaid,
            let transactionID = period.transactionID ?? entity.transactionID {
-            try softDeleteTransaction(id: transactionID)
+            if let tx = fetchTransactionEntity(id: transactionID), tx.matchedPlan != nil {
+                tx.matchedPlan = nil
+            } else { try softDeleteTransaction(id: transactionID) }
             entity.transactionID = nil
         } else {
             entity.transactionID = period.transactionID
@@ -734,12 +737,42 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return true
     }
 
+    public func matchPlan(_ item: UpcomingPlanCashflowItem, expenseID: UUID) throws {
+        guard let source = item.sourceID, let tx = fetchTransactionEntity(id: expenseID),
+              !tx.isSoftDeleted, tx.domainModel.type == .expense, tx.domainModel.amount == item.amount,
+              tx.reimbursementID == nil, tx.matchedPlan == nil,
+              !fetchInstallmentPeriodEntities().contains(where: { $0.transactionID == expenseID })
+        else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
+        switch item.kind {
+        case .subscription:
+            guard let sub = fetchSubscriptionEntities().first(where: { $0.id == source }),
+                  sub.isEnabled, sub.nextBillingDate == item.dueDate, owner(sub.ledgerID)?.id == tx.ledgerID,
+                  sub.accountID == nil || sub.accountID == tx.accountID else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
+            sub.nextBillingDate = sub.domainModel.nextBillingDateAfter(sub.nextBillingDate)
+        case .installment:
+            guard let period = fetchInstallmentPeriodEntities().first(where: { $0.id == source }),
+                  !period.isPaid, !period.isSkipped, period.dueDate == item.dueDate,
+                  let plan = installmentPlans.first(where: { $0.id == period.planID }),
+                  owner(plan.ledgerID)?.id == tx.ledgerID, plan.accountID == nil || plan.accountID == tx.accountID
+            else { throw SwiftDataBookkeepingStoreError.installmentPeriodNotFound }
+            period.isRecorded = true
+            period.isPaid = true
+            period.transactionID = expenseID
+        }
+        tx.matchedPlan = source
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+        objectWillChange.send()
+    }
+
     public func skipInstallmentPeriod(periodID: UUID) throws {
         guard let entity = fetchInstallmentPeriodEntities().first(where: { $0.id == periodID }) else {
             throw SwiftDataBookkeepingStoreError.installmentPeriodNotFound
         }
         if let transactionID = entity.transactionID {
-            try softDeleteTransaction(id: transactionID)
+            if let tx = fetchTransactionEntity(id: transactionID), tx.matchedPlan != nil {
+                tx.matchedPlan = nil
+            } else { try softDeleteTransaction(id: transactionID) }
         }
         entity.isRecorded = true
         entity.isPaid = false
@@ -1019,6 +1052,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 convertedAmountAtRecord: tx.convertedAmountAtRecord,
                 isSoftDeleted: false
             )
+            entity.matchedPlan = tx.matchedPlan
             context.insert(entity)
         }
 
@@ -1776,7 +1810,7 @@ private extension AccountEntity {
 
 private extension TransactionEntity {
     var domainModel: Transaction {
-        Transaction(
+        var result = Transaction(
             id: id,
             type: TransactionType(rawValue: typeRawValue) ?? .expense,
             amount: Money(minorUnits: amountMinorUnits, currencyCode: currencyCode),
@@ -1793,6 +1827,8 @@ private extension TransactionEntity {
                 return Money(minorUnits: convertedAmountMinorUnits, currencyCode: convertedCurrencyCode)
             }()
         )
+        result.matchedPlan = matchedPlan
+        return result
     }
 }
 

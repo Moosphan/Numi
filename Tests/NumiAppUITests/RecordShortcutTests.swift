@@ -13,6 +13,18 @@ final class RecordShortcutTests: XCTestCase {
               categoryID: category.id, accountID: cash.id, note: "private")
     }
 
+    func testQuickTemplateIsIndependent() throws {
+        var saved = QuickTemplates()
+        saved.save(expense(coffee, time: 5), name: "Flat white")
+        saved.values[0].fixed = false
+        let copy = try XCTUnwrap(QuickTemplates(rawValue: saved.rawValue).values.first)
+        XCTAssertEqual(copy.name, "Flat white")
+        let draft = try XCTUnwrap(copy.draft(categories: [coffee], accounts: [cash]))
+        XCTAssertEqual(draft.amount?.minorUnits, 0)
+        XCTAssertEqual(draft.note, "private")
+        XCTAssertNil(copy.draft(categories: [], accounts: [cash]))
+    }
+
     func testCopyAndRepeatUseCurrentDateAndKeepOriginalCurrency() throws {
         let record = expense(coffee, time: 10)
         for copy in [true, false] {

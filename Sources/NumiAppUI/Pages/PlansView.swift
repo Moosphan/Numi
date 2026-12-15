@@ -14,7 +14,7 @@ public struct BudgetCardModel: Identifiable, Equatable {
     public let categoryID: UUID?
     public let accountID: UUID?
     public let scopeName: String?
-    let outlook: BudgetOutlook?
+    public let outlook: BudgetOutlook?
     let unavailable: Bool
 
     public init(
@@ -78,6 +78,9 @@ public struct PlansView: View {
     @State private var pendingDeleteInstallment: InstallmentPlan?
     @State private var membershipPaywallContext: MembershipPaywallContext?
 
+    private let allowance: MonthlyAllowance?
+    private let expenses: [NumiCore.Transaction]
+    private let link: (UpcomingPlanCashflowItem, UUID) -> Void
     private let ledger: Ledger?
     private let unassignedSubscriptions: [Subscription]
     private let unassignedPlans: [InstallmentPlan]
@@ -106,6 +109,9 @@ public struct PlansView: View {
 
     public init(
         budgets: [BudgetCardModel],
+        allowance: MonthlyAllowance? = nil,
+        expenses: [NumiCore.Transaction] = [],
+        link: @escaping (UpcomingPlanCashflowItem, UUID) -> Void = { _, _ in },
         ledger: Ledger? = nil, ledgers: [Ledger] = [],
         subscriptions: [Subscription] = [],
         installmentPlans: [InstallmentPlan] = [],
@@ -130,6 +136,9 @@ public struct PlansView: View {
         onSkipInstallmentPeriod: @escaping (InstallmentPeriod) -> Void = { _ in }
     ) {
         self.budgets = budgets
+        self.allowance = allowance
+        self.expenses = expenses
+        self.link = link
         self.ledger = ledger
         let valid = Set(ledgers.map(\.id))
         func unassigned(_ id: UUID?) -> Bool {
@@ -177,6 +186,9 @@ public struct PlansView: View {
                         Text(NumiLocalized.string("budget.title")).font(NumiFont.title)
                             .foregroundStyle(NumiColor.textPrimary)
                     }
+                }
+                if let allowance {
+                    AllowanceCard(model: allowance, expenses: expenses, link: link)
                 }
                 if let ledger {
                     ForEach(unassignedSubscriptions) { sub in

@@ -9,6 +9,7 @@ public struct AddRecordFlowView: View {
     private let accounts: [Account]
     private let currencyOptions: [NumiCurrencyOption]
     private let loadHistory: () async throws -> [NumiCore.Transaction]
+    private let ledgerID: UUID?
     private let historyRevision: Int
     @State private var history: [NumiCore.Transaction] = []
     @State private var usage = RecordCategoryUsage()
@@ -40,6 +41,8 @@ public struct AddRecordFlowView: View {
         accounts: [Account],
         currencyOptions: [NumiCurrencyOption],
         history: [NumiCore.Transaction] = [],
+        ledgerID: UUID? = nil,
+        openTemplates: Bool = false,
         historyRevision: Int = 0,
         loadHistory: (() async throws -> [NumiCore.Transaction])? = nil,
         initialDraft: TransactionDraft? = nil,
@@ -53,6 +56,8 @@ public struct AddRecordFlowView: View {
         self.accounts = accounts
         self.currencyOptions = currencyOptions
         self.loadHistory = loadHistory ?? { history }
+        _showingTemplates = State(initialValue: openTemplates)
+        self.ledgerID = ledgerID
         self.historyRevision = historyRevision
         self.reviewMessage = reviewMessage
         self.onAIQuickRecord = onAIQuickRecord
@@ -135,7 +140,7 @@ public struct AddRecordFlowView: View {
             }
         }
         .numiSheet(isPresented: $showingTemplates) {
-            RecordTemplatesView(type: selectedType, history: history, categories: categories, accounts: accounts,
+            RecordTemplatesView(ledgerID: ledgerID, type: selectedType, history: history, categories: categories, accounts: accounts,
                                 loading: loadedRevision != historyRevision, failed: historyFailed) { draft in
                 showingTemplates = false
                 selectedDraft = draft

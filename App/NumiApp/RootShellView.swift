@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import Foundation
 import LocalAuthentication
 import NumiCore
@@ -78,6 +79,9 @@ struct RootShellView: View {
     }
 
     @State private var selectedTab: Tab = .transactions
+    @AppStorage("widget.showAmounts") private var showWidgetAmounts = false
+    @State private var widgetRoute: String?
+    @State private var openTemplates = false
     @State private var isAddingRecord = false
     @State private var entryDraft: TransactionDraft?
     @State private var homeScrollRequest = 0
@@ -284,6 +288,10 @@ struct RootShellView: View {
                 )
             }
         }
+        .onChange(of: isLocked || isBlurred) { _, shielded in
+            if !shielded { finishWidgetRoute() }
+        }
+        .onChange(of: widgetRevision, initial: true) { _, _ in refreshWidget() }
         .onReceive(NotificationCenter.default.publisher(for: .init("NumiIncomingURL"))) { notification in
             if let url = notification.object as? URL {
                 handleIncomingURL(url)
@@ -360,6 +368,7 @@ struct RootShellView: View {
                 withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = justSaved }
                 self.justSaved = nil
             }
+            openTemplates = false
             let continuation = afterAddRecordDismissal
             afterAddRecordDismissal = nil
             continuation?()
@@ -368,6 +377,8 @@ struct RootShellView: View {
                 categories: store.categories,
                 accounts: store.accounts,
                 currencyOptions: currencyOptions,
+                ledgerID: currentLedger?.id,
+                openTemplates: openTemplates,
                 historyRevision: store.changeRevision,
                 loadHistory: { [ledgerID = currentLedger?.id] in
                     guard let ledgerID else { return [] }
@@ -559,6 +570,7 @@ struct RootShellView: View {
         return NavigationStack {
             TransactionsHomeView(
                 summary: data.summary,
+                allowance: homeAllowance,
                 hasUnavailableHistoricalRate: data.hasUnavailableHistoricalRate,
                 periodTitle: homePeriodTitle,
                 selectedPeriod: selectedHomePeriod,
@@ -730,10 +742,37 @@ struct RootShellView: View {
         }
     }
 
+    private var homeAllowance: MonthlyAllowance? {
+        guard selectedHomePeriod == .month, calendar.isDate(homeAnchorDate, equalTo: Date(), toGranularity: .month),
+              store.budgetSettings.contains(where: { $0.ledgerID == currentLedger?.id && $0.period == .month && $0.isEnabled }) else { return nil }
+        return allowance(for: budgetCards(calendar: calendar))
+    }
+
+    private func allowance(for cards: [BudgetCardModel]) -> MonthlyAllowance? {
+        guard let ledger = currentLedger, let outlook = cards.first(where: {
+            $0.period == .month && $0.persistedBudgetID != nil && $0.categoryID == nil && $0.accountID == nil && $0.isEnabled
+        })?.outlook else { return nil }
+        let ids = Set(store.ledgers.map(\.id))
+        func owner(_ id: UUID?) -> UUID? { id ?? (ids.count == 1 ? ledger.id : nil) }
+        let subs = store.subscriptions.filter(\.isEnabled)
+        let plans = store.installmentPlans
+        let unclear = (subs.map(\.ledgerID) + plans.map(\.ledgerID)).contains { owner($0).map(ids.contains) != true }
+        return MonthlyAllowance(outlook: outlook, subscriptions: subs.filter { owner($0.ledgerID) == ledger.id },
+            plans: plans.filter { owner($0.ledgerID) == ledger.id }, periods: store.installmentPeriods,
+            unresolved: unclear, today: Date(), calendar: calendar)
+    }
+
     private var plansRoot: some View {
-        NavigationStack {
+        let cards = budgetCards(calendar: calendar)
+        let expenses = currentLedger.map { store.visibleTransactions(for: $0.id, in: calendar.dateInterval(of: .month, for: Date())) } ?? []
+        return NavigationStack {
             PlansView(
-                budgets: budgetCards(calendar: calendar),
+                budgets: cards, allowance: allowance(for: cards),
+                expenses: expenses.filter { $0.type == .expense && $0.reimbursementID == nil && $0.occurredAt <= Date() },
+                link: { item, id in
+                    do { try store.matchPlan(item, expenseID: id) }
+                    catch { showToast(NumiLocalized.string("nm.unavailable"), isError: true) }
+                },
                 ledger: currentLedger, ledgers: store.ledgers,
                 subscriptions: store.subscriptions,
                 installmentPlans: store.installmentPlans,
@@ -1403,7 +1442,58 @@ struct RootShellView: View {
     // MARK: - URL Scheme 处理
 
     /// numi://record?text=午饭35块
+    private var widgetRevision: String {
+        "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(isAmountDisplayHidden)"
+    }
+
+    private func refreshWidget() {
+        guard let shared = UserDefaults(suiteName: "group.com.numi.shared") else { return }
+        var info = ["quick": "＋ " + NumiLocalized.string("nm.quick"),
+                    "templates": NumiLocalized.string("record.templates.title")]
+        if showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger {
+            let today = calendar.startOfDay(for: Date())
+            let start = calendar.date(byAdding: .day, value: -6, to: today)!
+            let rows = store.visibleTransactions(for: ledger.id, in: DateInterval(start: start, end: Date()))
+                .filter { $0.type == .expense }
+            if rows.allSatisfy({ $0.amount.currencyCode == ledger.currencyCode }) {
+                var week = Array(repeating: Money.zero(currencyCode: ledger.currencyCode), count: 7)
+                for tx in rows {
+                    let index = calendar.dateComponents([.day], from: start, to: tx.occurredAt).day ?? -1
+                    if week.indices.contains(index), let sum = try? week[index].adding(tx.amount) { week[index] = sum }
+                }
+                info["today"] = NumiLocalized.string("nm.today", week[6].formatted())
+                let peak = Double(max(1, week.map(\.minorUnits).max() ?? 1))
+                let bars = Array("▁▂▃▄▅▆▇█")
+                info["trend"] = String(week.map { bars[max(0, min(7, Int(Double($0.minorUnits) / peak * 7)))] })
+            }
+            if let budget = allowance(for: budgetCards(calendar: calendar)), let amount = budget.available {
+                info["plans"] = NumiLocalized.string("nm.left", amount.formatted())
+                if let next = budget.items.first {
+                    info["plans"]? += "\n" + next.title + " · " + next.amount.formatted()
+                }
+            }
+        }
+        shared.set(info, forKey: "widget.info")
+        shared.set(calendar.startOfDay(for: Date()), forKey: "widget.day")
+        WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
+    }
+
+    private func finishWidgetRoute() {
+        guard let route = widgetRoute, !isLocked, !isBlurred, !isAddingRecord else { return }
+        widgetRoute = nil
+        openTemplates = route == "templates"
+        entryDraft = nil
+        isAddingRecord = true
+    }
+
     private func handleIncomingURL(_ url: URL) {
+        if url.scheme == "numi", let host = url.host, ["quick", "templates"].contains(host) {
+            guard !isAddingRecord else { return }
+            widgetRoute = host
+            if isLockEnabled { isLocked = true }
+            finishWidgetRoute()
+            return
+        }
         guard url.scheme == "numi", url.host == "record" else { return }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         guard let text = components?.queryItems?.first(where: { $0.name == "text" })?.value else {

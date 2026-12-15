@@ -7,12 +7,14 @@ public enum UpcomingPlanCashflowKind: Int, Equatable, Sendable {
 
 public struct UpcomingPlanCashflowItem: Identifiable, Equatable, Sendable {
     public let id: String
+    public let sourceID: UUID?
     public let kind: UpcomingPlanCashflowKind
     public let title: String
     public let dueDate: Date
     public let amount: Money
 
-    public init(id: String, kind: UpcomingPlanCashflowKind, title: String, dueDate: Date, amount: Money) {
+    public init(id: String, sourceID: UUID? = nil, kind: UpcomingPlanCashflowKind, title: String, dueDate: Date, amount: Money) {
+        self.sourceID = sourceID
         self.id = id
         self.kind = kind
         self.title = title
@@ -52,7 +54,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
                 }
                 items.append(UpcomingPlanCashflowItem(
                     id: "subscription-\(subscription.id.uuidString)-\(dueDate.timeIntervalSinceReferenceDate)",
-                    kind: .subscription,
+                    sourceID: subscription.id, kind: .subscription,
                     title: subscription.name,
                     dueDate: dueDate,
                     amount: subscription.amount
@@ -69,7 +71,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
             }
             items.append(UpcomingPlanCashflowItem(
                 id: "installment-\(period.id.uuidString)",
-                kind: .installment,
+                sourceID: period.id, kind: .installment,
                 title: plan.name,
                 dueDate: period.dueDate,
                 amount: amount

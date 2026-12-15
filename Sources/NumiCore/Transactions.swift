@@ -7,6 +7,7 @@ public enum TransactionType: String, Codable, Sendable {
 }
 
 public struct Transaction: Codable, Equatable, Identifiable, Sendable {
+    public var matchedPlan: UUID?
     public let id: UUID
     public let type: TransactionType
     public let amount: Money
@@ -23,7 +24,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public let convertedAmountAtRecord: Money?
 
     private enum CodingKeys: String, CodingKey {
-        case id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
+        case matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
         case reimbursementID, refundOfTransactionID, convertedAmountAtRecord
     }
 
@@ -121,6 +122,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
         self.targetAccountID = try container.decodeIfPresent(UUID.self, forKey: .targetAccountID)
         self.ledgerID = try container.decode(UUID.self, forKey: .ledgerID)
         self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        self.matchedPlan = try container.decodeIfPresent(UUID.self, forKey: .matchedPlan)
         self.reimbursementID = try container.decodeIfPresent(UUID.self, forKey: .reimbursementID)
         self.refundOfTransactionID = try container.decodeIfPresent(UUID.self, forKey: .refundOfTransactionID)
         self.convertedAmountAtRecord = try container.decodeIfPresent(Money.self, forKey: .convertedAmountAtRecord)

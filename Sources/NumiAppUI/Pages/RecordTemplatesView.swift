@@ -6,6 +6,10 @@ struct RecordTemplatesView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @AppStorage("record.templatePins") private var pins = RecordPins()
 
+    @AppStorage("widget.showAmounts") private var showWidgetAmounts = false
+    @AppStorage("record.templates.v2") private var saved = QuickTemplates()
+    @State private var editing: QuickTemplate?
+    let ledgerID: UUID?
     let type: TransactionType
     let history: [NumiCore.Transaction]
     let categories: [NumiCore.Category]
@@ -17,10 +21,15 @@ struct RecordTemplatesView: View {
 
     var body: some View {
         let availability = RecordShortcut.Availability(categories: categories, accounts: accounts)
-        let (pinned, recent) = availability.templates(in: loading ? [] : history, type: type, pins: pins)
+        let (legacy, recent) = availability.templates(in: loading ? [] : history, type: type, pins: pins)
+        let pinned = saved.values.filter { $0.record.ledgerID == (ledgerID ?? history.first?.ledgerID) && $0.record.type == type }
+        let ids = Set(pinned.map(\.id))
+        let others = recent.filter { !ids.contains($0.id) }
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                    Toggle(NumiLocalized.string("nm.widget"), isOn: $showWidgetAmounts)
+                        .toggleStyle(NumiSwitchStyle()).font(NumiFont.footnote)
                     if failed {
                         Text(NumiLocalized.string("search.load.failed")).frame(maxWidth: .infinity)
                     } else if loading {
@@ -32,14 +41,14 @@ struct RecordTemplatesView: View {
                     }
                     if !pinned.isEmpty {
                         Text(NumiLocalized.string("record.templates.pinned")).numiSectionHeading()
-                        ForEach(pinned) { record in row(record, pinned: true) }
+                        ForEach(pinned) { template in row(template.record, template: template) }
                     }
-                    if !recent.isEmpty {
+                    if !others.isEmpty {
                         Text(NumiLocalized.string("record.templates.recent")).numiSectionHeading()
-                        ForEach(recent) { record in row(record, pinned: false) }
+                        ForEach(others) { record in row(record, template: nil) }
                     }
                 }
-                .animation(NumiMotion.tab(reduce: reduceMotion), value: pins.ids)
+                .animation(NumiMotion.tab(reduce: reduceMotion), value: saved.values)
                 .padding(NumiSpacing.s4)
             }
             .background(NumiColor.surfacePage)
@@ -53,24 +62,42 @@ struct RecordTemplatesView: View {
                 }
             }
         }
+        .task(id: legacy.map(\.id)) {
+            for record in legacy.reversed() {
+                saved.save(record, name: RuntimeLocalizedDisplay.categoryName(for: record, categories: categories))
+                if pins.ids.contains(record.id) { pins.toggle(record.id) }
+            }
+        }
+        .numiSheet(item: $editing) { template in
+            TemplateEditor(template: template) { updated in
+                if let index = saved.values.firstIndex(where: { $0.id == updated.id }) {
+                    saved.values[index] = updated
+                }
+                editing = nil
+            }
+        }
         .tint(NumiColor.accentDeep)
     }
 
-    private func row(_ record: NumiCore.Transaction, pinned: Bool) -> some View {
+    private func row(_ record: NumiCore.Transaction, template: QuickTemplate?) -> some View {
+        let pinned = template != nil
+        let name = template?.name ?? RuntimeLocalizedDisplay.categoryName(for: record, categories: categories)
+        let item = template ?? QuickTemplate(record: record, name: name)
+        let draft = item.draft(categories: categories, accounts: accounts)
         let source = RuntimeLocalizedDisplay.accountName(for: record.accountID, accounts: accounts)
         let detail = RuntimeLocalizedDisplay.transferSubtitle(for: record, accounts: accounts, fallbackSubtitle: source)
         return HStack(spacing: NumiSpacing.s2) {
             Button {
-                if let draft = RecordShortcut.draft(from: record, copyAmount: true, categories: categories, accounts: accounts) {
+                if let draft {
                     use(draft)
                 }
             } label: {
                 HStack(spacing: NumiSpacing.s2) {
                     CategoryIconView(iconName: RuntimeLocalizedDisplay.categoryIconName(for: record, categories: categories), size: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(RuntimeLocalizedDisplay.categoryName(for: record, categories: categories))
+                        Text(name)
                             .font(NumiFont.bodyStrong)
-                        Text(detail ?? source)
+                        Text(draft == nil ? NumiLocalized.string("nm.invalid") : detail ?? source)
                             .foregroundStyle(NumiColor.textSecondary)
                             .font(NumiFont.footnote)
                         Text(record.occurredAt.numiFormatted(.dateTime.month().day().hour().minute()))
@@ -78,14 +105,27 @@ struct RecordTemplatesView: View {
                             .font(NumiFont.caption)
                     }
                     Spacer(minLength: 0)
-                    Text(privacy.display(record.amount))
+                    Text(item.fixed ? privacy.display(record.amount) : "—")
                         .font(NumiFont.bodyStrong)
                 }
                 .contentShape(Rectangle())
                 .foregroundStyle(NumiColor.textPrimary)
             }
             .accessibilityIdentifier("action.useTemplate.\(record.id.uuidString)")
-            Button { pins.toggle(record.id) } label: {
+            .disabled(draft == nil)
+            if pinned {
+                Menu {
+                    Button(NumiLocalized.string("common.edit")) { editing = item }
+                    Button(NumiLocalized.string("nm.top")) {
+                        saved.values.removeAll { $0.id == item.id }
+                        saved.values.insert(item, at: 0)
+                    }
+                } label: { NumiSymbol(systemName: "ellipsis", size: 20).frame(width: 36, height: 44) }
+            }
+            Button {
+                if pinned { saved.values.removeAll { $0.id == record.id } }
+                else { saved.save(record, name: name) }
+            } label: {
                 NumiPinIcon(pinned: pinned, size: 23)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -96,5 +136,20 @@ struct RecordTemplatesView: View {
         .buttonStyle(NumiPressStyle())
         .padding(NumiSpacing.s3)
         .numiCard()
+    }
+}
+
+private struct TemplateEditor: View {
+    @State var template: QuickTemplate
+    let save: (QuickTemplate) -> Void
+
+    var body: some View {
+        VStack(spacing: NumiSpacing.s4) {
+            Text(NumiLocalized.string("record.templates.title")).numiSectionHeading()
+            TextField(NumiLocalized.string("nm.name"), text: $template.name).textFieldStyle(NumiTextFieldStyle())
+            Toggle(NumiLocalized.string("nm.fixed"), isOn: $template.fixed).toggleStyle(NumiSwitchStyle())
+            Button(NumiLocalized.string("common.save")) { save(template) }
+                .buttonStyle(NumiActionStyle()).disabled(template.name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }.padding(NumiSpacing.s5).presentationDetents([.medium])
     }
 }

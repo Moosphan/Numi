@@ -60,6 +60,33 @@ final class RoadmapTests: XCTestCase {
         XCTAssertEqual(Set(db.visibleTransactions.map(\.id)), Set(latest.transactions.map(\.id)))
     }
 
+    func testReserveMovesToSpentOnlyOnce() throws {
+        let db = try SwiftDataBookkeepingStore(inMemory: true)
+        try db.seedDefaultsIfNeeded()
+        let ledger = try XCTUnwrap(db.ledgers.first)
+        let account = try XCTUnwrap(db.accounts.first)
+        let now = Date()
+        func money(_ units: Int64) -> Money { .init(minorUnits: units, currencyCode: ledger.currencyCode) }
+        for value: Int64 in [20000, 40000] {
+            try db.createSubscription(Subscription(ledgerID: ledger.id, name: "Due", amount: money(value), cycle: .monthly,
+                                                   accountID: account.id, nextBillingDate: now))
+        }
+        func remaining(_ uncertain: Bool = false) throws -> MonthlyAllowance {
+            let outlook = try BudgetOutlook(period: .month, amount: money(150000), records: db.visibleTransactions, today: now)
+            return MonthlyAllowance(outlook: outlook, subscriptions: db.subscriptions, plans: [], periods: [],
+                                    unresolved: uncertain, today: now, calendar: .current)
+        }
+        XCTAssertEqual(try remaining().available, money(90000))
+        XCTAssertNil(try remaining(true).daily)
+        let item = try XCTUnwrap(remaining().items.first { $0.amount == money(20000) })
+        let tx = try db.createTransaction(type: .expense, amount: item.amount, categoryID: nil,
+                                          accountID: account.id, ledgerID: ledger.id, note: "Manual", occurredAt: now)
+        try db.matchPlan(item, expenseID: tx.id)
+        XCTAssertThrowsError(try db.matchPlan(item, expenseID: tx.id))
+        XCTAssertEqual(try remaining().available, money(90000))
+        XCTAssertEqual(db.visibleTransactions.count, 1)
+    }
+
     func testDuplicateCSV() throws {
         let id = UUID()
         let doc = try CSVImportDocument(csv: "id,type,amount,date,note\n\(id),expense,10,2026-10-01,Coffee\n\(id),expense,10,2026-10-01,Coffee\n\(id),expense,20,2026-10-01,Coffee\n,expense,10,2026-10-01,Coffee")
