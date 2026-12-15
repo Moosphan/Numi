@@ -266,9 +266,80 @@ final class NumiUITests: XCTestCase {
         app.buttons["settings.ai.cancel"].tap()
     }
 
+    func testAccessibilityTextAndPeriodPanel() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "dark",
+                            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let amount = app.staticTexts["summary.home.expense.value"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.frame.contains(amount.frame))
+        saveScreenshot(named: "large-text-home")
+        app.buttons["home.period.title"].tap()
+        let close = app.buttons["sheet.homePeriodPicker.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(close.isHittable)
+        saveScreenshot(named: "large-text-period")
+        close.tap()
+        XCTAssertTrue(app.buttons["button.addRecord"].isHittable)
+    }
+
+    func testInspectExpenseAndOpenDay() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.insights"].tap()
+        let expense = app.buttons["insights.trend.expense"]
+        XCTAssertTrue(expense.waitForExistence(timeout: 6))
+        expense.tap()
+        XCTAssertTrue(expense.isSelected)
+        let readout = app.buttons["insights.trend.readout"]
+        XCTAssertTrue(readout.label.contains("¥"))
+        saveScreenshot(named: "trend-expense")
+        readout.tap()
+        XCTAssertTrue(app.scrollViews["scroll.insightsDayDetail"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "trend-day")
+    }
+
+    func testInspectCalendar() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.insights"].tap()
+        let day = app.buttons["insights.heatmap.day.1"]
+        let scroll = app.scrollViews["scroll.insightsHome"]
+        for _ in 0..<6 where !day.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(day.isHittable)
+        saveScreenshot(named: "insights-calendar")
+        day.tap()
+        XCTAssertTrue(app.scrollViews["scroll.insightsDayDetail"].waitForExistence(timeout: 5))
+    }
+
+    func testBudgetGuidanceAndWeekForecast() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.plans"].tap()
+        let amount = app.staticTexts["budget.allowance"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertTrue(amount.label.contains("¥"))
+        saveScreenshot(named: "pace-month")
+        let week = app.buttons["forecast.week.true"]
+        let scroll = app.scrollViews["scroll.plansHome"]
+        for _ in 0..<3 where !week.isHittable { scroll.swipeUp() }
+        week.tap()
+        XCTAssertTrue(week.isSelected)
+        saveScreenshot(named: "pace-week")
+    }
+
+    func testPrivateBudgetAndChart() {
+        let app = launchApp(seedProfile: "screenshot_showcase", arguments: ["-app.privacy.hideAmounts", "YES"])
+        app.buttons["tab.plans"].tap()
+        XCTAssertTrue(app.staticTexts["budget.month.remaining"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["budget.allowance"].exists)
+        app.buttons["tab.insights"].tap()
+        XCTAssertTrue(app.buttons["insight.period.month"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["insights.trend.income"].exists)
+    }
+
     func testPicnicLocalizedNavigationAndPanels() {
         for (language, theme, mode) in [("zh-Hans", "default", "light"), ("en", "ocean", "dark"),
                                         ("zh-Hant", "brandWarm", "light"), ("ja", "iris", "dark")] {
+            uiTestStoreID = UUID().uuidString
             let app = launchApp(seedProfile: "screenshot_showcase", languageCode: language,
                                 theme: theme, mode: mode,
                                 arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"])

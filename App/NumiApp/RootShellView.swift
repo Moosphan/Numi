@@ -43,11 +43,6 @@ struct RootShellView: View {
         let hasUnavailableHistoricalRate: Bool
     }
 
-    private struct InsightsTrendResult {
-        let points: [CashflowTrendPoint]
-        let hasUnavailableHistoricalRate: Bool
-    }
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("app.privacy.lockEnabled") private var isLockEnabled = false
     @AppStorage("app.privacy.autoBlur") private var isAutoBlurEnabled = false
@@ -707,28 +702,39 @@ struct RootShellView: View {
     }
 
     private var insightsRoot: some View {
-        let summaryResult = insightsSummary()
-        let previousSummaryResult = insightsPreviousPeriodSummary()
-        let trendResult = insightsTrend()
-        let distribution = insightsDistribution()
-        let income = insightsIncomeDistribution()
-        let periodTitle = insightsPeriodTitle
+        let categories = store.categories
+        let accounts = store.accounts
+        let canCompare = membership.decision(for: .openAdvancedInsights) == .granted
+        let selectedAccount = canCompare ? insightsAccountID.flatMap { id in
+            accounts.contains(where: { $0.id == id }) ? id : nil
+        } : nil
+        let interval = insightsDateInterval
+        let report = InsightsSnapshot(
+            visible: store.visibleTransactions, ledgerID: currentLedger?.id, accountID: selectedAccount,
+            categories: categories, currencyCode: activeCurrencyCode, history: rateService.history,
+            interval: interval, dimension: insightsDimension, custom: activeInsightsRange != nil,
+            compare: canCompare, calendar: calendar
+        )
+        let periodTitle = insightsPeriodTitle(for: interval)
 
         return NavigationStack {
             InsightsView(
-                summary: summaryResult.summary,
-                previousPeriodSummary: previousSummaryResult?.summary,
-                trendPoints: trendResult?.points ?? [],
+                summary: report.summary,
+                previousPeriodSummary: report.previousSummary,
+                previousInterval: report.previousInterval,
+                trendPoints: report.trend,
+                transactions: report.transactions,
+                calendar: calendar,
                 initialDimension: insightsDimension,
-                hasUnavailableHistoricalRate: summaryResult.hasUnavailableHistoricalRate,
-                comparisonRateMissing: previousSummaryResult?.hasUnavailableHistoricalRate == true || trendResult?.hasUnavailableHistoricalRate == true,
-                distribution: distribution,
-                incomeDistribution: income,
-                categories: store.categories,
-                accounts: store.accounts,
+                hasUnavailableHistoricalRate: report.currentRateMissing,
+                comparisonRateMissing: report.previousRateMissing,
+                distribution: report.expenses,
+                incomeDistribution: report.income,
+                categories: categories,
+                accounts: accounts,
                 periodTitle: periodTitle,
-                customRange: insightsCustomRange,
-                selectedAccountID: effectiveInsightsAccountID,
+                customRange: activeInsightsRange,
+                selectedAccountID: selectedAccount,
                 onPreviousPeriod: { moveInsightsPeriod(-1) },
                 onNextPeriod: { moveInsightsPeriod(1) },
                 onTimeDimensionChange: { dim in
@@ -755,18 +761,22 @@ struct RootShellView: View {
                 get: { selectedCategoryID != nil },
                 set: { if !$0 { selectedCategoryID = nil } }
             )) {
-                if let selectedCategoryRow {
-                    let accentColor = selectedCategoryType == "expense" ? NumiColor.expenseText : NumiColor.incomeText
+                let isExpense = selectedCategoryType == "expense"
+                let rows = isExpense ? report.expenses : report.income
+                if let selectedCategoryRow = rows.first(where: { $0.id == selectedCategoryID }) {
+                    let accentColor = isExpense ? NumiColor.expenseText : NumiColor.incomeText
                     CategoryTransactionsDetailView(
                         categoryID: selectedCategoryRow.categoryID,
-                        transactions: categoryTransactions(for: selectedCategoryRow.categoryID),
-                        categories: store.categories,
+                        transactions: report.transactions.filter {
+                            $0.categoryID == selectedCategoryRow.id && $0.type == (isExpense ? .expense : .income)
+                        },
+                        categories: categories,
                         accentColor: accentColor,
                         totalAmount: selectedCategoryRow.amount,
                         currencyCode: activeCurrencyCode,
                         exchangeRateHistory: rateService.history,
                         transactionType: selectedCategoryType == "expense" ? .expense : .income,
-                        periodTitle: insightsPeriodTitle,
+                        periodTitle: periodTitle,
                         fallbackCategoryName: selectedCategoryRow.fallbackCategoryName,
                         fallbackIconName: selectedCategoryRow.fallbackIconName
                     )
@@ -1152,27 +1162,13 @@ struct RootShellView: View {
 
     // MARK: - Insights Data
 
-    private var insightsFilteredTransactions: [NumiCore.Transaction] {
-        let interval = insightsDateInterval
-        let ledgerID = currentLedger?.id
-        return store.visibleTransactions.filter { tx in
-            InsightsCustomRangePolicy.contains(tx.occurredAt, in: interval)
-                && (ledgerID == nil || tx.ledgerID == ledgerID)
-                && InsightsAccountFilterPolicy.includes(tx, accountID: effectiveInsightsAccountID)
-        }
-    }
-
-    private var effectiveInsightsAccountID: UUID? {
-        guard let insightsAccountID,
-              store.accounts.contains(where: { $0.id == insightsAccountID }) else {
-            return nil
-        }
-        return insightsAccountID
+    private var activeInsightsRange: InsightsCustomRange? {
+        membership.decision(for: .openAdvancedInsights) == .granted ? insightsCustomRange : nil
     }
 
     private var insightsDateInterval: DateInterval {
         let cal = calendar
-        if let insightsCustomRange {
+        if let insightsCustomRange = activeInsightsRange {
             return InsightsCustomRangePolicy.dateInterval(
                 start: insightsCustomRange.start,
                 end: insightsCustomRange.end,
@@ -1181,11 +1177,11 @@ struct RootShellView: View {
         }
         switch insightsDimension {
         case .day:
-            return cal.dateInterval(of: .day, for: insightsAnchorDate) ?? DateInterval(start: cal.startOfDay(for: insightsAnchorDate), duration: 86400)
+            return cal.dateInterval(of: .day, for: insightsAnchorDate) ?? InsightsCustomRangePolicy.dateInterval(start: insightsAnchorDate, end: insightsAnchorDate, calendar: cal)
         case .week:
-            return cal.dateInterval(of: .weekOfYear, for: insightsAnchorDate) ?? DateInterval(start: insightsAnchorDate, duration: 86400)
+            return cal.dateInterval(of: .weekOfYear, for: insightsAnchorDate) ?? InsightsCustomRangePolicy.dateInterval(start: insightsAnchorDate, end: insightsAnchorDate, calendar: cal)
         case .month:
-            return cal.dateInterval(of: .month, for: insightsAnchorDate) ?? DateInterval(start: insightsAnchorDate, duration: 86400)
+            return cal.dateInterval(of: .month, for: insightsAnchorDate) ?? InsightsCustomRangePolicy.dateInterval(start: insightsAnchorDate, end: insightsAnchorDate, calendar: cal)
         case .quarter:
             let month = cal.component(.month, from: insightsAnchorDate)
             let startMonth = ((month - 1) / 3) * 3 + 1
@@ -1196,14 +1192,13 @@ struct RootShellView: View {
             let end = cal.date(byAdding: .month, value: 3, to: start) ?? start
             return DateInterval(start: start, end: end)
         case .year:
-            return cal.dateInterval(of: .year, for: insightsAnchorDate) ?? DateInterval(start: insightsAnchorDate, duration: 86400)
+            return cal.dateInterval(of: .year, for: insightsAnchorDate) ?? InsightsCustomRangePolicy.dateInterval(start: insightsAnchorDate, end: insightsAnchorDate, calendar: cal)
         }
     }
 
-    private var insightsPeriodTitle: String {
-        let interval = insightsDateInterval
+    private func insightsPeriodTitle(for interval: DateInterval) -> String {
         let start = interval.start
-        if insightsCustomRange != nil {
+        if activeInsightsRange != nil {
             let end = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.end
             return "\(yearMonthDayFormatter.string(from: start)) - \(yearMonthDayFormatter.string(from: end))"
         }
@@ -1237,93 +1232,6 @@ struct RootShellView: View {
         case .year:
             insightsAnchorDate = calendar.date(byAdding: .year, value: offset, to: insightsAnchorDate) ?? insightsAnchorDate
         }
-    }
-
-    private func categoryTransactions(for categoryID: UUID) -> [NumiCore.Transaction] {
-        insightsFilteredTransactions
-            .filter { $0.categoryID == categoryID }
-            .sorted { $0.occurredAt > $1.occurredAt }
-    }
-
-    private func insightsSummary() -> CurrencySummaryResult {
-        currencySummary(for: insightsFilteredTransactions)
-    }
-
-    private func insightsPreviousPeriodSummary() -> CurrencySummaryResult? {
-        guard insightsCustomRange != nil else { return nil }
-        let previousInterval = InsightsCustomRangePolicy.previousInterval(
-            for: insightsDateInterval,
-            calendar: calendar
-        )
-        let ledgerID = currentLedger?.id
-        let transactions = store.visibleTransactions.filter { transaction in
-            InsightsCustomRangePolicy.contains(transaction.occurredAt, in: previousInterval)
-                && (ledgerID == nil || transaction.ledgerID == ledgerID)
-                && InsightsAccountFilterPolicy.includes(transaction, accountID: effectiveInsightsAccountID)
-        }
-        return currencySummary(for: transactions)
-    }
-
-    private func insightsTrend() -> InsightsTrendResult? {
-        guard insightsCustomRange != nil || insightsDimension == .month || insightsDimension == .week else { return nil }
-        do {
-            return InsightsTrendResult(
-                points: try CashflowTrend.daily(
-                    transactions: insightsFilteredTransactions,
-                    interval: insightsDateInterval,
-                    currencyCode: activeCurrencyCode,
-                    exchangeRateHistory: rateService.history,
-                    calendar: calendar
-                ),
-                hasUnavailableHistoricalRate: false
-            )
-        } catch {
-            return InsightsTrendResult(points: [], hasUnavailableHistoricalRate: true)
-        }
-    }
-
-    private func insightsDistribution() -> [InsightsDistributionRow] {
-        let txs = insightsFilteredTransactions
-        let items = (try? CategoryDistribution.expense(
-            transactions: txs,
-            currencyCode: activeCurrencyCode,
-            exchangeRateHistory: rateService.history
-        )) ?? []
-        return items.map { item in
-            let category = store.categories.first { $0.id == item.categoryID }
-            return InsightsDistributionRow(
-                categoryID: item.categoryID,
-                fallbackCategoryName: category?.localizedDisplayName ?? NumiLocalized.string( "other.fallback"),
-                fallbackIconName: category?.icon ?? "ellipsis.circle",
-                amount: item.amount,
-                percentage: item.percentage
-            )
-        }
-    }
-
-    private func insightsIncomeDistribution() -> [InsightsDistributionRow] {
-        let txs = insightsFilteredTransactions
-        let items = (try? CategoryDistribution.income(
-            transactions: txs,
-            currencyCode: activeCurrencyCode,
-            exchangeRateHistory: rateService.history
-        )) ?? []
-        return items.map { item in
-            let category = store.categories.first { $0.id == item.categoryID }
-            return InsightsDistributionRow(
-                categoryID: item.categoryID,
-                fallbackCategoryName: category?.localizedDisplayName ?? NumiLocalized.string( "other.fallback"),
-                fallbackIconName: category?.icon ?? "ellipsis.circle",
-                amount: item.amount,
-                percentage: item.percentage
-            )
-        }
-    }
-
-    private var selectedCategoryRow: InsightsDistributionRow? {
-        guard let selectedCategoryID else { return nil }
-        return (selectedCategoryType == "expense" ? insightsDistribution() : insightsIncomeDistribution())
-            .first(where: { $0.categoryID == selectedCategoryID })
     }
 
     private var selectedTransactionBinding: Binding<NumiCore.Transaction?> {
