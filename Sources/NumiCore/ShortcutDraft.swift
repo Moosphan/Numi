@@ -18,7 +18,8 @@ public struct ShortcutDraft: Equatable, Sendable {
     }
 
     public init(parsed: ParsedTransaction, ledger: Ledger, categories: [Category], accounts: [Account]) throws {
-        guard let amount = try? Money(decimalString: "\(parsed.amount)", currencyCode: ledger.currencyCode),
+        guard parsed.currencyCode == nil || parsed.currencyCode == ledger.currencyCode,
+              let amount = try? Money(decimalString: "\(parsed.amount)", currencyCode: ledger.currencyCode),
               amount.minorUnits > 0 else { throw ValidationError.amount }
         self.parsed = parsed
         self.amount = amount

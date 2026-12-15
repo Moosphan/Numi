@@ -5,6 +5,7 @@ import Foundation
 public struct ParsedTransaction: Codable, Equatable, Sendable {
     public let type: TransactionType
     public let amount: Decimal
+    public let currencyCode: String?
     public let categoryName: String
     public let accountName: String?
     public let targetAccountName: String?
@@ -15,6 +16,7 @@ public struct ParsedTransaction: Codable, Equatable, Sendable {
         type: TransactionType,
         amount: Decimal,
         categoryName: String,
+        currencyCode: String? = nil,
         accountName: String? = nil,
         targetAccountName: String? = nil,
         occurredAt: Date = Date(),
@@ -22,6 +24,7 @@ public struct ParsedTransaction: Codable, Equatable, Sendable {
     ) {
         self.type = type
         self.amount = amount
+        self.currencyCode = currencyCode?.uppercased()
         self.categoryName = categoryName
         self.accountName = accountName
         self.targetAccountName = targetAccountName
@@ -33,9 +36,10 @@ public struct ParsedTransaction: Codable, Equatable, Sendable {
 // MARK: - LLM 返回的原始 DTO
 
 struct ParsedTransactionDTO: Decodable {
-    let type: String
+    let type: TransactionType
+    let currency: String?
     let amount: Decimal
-    let category: String
+    let category: String?
     let account: String?
     let targetAccount: String?
     let date: String?

@@ -39,33 +39,46 @@ final class LLMMapperTests: XCTestCase {
 
     // MARK: - Parse Date
 
-    func testParseNilDateReturnsNow() {
+    func testParseNilDateReturnsNow() throws {
         let before = Date()
-        let result = LLMMapper.parseDate(nil)
+        let result = try XCTUnwrap(LLMMapper.parseDate(nil))
         let after = Date()
         XCTAssertTrue(result >= before && result <= after)
     }
 
-    func testParseEmptyStringReturnsNow() {
+    func testParseEmptyStringReturnsNow() throws {
         let before = Date()
-        let result = LLMMapper.parseDate("")
+        let result = try XCTUnwrap(LLMMapper.parseDate(""))
         let after = Date()
         XCTAssertTrue(result >= before && result <= after)
     }
 
-    func testParseValidISODate() {
-        let result = LLMMapper.parseDate("2026-06-20")
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        XCTAssertEqual(calendar.component(.year, from: result), 2026)
-        XCTAssertEqual(calendar.component(.month, from: result), 6)
-        XCTAssertEqual(calendar.component(.day, from: result), 20)
+    func testLocalDayAndPromptAcrossMidnight() throws {
+        let zone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let result = try XCTUnwrap(LLMMapper.parseDate("2026-06-20", timeZone: zone))
+        XCTAssertEqual(result, LLMMapper.parseDate("2026-06-19T16:00:00.000Z"))
+        XCTAssertEqual(result, LLMMapper.parseDate("2026-06-20T00:00:00+08:00"))
+        let prompt = try LLMMapper.prompt(text: "meal", categories: [], accounts: [], now: result, timeZone: zone)
+        XCTAssertTrue(prompt.contains("2026-06-20"))
+        let west = TimeZone(secondsFromGMT: -7 * 3600)!
+        XCTAssertEqual(LLMMapper.parseDate("2026-06-20", timeZone: west), LLMMapper.parseDate("2026-06-20T07:00:00Z"))
     }
 
-    func testParseInvalidDateReturnsNow() {
-        let before = Date()
-        let result = LLMMapper.parseDate("not-a-date")
-        let after = Date()
-        XCTAssertTrue(result >= before && result <= after)
+    func testExplicitInvalidDateDoesNotBecomeToday() {
+        XCTAssertNil(LLMMapper.parseDate("not-a-date"))
+        XCTAssertNil(LLMMapper.parseDate("2026-04-31"))
+        XCTAssertNil(LLMMapper.parseDate("2026-02-29T12:30:00Z"))
+    }
+
+    func testExplicitCurrencyAndOptionalTransferCategory() throws {
+        let result = try LLMMapper.decode(#"{"type":"transfer","amount":1.23,"currency":"usd","category":null}"#)
+        XCTAssertEqual(result.currencyCode, "USD")
+        XCTAssertThrowsError(try ShortcutDraft(parsed: result, ledger: Ledger(name: "Home", currencyCode: "CNY"),
+                                               categories: [], accounts: [])) { error in
+            XCTAssertEqual(error as? ShortcutDraft.ValidationError, .amount)
+        }
+        XCTAssertEqual(result.amount, Decimal(string: "1.23"))
+        XCTAssertThrowsError(try LLMMapper.decode(#"{"type":"income","amount":1,"currency":"$$$","category":"Pay"}"#))
+        XCTAssertThrowsError(try LLMMapper.decode(#"{"type":"expense","amount":1,"category":" "}"#))
     }
 }
