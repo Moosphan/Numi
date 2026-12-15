@@ -2249,7 +2249,12 @@ final class NumiUITests: XCTestCase {
         app.buttons["tab.settings"].tap()
         app.buttons["settings.membership"].tap()
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.images["membership.hero.illustration"].exists)
+        XCTAssertTrue(app.buttons["membership.example.unlimitedOrganization"].isHittable)
+        for id in ["ledgers", "accounts", "subscriptions", "installments", "premiumThemes", "insightsReport", "encryptedBackup"] {
+            let row = app.descendants(matching: .any)["membership.comparison." + id]
+            XCTAssertTrue(row.isHittable, "Expected visible benefit: " + id)
+        }
+        saveScreenshot(named: "pro-benefits-first")
         let monthly = app.buttons["membership.plan.monthlyPro"]
         let yearly = app.buttons["membership.plan.yearlyPro"]
         let lifetime = app.buttons["membership.plan.lifetimePro"]
@@ -2264,6 +2269,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(yearly.isSelected)
         saveScreenshot(named: "pro-membership")
         for id in ["unlimitedOrganization", "scheduledBills", "premiumThemes", "encryptedBackup"] {
+            app.buttons["membership.page." + id].tap()
             let entry = app.buttons["membership.example." + id]
             XCTAssertTrue(entry.waitForExistence(timeout: 5))
             entry.tap()
@@ -2281,13 +2287,32 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "pro-preview-example")
     }
 
+    func testMembershipCarouselAdvancesAndSwipes() {
+        let app = launchApp(theme: "default", mode: "light")
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.membership"].tap()
+        let first = app.buttons["membership.page.unlimitedOrganization"]
+        let second = app.buttons["membership.page.scheduledBills"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.isSelected)
+        let selected = NSPredicate(format: "isSelected == true")
+        wait(for: [XCTNSPredicateExpectation(predicate: selected, object: second)], timeout: 10)
+        saveScreenshot(named: "pro-benefits-second")
+        app.buttons["membership.example.scheduledBills"].swipeRight()
+        wait(for: [XCTNSPredicateExpectation(predicate: selected, object: first)], timeout: 4)
+        XCTAssertTrue(app.buttons["membership.example.unlimitedOrganization"].isHittable)
+        app.buttons["membership.example.unlimitedOrganization"].swipeLeft()
+        wait(for: [XCTNSPredicateExpectation(predicate: selected, object: second)], timeout: 4)
+        XCTAssertTrue(app.buttons["membership.example.scheduledBills"].isHittable)
+    }
+
     func testPicnicActivatedProPass() {
         let app = launchApp(theme: "iris", mode: "dark")
         app.buttons["tab.settings"].tap()
         app.buttons["settings.debugProToggle"].tap()
         app.buttons["settings.membership"].tap()
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["membership.example.encryptedBackup"].exists)
+        XCTAssertTrue(app.buttons["membership.page.encryptedBackup"].exists)
         XCTAssertFalse(app.buttons["membership.plan.yearlyPro"].exists)
         XCTAssertFalse(app.buttons["membership.purchase"].exists)
         XCTAssertTrue(app.buttons["membership.restore"].exists)

@@ -1,12 +1,120 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "membership.offer.benefits": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "会员权益" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Benefits" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "會員權益" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "会員特典" } }
+      }
+    },
+    "membership.offer.monthlyPro": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "月付" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Monthly" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "月付" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "月払い" } }
+      }
+    },
+    "membership.offer.yearlyPro": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "年付" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Yearly" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "年付" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "年払い" } }
+      }
+    },
+    "membership.offer.lifetimePro": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "终身" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Lifetime" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "終身" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "買い切り" } }
+      }
+    },
+    "membership.offer.buy.monthlyPro": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开通月度会员 · %@ / 月" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Subscribe · %@/month" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開通月度會員 · %@ / 月" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "月額 %@ で登録" } }
+      }
+    },
+    "membership.offer.buy.yearlyPro": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开通年度会员 · %@ / 年" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Subscribe · %@/year" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開通年度會員 · %@ / 年" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "年額 %@ で登録" } }
+      }
+    },
+    "membership.offer.buy.lifetimePro": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开通终身会员 · %@" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Get lifetime access · %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開通終身會員 · %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ で買い切る" } }
+      }
+    },
+    "membership.offer.renewal": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自动续订，可随时取消" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Auto-renews. Cancel anytime." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自動續訂，可隨時取消" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "自動更新・いつでも解約可能" } }
+      }
+    },
+    "membership.offer.report": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "洞悉报告导出" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Export insights" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "洞悉報告匯出" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "洞察レポート出力" } }
+      }
+    },
+    "membership.offer.csv": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "CSV 报告" } },
+        "en": { "stringUnit": { "state": "translated", "value": "CSV report" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "CSV 報告" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "CSV形式" } }
+      }
+    },
+    "membership.offer.create": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "可创建" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Create" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "可建立" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "作成可能" } }
+      }
+    },
+    "membership.offer.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "全部" } },
+        "en": { "stringUnit": { "state": "translated", "value": "All" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "全部" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "すべて" } }
+      }
+    },
     "membership.pass.unlimited": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不限" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不限量" } },
         "en": { "stringUnit": { "state": "translated", "value": "Unlimited" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不限" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不限量" } },
         "ja": { "stringUnit": { "state": "translated", "value": "無制限" } }
       }
     },
@@ -17418,10 +17526,10 @@
     "membership.benefit.unlimited.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "集中管理生活与工作的每一笔资金。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Bring every personal and work fund into one place." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "集中管理生活與工作的每一筆資金。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "暮らしと仕事のお金をひとつにまとめて管理。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "日常、旅行、装修各记一本，账户也不限量。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Keep separate ledgers for home, travel and more, with unlimited accounts." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "日常、旅行、裝修各記一本，帳戶也不限量。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "日常や旅行ごとに帳簿を分けられます。口座数も無制限です。" } }
       }
     },
     "membership.benefit.subscriptions.title": {
@@ -17463,19 +17571,19 @@
     "membership.benefit.scheduledBills.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "订阅与分期，一处掌控" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Subscriptions & installments, in one place" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "訂閱與分期，一處掌控" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "サブスクと分割払いを一元管理" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "订阅与分期，不限数量" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Unlimited subscriptions and installments" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "訂閱與分期，不限數量" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "サブスクと分割払いが無制限" } }
       }
     },
     "membership.benefit.scheduledBills.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "用提醒、自动记账与还款进度，把每一笔固定支出安排明白。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Use reminders, automatic entries, and repayment progress to stay ahead of every fixed bill." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "用提醒、自動記帳與還款進度，把每一筆固定支出安排明白。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "リマインダー、自動記帳、返済の進捗で、毎月の固定支出をわかりやすく管理。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "房租每月自动记，分期还剩几期也能随时查。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Log rent automatically and see how many payments are left." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "房租每月自動記，隨時查看分期還剩幾期。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "毎月の家賃を自動で記帳し、分割払いの残り回数も確認できます。" } }
       }
     },
     "membership.benefit.currency.title": {
@@ -17544,10 +17652,10 @@
     "membership.benefit.themes.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "海湾蓝、鸢尾紫与暖杏主题，让每天查看账本更舒适。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Ocean Blue, Iris Violet, and Warm Apricot make everyday reviews feel more personal." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "海灣藍、鳶尾紫與暖杏主題，讓每天查看帳本更舒適。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "オーシャンブルー、アイリスバイオレット、ウォームアプリコットで、毎日の確認をもっと心地よく。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "海湾蓝、鸢尾紫、暖杏，随心换个颜色。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Switch between Bay Blue, Iris and Warm Apricot." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "海灣藍、鳶尾紫、暖杏，隨心換個顏色。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ベイブルー、アイリス、アプリコットを自由に切り替え。" } }
       }
     },
     "membership.benefit.forecast.title": {
@@ -17607,10 +17715,10 @@
     "membership.benefit.security.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "为本地数据创建受密码保护的备份，需要时可安心恢复。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Create password-protected backups for local data and restore with confidence." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "為本機資料建立受密碼保護的備份，需要時可安心恢復。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "ローカルデータをパスワード保護してバックアップし、安心して復元。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "给本地备份加上密码，恢复时用密码解锁。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Protect your local backup with a password and use it to restore your data." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "為本機備份加上密碼，還原時用密碼解鎖。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "端末のバックアップをパスワードで保護し、復元時に解除できます。" } }
       }
     },
     "membership.benefit.intelligence.title": {

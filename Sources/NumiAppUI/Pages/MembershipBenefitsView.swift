@@ -13,7 +13,6 @@ public struct MembershipBenefitsView: View {
     @State private var example: MembershipBenefit?
     @State private var confirmLifetimeUpgrade = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     private var isTransacting: Bool {
         switch membership.state {
         case .restoring, .purchasing: true
@@ -21,9 +20,6 @@ public struct MembershipBenefitsView: View {
         }
     }
     private var isLifetime: Bool { status.tier == .proLifetime }
-    private var usesInlineCheckout: Bool {
-        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact || !canShowStore
-    }
     private var canShowStore: Bool { legalLinks != nil && !membership.products.isEmpty }
 
     public init(controller: MembershipController? = nil, context: MembershipPaywallContext? = nil) {
@@ -32,29 +28,38 @@ public struct MembershipBenefitsView: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(spacing: NumiSpacing.s6) {
-                if let context {
-                    Text(NumiLocalized.string(context.messageKey))
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.accentDeep)
-                        .padding(NumiSpacing.s3)
-                        .frame(maxWidth: .infinity)
-                        .background(NumiPaper(fill: NumiColor.controlFill))
+        GeometryReader { geometry in
+            let compact = geometry.size.height < 670
+            ScrollView {
+                VStack(spacing: compact ? 8 : 13) {
+                    if let context {
+                        Text(NumiLocalized.string(context.messageKey))
+                            .font(NumiFont.bodySmall)
+                            .foregroundStyle(NumiColor.accentDeep)
+                            .padding(NumiSpacing.s3)
+                            .frame(maxWidth: .infinity)
+                            .background(NumiPaper(fill: NumiColor.controlFill))
+                    }
+                    MembershipCarousel(
+                        compact: compact,
+                        paused: example != nil || membership.messageKey != nil || confirmLifetimeUpgrade || isTransacting
+                    ) { example = $0 }
+                    if status.tier.isPro { membershipStatusSection }
+                    MembershipComparison(compact: compact)
+                    if !isLifetime {
+                        planSelector
+                        checkout
+                    } else {
+                        legalButtons
+                    }
+                    previewSection.padding(.top, NumiSpacing.s3)
                 }
-                MembershipPass(tier: status.tier) { example = $0 }
-                if case .proRecurring = status.tier { membershipStatusSection }
-                if !isLifetime {
-                    planSelector
-                    if usesInlineCheckout { checkout }
-                }
-                comparison
-                previewSection
-                if isLifetime { legalButtons }
+                .padding(.horizontal, compact ? 14 : NumiSpacing.s4)
+                .padding(.top, compact ? 4 : 8)
+                .padding(.bottom, NumiSpacing.s6)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, NumiSpacing.s4)
-            .padding(.top, NumiSpacing.s3)
-            .padding(.bottom, NumiSpacing.s6)
         }
         .background(NumiColor.surfacePage)
         .navigationTitle("")
@@ -62,21 +67,20 @@ public struct MembershipBenefitsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(NumiLocalized.string("membership.details.title"))
+                    .font(NumiFont.rounded(size: 20, weight: .bold))
+                    .foregroundStyle(NumiColor.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("membership.details.title")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button(NumiLocalized.string("membership.purchase.restore")) {
                     Task { await membership.restore() }
                 }
                 .disabled(membership.state.isBusy)
                 .accessibilityIdentifier("membership.restore")
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isLifetime && !usesInlineCheckout {
-                checkout
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.top, NumiSpacing.s2)
-                    .background(NumiColor.surfacePage.ignoresSafeArea(edges: .bottom))
-                    .overlay(alignment: .top) { NumiInsetDivider(leadingInset: 0, trailingInset: 0) }
             }
         }
         .numiSheet(item: $example) { benefit in
@@ -132,48 +136,27 @@ public struct MembershipBenefitsView: View {
     }
 
     private var planSelector: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            HStack(spacing: NumiSpacing.s2) {
-                Text(NumiLocalized.string("membership.plan.title")).numiSectionHeading()
-                Spacer(minLength: 0)
-                if membership.state == .loadingProducts {
-                    ProgressView().controlSize(.small)
-                } else if membership.productErrorKey != nil || selectedProduct == nil {
-                    Button {
-                        Task { await membership.loadProducts() }
-                    } label: {
-                        Label(NumiLocalized.string("membership.pass.retry"), picnicSymbol: "arrow.clockwise")
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.accentDeep)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(NumiPressStyle())
-                    .disabled(isTransacting)
-                    .accessibilityIdentifier("membership.products.retry")
+        let layout = dynamicTypeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(spacing: NumiSpacing.s2))
+            : AnyLayout(HStackLayout(spacing: NumiSpacing.s2))
+        return layout {
+            ForEach(MembershipPlan.allCases, id: \.self) { plan in
+                let price = membership.products.first(where: { $0.plan == plan })?.displayPrice
+                Button {
+                    withAnimation(NumiMotion.press(reduce: reduceMotion)) { selectedPlan = plan }
+                } label: {
+                    MembershipPlanCard(plan: plan, isSelected: selectedPlan == plan, price: price,
+                                       savings: plan == .yearlyPro ? yearlySavingsPercent : nil)
                 }
+                .buttonStyle(NumiPressStyle())
+                .accessibilityAddTraits(selectedPlan == plan ? [.isSelected] : [])
+                .accessibilityIdentifier("membership.plan.\(plan.rawValue)")
+                .disabled(isTransacting)
             }
-            .frame(minHeight: 44)
-            let layout = dynamicTypeSize >= .xxLarge
-                ? AnyLayout(VStackLayout(spacing: NumiSpacing.s2))
-                : AnyLayout(HStackLayout(spacing: NumiSpacing.s2))
-            layout {
-                ForEach(MembershipPlan.allCases, id: \.self) { plan in
-                    let price = membership.products.first(where: { $0.plan == plan })?.displayPrice
-                    Button { selectedPlan = plan } label: {
-                        MembershipPlanCard(
-                            plan: plan, isSelected: selectedPlan == plan, price: price,
-                            yearlySavingsPercent: plan == .yearlyPro ? yearlySavingsPercent : nil
-                        )
-                    }
-                    .buttonStyle(NumiPressStyle())
-                    .accessibilityAddTraits(selectedPlan == plan ? [.isSelected] : [])
-                    .accessibilityIdentifier("membership.plan.\(plan.rawValue)")
-                    .disabled(isTransacting)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(NumiLocalized.string("membership.plan.title"))
     }
 
     private var selectedProduct: MembershipProduct? {
@@ -212,37 +195,8 @@ public struct MembershipBenefitsView: View {
         .padding(.horizontal, NumiSpacing.s1)
     }
 
-    private var comparison: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(NumiLocalized.string("membership.comparison.title"))
-                .numiSectionHeading()
-                .padding(.bottom, NumiSpacing.s3)
-
-            if !dynamicTypeSize.isAccessibilitySize {
-                HStack {
-                    Text(NumiLocalized.string("membership.comparison.feature"))
-                    Spacer()
-                    Text(NumiLocalized.string("membership.comparison.free")).frame(width: 58)
-                    Text("Pro").frame(width: 58).foregroundStyle(NumiColor.accentDeep)
-                }
-                .font(NumiFont.rounded(size: 13, weight: .bold))
-                .foregroundStyle(NumiColor.textTertiary)
-                .padding(.bottom, NumiSpacing.s2)
-            }
-
-            ForEach(comparisonRows) { row in
-                MembershipComparisonRowView(row: row)
-                if row.id != comparisonRows.last?.id {
-                    NumiInsetDivider(leadingInset: 0, trailingInset: 0)
-                }
-            }
-        }
-        .padding(NumiSpacing.s4)
-        .numiCard()
-    }
-
     private var checkout: some View {
-        VStack(spacing: NumiSpacing.s2) {
+        VStack(spacing: NumiSpacing.s1) {
             Button {
                 if case .proRecurring = status.tier, selectedPlan == .lifetimePro {
                     confirmLifetimeUpgrade = true
@@ -252,11 +206,10 @@ public struct MembershipBenefitsView: View {
                 }
             } label: {
                 HStack {
-                    if isTransacting { ProgressView().tint(NumiColor.accentDeep) }
-                    Text(NumiLocalized.string(purchaseTitleKey))
-                    if canPurchase, let product = selectedProduct {
-                        Text(product.displayPrice)
+                    if isTransacting || (legalLinks != nil && membership.state == .loadingProducts) {
+                        ProgressView().tint(NumiColor.accentDeep)
                     }
+                    Text(purchaseTitle)
                 }
             }
             .buttonStyle(NumiActionStyle())
@@ -265,17 +218,46 @@ public struct MembershipBenefitsView: View {
 
             if legalLinks == nil {
                 Text(NumiLocalized.string("membership.commerce.legal.required"))
-            } else if let errorKey = membership.productErrorKey {
-                Text(NumiLocalized.string(errorKey))
-            } else {
-                Text(NumiLocalized.string(selectedPlan == .lifetimePro ? "membership.commerce.lifetime.note" : "membership.commerce.renewal.note"))
             }
-            legalButtons
+            if membership.state != .loadingProducts && selectedProduct == nil {
+                Button {
+                    Task { await membership.loadProducts() }
+                } label: {
+                    Label(NumiLocalized.string("membership.pass.retry"), picnicSymbol: "arrow.clockwise")
+                        .font(NumiFont.bodySmall)
+                        .foregroundStyle(NumiColor.accentDeep)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(NumiPressStyle())
+                .disabled(isTransacting)
+                .accessibilityIdentifier("membership.products.retry")
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: NumiSpacing.s3) {
+                    billingNote.fixedSize()
+                    legalButtons.fixedSize()
+                }
+                VStack(spacing: 0) {
+                    billingNote
+                    legalButtons
+                }
+            }
         }
         .font(NumiFont.caption)
         .foregroundStyle(NumiColor.textSecondary)
         .multilineTextAlignment(.center)
         .animation(NumiMotion.press(reduce: reduceMotion), value: selectedPlan)
+    }
+
+    @ViewBuilder private var billingNote: some View {
+        if let error = membership.productErrorKey {
+            Text(NumiLocalized.string(error))
+        } else if selectedPlan == .lifetimePro {
+            Text(NumiLocalized.string("membership.commerce.lifetime.note"))
+        } else {
+            Text(NumiLocalized.string("membership.offer.renewal"))
+        }
     }
 
     private var legalButtons: some View {
@@ -302,18 +284,32 @@ public struct MembershipBenefitsView: View {
         return true
     }
 
-    private var purchaseTitleKey: String {
-        if isTransacting { return "membership.commerce.processing" }
-        if status.tier == .proLifetime { return "membership.pro.active" }
-        if case .proRecurring(let plan, _) = status.tier, plan == selectedPlan { return "membership.commerce.current.plan" }
-        if legalLinks != nil && membership.state == .loadingProducts { return "membership.plan.price.pending" }
-        if !canShowStore || selectedProduct == nil { return "membership.pass.unavailable" }
-        return selectedPlan == .lifetimePro ? "membership.commerce.buy.lifetime" : "membership.purchase.start"
+    private var purchaseTitle: String {
+        if isTransacting { return NumiLocalized.string("membership.commerce.processing") }
+        if case .proRecurring(let plan, _) = status.tier, plan == selectedPlan {
+            return NumiLocalized.string("membership.commerce.current.plan")
+        }
+        if legalLinks != nil && membership.state == .loadingProducts {
+            return NumiLocalized.string("membership.plan.price.pending")
+        }
+        guard canShowStore, let product = selectedProduct else {
+            return NumiLocalized.string("membership.pass.unavailable")
+        }
+        return NumiLocalized.string("membership.offer.buy." + selectedPlan.rawValue, product.displayPrice)
     }
 
     private var membershipStatusSection: some View {
         VStack(spacing: NumiSpacing.s2) {
-            Text(NumiLocalized.string("membership.pro.active")).font(NumiFont.bodyStrong)
+            HStack {
+                PicnicIcon(name: "seal", size: 22)
+                Text(NumiLocalized.string(isLifetime ? "membership.plan.lifetime.term" : "membership.pro.active"))
+                    .font(NumiFont.bodyStrong)
+                if case .proRecurring(let plan, _) = status.tier {
+                    Text(NumiLocalized.string("membership.offer." + plan.rawValue))
+                        .font(NumiFont.bodySmall)
+                }
+            }
+            .accessibilityIdentifier("membership.pass.status")
             if case .proRecurring(_, let expiration) = status.tier {
                 if let expiration {
                     HStack {
@@ -350,21 +346,6 @@ public struct MembershipBenefitsView: View {
             return
         }
         openURL(url)
-    }
-
-    private var comparisonRows: [MembershipComparisonRow] {
-        [
-            .init(id: "ledgers", titleKey: "membership.comparison.ledgers", free: .text("membership.comparison.two"), pro: .text("membership.pass.unlimited")),
-            .init(id: "accounts", titleKey: "membership.comparison.accounts", free: .text("membership.comparison.twenty"), pro: .text("membership.pass.unlimited")),
-            .init(id: "subscriptions", titleKey: "membership.comparison.subscriptions", free: .text("membership.comparison.three"), pro: .text("membership.pass.unlimited")),
-            .init(id: "installments", titleKey: "membership.comparison.installments", free: .text("membership.comparison.two"), pro: .text("membership.pass.unlimited")),
-            .init(id: "premiumThemes", titleKey: "membership.comparison.themes", free: .text("membership.comparison.one")),
-            .init(id: "insightsReport", titleKey: "membership.comparison.insightsReport", free: .unavailable),
-            .init(id: "encryptedBackup", titleKey: "membership.comparison.encryptedBackup", free: .unavailable),
-            .init(id: "bookkeeping", titleKey: "membership.comparison.bookkeeping", free: .check),
-            .init(id: "dataExport", titleKey: "membership.comparison.dataExport", free: .check),
-            .init(id: "privacy", titleKey: "membership.comparison.privacy", free: .check)
-        ]
     }
 }
 
@@ -478,117 +459,109 @@ enum MembershipHeroPalette: Equatable {
     }
 }
 
-private struct MembershipPass: View {
-    let tier: MembershipTier
+private struct MembershipCarousel: View {
+    let compact: Bool
+    let paused: Bool
     let showExample: (MembershipBenefit) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduce
     @ObservedObject private var theme = NumiThemeController.shared
-    @State private var appeared = false
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var page: Int? = 0
+    @GestureState private var dragging = false
+    private let benefits = MembershipBenefit.included
 
-    private var caption: String {
-        switch tier {
-        case .free: "membership.pass.name"
-        case .proLifetime: "membership.plan.lifetime.term"
-        case .proRecurring(let plan, _): plan == .monthlyPro ? "membership.plan.monthly" : "membership.plan.yearly"
-        }
+    private var automaticPage: Int? {
+        guard phase == .active, !paused, !dragging, !reduceMotion, !voiceOver,
+              !typeSize.isAccessibilitySize else { return nil }
+        return page
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            cover
-            NumiInsetDivider(leadingInset: 15, trailingInset: 15)
-                .overlay {
-                    HStack {
-                        Circle().fill(NumiColor.surfacePage)
-                        Spacer()
-                        Circle().fill(NumiColor.surfacePage)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(benefits.indices, id: \.self) { index in
+                        slide(benefits[index])
+                            .containerRelativeFrame(.horizontal)
                     }
-                    .frame(height: 18)
-                    .padding(.horizontal, -9)
                 }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4),
-                                     count: typeSize.isAccessibilitySize ? 1 : (typeSize >= .xxLarge ? 2 : 4)),
-                      spacing: NumiSpacing.s2) {
-                ForEach(MembershipBenefit.included) { benefit in
-                    Button { showExample(benefit) } label: {
-                        VStack(spacing: 5) {
-                            NumiSymbol(systemName: benefit.icon, size: 34)
-                            Text(NumiLocalized.string("membership.pass." + benefit.id))
-                                .font(NumiFont.footnote.weight(.semibold))
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                        .contentShape(Rectangle())
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page, anchor: .center)
+            .simultaneousGesture(DragGesture().updating($dragging) { _, state, _ in state = true })
+            .task(id: automaticPage) {
+                guard let start = automaticPage else { return }
+                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                select((start + 1) % benefits.count)
+            }
+            HStack(spacing: 0) {
+                ForEach(benefits.indices, id: \.self) { index in
+                    Button { select(index) } label: {
+                        Capsule()
+                            .fill(NumiColor.textPrimary.opacity(page == index ? 0.85 : 0.24))
+                            .frame(width: page == index ? 17 : 5, height: 5)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(NumiPressStyle(orange: true))
-                    .accessibilityLabel(NumiLocalized.string(benefit.titleKey))
-                    .accessibilityHint(NumiLocalized.string("membership.demo.open"))
-                    .accessibilityIdentifier("membership.example." + benefit.id)
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityLabel(NumiLocalized.string(benefits[index].titleKey))
+                    .accessibilityValue(NumiLocalized.string("membership.benefit.pager.position",
+                                                           Int64(index + 1), Int64(benefits.count)))
+                    .accessibilityAddTraits(page == index ? [.isSelected] : [])
+                    .accessibilityIdentifier("membership.page." + benefits[index].id)
                 }
             }
-            .padding(NumiSpacing.s3)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(NumiLocalized.string("membership.benefits.title"))
+            .animation(NumiMotion.tab(reduce: reduceMotion), value: page)
+            .padding(.top, -16)
+            .padding(.bottom, -8)
         }
-        .background(NumiColor.surfaceCard)
-        .clipShape(NumiPaperShape(radius: NumiRadius.card))
-        .overlay(NumiPaperShape(radius: NumiRadius.card).strokeBorder(NumiColor.paperStroke).allowsHitTesting(false))
-        .onAppear { appeared = true }
+        .background(NumiPaper(fill: background, radius: NumiRadius.sheet))
     }
 
-    private var cover: some View {
-        let stacked = typeSize >= .xxLarge
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                Text(NumiLocalized.string("membership.details.title"))
-                    .font(NumiFont.rounded(size: 33, weight: .bold))
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                    .foregroundStyle(NumiColor.textPrimary)
-                    .overlay(alignment: .topTrailing) {
-                        PassCrown()
-                            .fill(NumiColor.passGold)
-                            .overlay(PassCrown().stroke(NumiColor.pupInk, style: StrokeStyle(lineWidth: 1.7, lineJoin: .round)))
-                            .frame(width: 27, height: 18)
-                            .rotationEffect(.degrees(12))
-                            .offset(x: -8, y: -15)
-                            .accessibilityHidden(true)
-                    }
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("membership.details.title")
-                HStack(spacing: 5) {
-                    PicnicIcon(name: tier.isPro ? "seal" : "flower", size: 18)
-                    Text(NumiLocalized.string(caption))
-                        .font(NumiFont.bodySmall.weight(.semibold))
+    private func select(_ index: Int) {
+        withAnimation(NumiMotion.tab(reduce: reduceMotion)) { page = index }
+    }
+
+    private var background: Color {
+        switch benefits[page ?? 0].palette {
+        case .violet: NumiColor.membershipPeach
+        case .mint: NumiColor.positiveBackground
+        case .teal: NumiColor.controlFill
+        default: NumiColor.sky
+        }
+    }
+
+    private func slide(_ benefit: MembershipBenefit) -> some View {
+        Button { showExample(benefit) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(NumiLocalized.string(benefit.titleKey))
+                        .font(NumiFont.rounded(size: compact ? 21 : 23, weight: .bold))
+                        .foregroundStyle(NumiColor.textPrimary)
+                    Spacer(minLength: 0)
+                    NumiSymbol(systemName: benefit.icon, size: compact ? 25 : 29)
                 }
-                .foregroundStyle(NumiColor.textPrimary)
-                .accessibilityIdentifier("membership.pass.status")
+                Text(NumiLocalized.string(benefit.detailKey))
+                    .font(NumiFont.bodySmall)
+                    .foregroundStyle(NumiColor.textSecondary)
+                PicnicArt.image(benefit.palette.scene)
+                    .resizable().scaledToFit()
+                    .frame(height: compact ? 86 : 130)
+                    .frame(maxWidth: .infinity)
             }
-            .padding(.leading, stacked ? 0 : NumiSpacing.s4)
-            .padding(.top, 26)
-            .padding(.bottom, stacked ? 0 : 36)
-            .frame(maxWidth: .infinity, alignment: stacked ? .center : .leading)
-            PicnicArt.image("scene2")
-                .resizable().scaledToFit()
-                .frame(maxWidth: stacked ? 150 : .infinity)
-                .padding(.trailing, stacked ? 0 : 6)
-                .padding(.top, 16)
-                .scaleEffect(appeared || reduce ? 1 : 0.88, anchor: .bottom)
-                .animation(NumiMotion.orange(reduce: reduce), value: appeared)
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isImage)
-                .accessibilityLabel(NumiLocalized.string("membership.pass.name"))
-                .accessibilityIdentifier("membership.hero.illustration")
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, compact ? 14 : 16)
+            .padding(.top, compact ? 9 : 14)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, minHeight: 148)
-        .background(alignment: .bottom) {
-            PicnicArt.image("meadow").resizable().frame(height: 62)
-                .opacity(theme.colorScheme == .dark ? 0.5 : 1)
-                .accessibilityHidden(true)
-        }
-        .background(NumiColor.sky)
+        .buttonStyle(NumiPressStyle(scale: 0.99))
+        .accessibilityHint(NumiLocalized.string("membership.demo.open"))
+        .accessibilityIdentifier("membership.example." + benefit.id)
     }
 }
 
@@ -611,14 +584,33 @@ private struct MembershipPlanCard: View {
     let plan: MembershipPlan
     let isSelected: Bool
     let price: String?
-    let yearlySavingsPercent: Int?
+    let savings: Int?
 
-    private var termKey: String {
-        switch plan {
-        case .monthlyPro: "membership.plan.monthly.term"
-        case .yearlyPro: "membership.plan.yearly.term"
-        case .lifetimePro: "membership.plan.lifetime.term"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 2) {
+                Text(NumiLocalized.string("membership.offer." + plan.rawValue))
+                    .font(NumiFont.bodySmall)
+                    .foregroundStyle(isSelected ? NumiColor.accentDeep : NumiColor.textSecondary)
+                Spacer(minLength: 0)
+                NumiSymbol(systemName: isSelected ? "checkmark.circle.fill" : "circle", size: 18)
+                    .foregroundStyle(isSelected ? NumiColor.accentDeep : NumiColor.textTertiary)
+            }
+            if let price {
+                Text(price)
+                    .font(NumiFont.rounded(size: 20, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            } else {
+                Text(NumiLocalized.string(billingKey))
+                    .font(NumiFont.rounded(size: 15, weight: .bold))
+            }
         }
+        .foregroundStyle(NumiColor.textPrimary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: 61, maxHeight: .infinity)
+        .numiChoice(selected: isSelected)
+        .accessibilityHint(savings.map { NumiLocalized.string("membership.plan.yearly.savings", $0) } ?? "")
     }
 
     private var billingKey: String {
@@ -628,129 +620,114 @@ private struct MembershipPlanCard: View {
         case .lifetimePro: "membership.commerce.once"
         }
     }
-
-    var body: some View {
-        VStack(spacing: NumiSpacing.s2) {
-            HStack(spacing: 4) {
-                if plan == .yearlyPro {
-                    Text(yearlySavingsPercent.map { NumiLocalized.string("membership.plan.yearly.savings", $0) }
-                         ?? NumiLocalized.string("membership.plan.yearly.badge"))
-                        .font(NumiFont.caption.weight(.bold))
-                        .foregroundStyle(NumiColor.accentDeep)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: 0)
-                NumiSymbol(systemName: isSelected ? "checkmark.circle.fill" : "circle", size: 20)
-                    .foregroundStyle(isSelected ? NumiColor.accentDeep : NumiColor.textTertiary)
-            }
-            Text(NumiLocalized.string(termKey))
-                .font(NumiFont.bodyStrong)
-                .foregroundStyle(NumiColor.textPrimary)
-            if let price {
-                Text(price)
-                    .font(NumiFont.title)
-                    .foregroundStyle(NumiColor.accentDeep)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
-            Text(NumiLocalized.string(billingKey))
-                .font(NumiFont.footnote)
-                .foregroundStyle(NumiColor.textSecondary)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, NumiSpacing.s2)
-        .padding(.vertical, NumiSpacing.s3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .numiChoice(selected: isSelected)
-    }
 }
 
-private struct MembershipComparisonRow: Identifiable {
-    enum Value { case check, unavailable, text(String) }
+struct MembershipComparisonRow: Identifiable {
     let id: String
+    let art: String
     let titleKey: String
-    let free: Value
-    var pro: Value = .check
+    let freeKey: String?
+    let proKey: String
+
+    static let highlights: [Self] = [
+        .init(id: "ledgers", art: "sticker28", titleKey: "membership.comparison.ledgers",
+              freeKey: "membership.comparison.two", proKey: "membership.pass.unlimited"),
+        .init(id: "accounts", art: "sticker22", titleKey: "membership.comparison.accounts",
+              freeKey: "membership.comparison.twenty", proKey: "membership.pass.unlimited"),
+        .init(id: "subscriptions", art: "sticker30", titleKey: "membership.comparison.subscriptions",
+              freeKey: "membership.comparison.three", proKey: "membership.pass.unlimited"),
+        .init(id: "installments", art: "credit", titleKey: "membership.comparison.installments",
+              freeKey: "membership.comparison.two", proKey: "membership.pass.unlimited"),
+        .init(id: "premiumThemes", art: "sticker18", titleKey: "membership.comparison.themes",
+              freeKey: "membership.comparison.one", proKey: "membership.offer.all"),
+        .init(id: "insightsReport", art: "sticker29", titleKey: "membership.offer.report",
+              freeKey: nil, proKey: "membership.offer.csv"),
+        .init(id: "encryptedBackup", art: "sticker19", titleKey: "membership.benefit.security.title",
+              freeKey: nil, proKey: "membership.offer.create")
+    ]
 }
 
-private struct MembershipComparisonRowView: View {
-    let row: MembershipComparisonRow
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+private struct MembershipComparison: View {
+    let compact: Bool
+    @ObservedObject private var theme = NumiThemeController.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var stacked: Bool { typeSize >= .xxLarge }
+    private var freeWidth: CGFloat { compact ? 70 : 78 }
+    private var proWidth: CGFloat { compact ? 82 : 87 }
+    private var freeLabel: String { NumiLocalized.string("membership.comparison.free") }
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                accessibilitySizeLayout
-            } else {
-                standardLayout
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text(NumiLocalized.string("membership.offer.benefits")).numiSectionHeading()
+                Spacer(minLength: 0)
+                if !stacked {
+                    Text(freeLabel)
+                        .font(NumiFont.rounded(size: 14, weight: .bold))
+                        .foregroundStyle(NumiColor.textSecondary)
+                        .frame(width: freeWidth)
+                    HStack(spacing: 4) {
+                        PassCrown()
+                            .fill(NumiColor.passGold)
+                            .overlay(PassCrown().stroke(NumiColor.pupInk, style: StrokeStyle(lineWidth: 2, lineJoin: .round)))
+                            .frame(width: 27, height: 18).scaleEffect(0.78)
+                            .accessibilityHidden(true)
+                        Text("Pro").font(NumiFont.bodyStrong)
+                    }
+                    .foregroundStyle(NumiColor.textPrimary)
+                    .frame(width: proWidth)
+                    .frame(minHeight: compact ? 29 : 32)
+                    .background(NumiColor.tabMark, in: UnevenRoundedRectangle(topLeadingRadius: 11, topTrailingRadius: 11))
+                }
+            }
+            ForEach(MembershipComparisonRow.highlights) { row in
+                NumiInsetDivider(leadingInset: 0, trailingInset: 0)
+                comparison(row)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilitySummary)
+        .padding(.leading, 12)
+        .padding(.trailing, 9)
+        .padding(.vertical, compact ? 6 : 9)
+        .numiCard()
     }
 
-    private var standardLayout: some View {
-        HStack(spacing: NumiSpacing.s2) {
-            Text(NumiLocalized.string(row.titleKey))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: NumiSpacing.s1)
-            value(row.free).frame(width: 58)
-            value(row.pro).frame(width: 58)
-        }
-        .padding(.vertical, NumiSpacing.s3)
-    }
-
-    private var accessibilitySizeLayout: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-            Text(NumiLocalized.string(row.titleKey))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
-            HStack(spacing: NumiSpacing.s4) {
-                comparisonStatus(title: NumiLocalized.string("membership.comparison.free"), value: row.free)
-                comparisonStatus(title: "Pro", value: row.pro)
+    private func comparison(_ row: MembershipComparisonRow) -> some View {
+        let free = row.freeKey.map { NumiLocalized.string($0) }
+        let freeDescription = free ?? NumiLocalized.string("membership.comparison.notIncluded")
+        let title = NumiLocalized.string(row.titleKey)
+        let pro = NumiLocalized.string(row.proKey)
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                             : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            HStack(spacing: 8) {
+                PicnicIcon(name: row.art, size: compact ? 22 : 25)
+                Text(title).font(NumiFont.rounded(size: compact ? 14 : 15))
+                    .foregroundStyle(NumiColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .padding(.vertical, NumiSpacing.s3)
-    }
-
-    private func comparisonStatus(title: String, value: MembershipComparisonRow.Value) -> some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s1) {
-            Text(title)
-                .font(NumiFont.caption)
-                .foregroundStyle(NumiColor.textTertiary)
-            self.value(value)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private func value(_ value: MembershipComparisonRow.Value) -> some View {
-        switch value {
-        case .check: availabilityIcon(isIncluded: true)
-        case .unavailable: availabilityIcon(isIncluded: false)
-        case .text(let key):
-            Text(NumiLocalized.string(key))
-                .font(NumiFont.footnote)
-                .foregroundStyle(key == "membership.pass.unlimited" ? NumiColor.accentDeep : NumiColor.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(stacked ? "\(freeLabel) · \(freeDescription)" : free ?? "—")
+                .font(NumiFont.bodySmall)
+                .foregroundStyle(NumiColor.textSecondary)
+                .frame(width: stacked ? nil : freeWidth)
+            Text(stacked ? "Pro · \(pro)" : pro)
+                .font(NumiFont.rounded(size: 14, weight: .bold))
+                .foregroundStyle(NumiColor.accentDeep)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: stacked ? nil : proWidth)
         }
-    }
-
-    private func availabilityIcon(isIncluded: Bool) -> some View {
-        NumiSymbol(systemName: isIncluded ? "checkmark.circle.fill" : "minus.circle.fill", size: 21)
-            .foregroundStyle(isIncluded ? NumiColor.accentDeep : NumiColor.textTertiary)
-    }
-
-    private var accessibilitySummary: String {
-        "\(NumiLocalized.string(row.titleKey)). \(NumiLocalized.string("membership.comparison.free")): \(valueDescription(row.free)). Pro: \(valueDescription(row.pro))"
-    }
-
-    private func valueDescription(_ value: MembershipComparisonRow.Value) -> String {
-        switch value {
-        case .check: NumiLocalized.string("membership.comparison.included")
-        case .unavailable: NumiLocalized.string("membership.comparison.notIncluded")
-        case .text(let key): NumiLocalized.string(key)
+        .padding(.vertical, stacked ? 10 : 3)
+        .frame(minHeight: compact ? 30 : 36)
+        .background(alignment: .trailing) {
+            if !stacked {
+                let radius: CGFloat = row.id == MembershipComparisonRow.highlights.last?.id ? 10 : 0
+                UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius)
+                    .fill(NumiColor.sky).frame(width: proWidth)
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title). \(freeLabel) \(freeDescription). Pro \(pro)")
+        .accessibilityIdentifier("membership.comparison." + row.id)
     }
 }

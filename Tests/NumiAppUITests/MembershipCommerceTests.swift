@@ -3,16 +3,46 @@ import NumiCore
 @testable import NumiAppUI
 
 final class MembershipCommerceTests: XCTestCase {
-    func testPassShowsOnlyIncludedShortcutsWithTranslatedLabels() {
+    func testCarouselShowsOnlyIncludedBenefitsWithTranslatedCopy() {
         NumiAppUILocalization.registerBundle()
         XCTAssertEqual(MembershipBenefit.included.map(\.id),
                        ["unlimitedOrganization", "scheduledBills", "premiumThemes", "encryptedBackup"])
         XCTAssertEqual(MembershipBenefit.previews.map(\.id),
                        ["currencyPreview", "cloudSyncPreview", "aiQuickRecordPreview"])
-        for benefit in MembershipBenefit.included {
-            let key = "membership.pass." + benefit.id
-            for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
-                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
+        for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            for benefit in MembershipBenefit.included {
+                for key in [benefit.titleKey, benefit.detailKey] {
+                    XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
+                }
+            }
+        }
+    }
+
+    func testComparisonHighlightsAndOfferPricesAreLocalized() {
+        NumiAppUILocalization.registerBundle()
+        let rows = MembershipComparisonRow.highlights
+        XCTAssertEqual(rows.map(\.id), ["ledgers", "accounts", "subscriptions", "installments",
+                                       "premiumThemes", "insightsReport", "encryptedBackup"])
+        let policy = MembershipPolicy.default
+        let limits = [policy.maxFreeLedgers, policy.maxFreeAccounts, policy.maxFreeSubscriptions, policy.maxFreeInstallments]
+        for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            let locale = Locale(identifier: language)
+            for (row, limit) in zip(rows, limits) {
+                let free = NumiLocalized.lookup(row.freeKey ?? "", locale: locale)
+                XCTAssertEqual(Int(free.filter(\.isNumber)), limit)
+                XCTAssertEqual(row.proKey, "membership.pass.unlimited")
+            }
+            for row in rows {
+                for key in [row.titleKey, row.freeKey, row.proKey].compactMap({ $0 }) {
+                    XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+                }
+            }
+            for plan in MembershipPlan.allCases {
+                let key = "membership.offer." + plan.rawValue
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+                let title = NumiLocalized.format("membership.offer.buy." + plan.rawValue,
+                                                  arguments: ["€12,90"], locale: locale)
+                XCTAssertTrue(title.contains("€12,90"))
             }
         }
     }

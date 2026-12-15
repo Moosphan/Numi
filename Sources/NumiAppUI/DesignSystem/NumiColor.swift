@@ -46,6 +46,10 @@ public enum NumiColor {
         return mix(base: surfacePage, overlay: accentPrimary, amount: isDark ? 0.14 : 0.22)
     }
 
+    static var membershipPeach: Color {
+        isPicnicDay ? hexColor("#FFE5D5") : mix(base: surfacePage, overlay: pupOrange, amount: isDark ? 0.14 : 0.2)
+    }
+
     private static var isPicnicDay: Bool {
         !isDark && palette == NumiTheme.default.light
     }
