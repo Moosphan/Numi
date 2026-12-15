@@ -49,6 +49,11 @@ public struct CSVImportReviewSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
+                    VStack(alignment: .leading, spacing: NumiSpacing.s2) {
+                        Text(context.ledger.localizedDisplayName).font(NumiFont.bodyStrong)
+                        Text(NumiLocalized.string("nm.import.totals", result.transactions.count, result.matches.count, result.errors.count))
+                            .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                     if document.wallet { walletSettings } else { mappingSection }
                     reviewMatches(result)
                     previewSection(result)
@@ -296,7 +301,7 @@ public struct CSVImportReviewSheet: View {
                     .font(NumiFont.bodySmall)
                     .foregroundStyle(NumiColor.textSecondary)
 
-                VStack(alignment: .leading, spacing: NumiSpacing.s2) {
+                LazyVStack(alignment: .leading, spacing: NumiSpacing.s2) {
                     ForEach(Array(preview.errors.enumerated()), id: \.offset) { _, error in
                         Text("#\(error.lineNumber) · \(localizedMessage(for: error))")
                             .font(NumiFont.footnote)

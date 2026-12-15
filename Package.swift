@@ -14,9 +14,13 @@ let package = Package(
         .library(name: "NumiPersistence", targets: ["NumiPersistence"]),
         .library(name: "NumiAppUI", targets: ["NumiAppUI"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.21")
+    ],
     targets: [
         .target(
             name: "NumiCore",
+            dependencies: ["ZIPFoundation"],
             path: "Sources/NumiCore",
             exclude: ["README.md"],
             resources: [
@@ -44,7 +48,7 @@ let package = Package(
         ),
         .testTarget(
             name: "NumiCoreTests",
-            dependencies: ["NumiCore"],
+            dependencies: ["NumiCore", "ZIPFoundation"],
             path: "Tests/NumiCoreTests"
         ),
         .testTarget(

@@ -8095,25 +8095,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 确认后替换账本，CSV 只追加选中的流水。"
+            "value": "JSON 确认后替换账本，CSV 和 XLSX 只追加确认的流水。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON replaces ledgers after confirmation. CSV adds only the selected records."
+            "value": "JSON replaces ledgers after confirmation. CSV and XLSX add confirmed records only."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 確認後取代帳本，CSV 只新增選取的交易。"
+            "value": "JSON 確認後取代帳本，CSV 和 XLSX 只新增確認的交易。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON は確認後に帳簿を置き換え、CSV は選択した取引のみを追加します。"
+            "value": "JSON は帳簿を置き換え、CSV と XLSX は確認済みの取引のみ追加します。"
           }
         }
       }

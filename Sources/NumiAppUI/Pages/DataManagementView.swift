@@ -37,6 +37,7 @@ public struct DataManagementView: View {
 
     @State private var showImportJSON = false
     @State private var showImportCSV = false
+    @State private var readingStatement = false
     @State private var showCSVImportReview = false
     @State private var csvImportDocument: CSVImportDocument?
     @State private var csvImportSnapshot: BookkeepingSnapshot?
@@ -81,6 +82,8 @@ public struct DataManagementView: View {
 
             NumiToastOverlay(message: $toast)
         }
+        .disabled(readingStatement)
+        .overlay { if readingStatement { ProgressView().padding(NumiSpacing.s4).numiCard() } }
         .sheet(item: $shareURL) { item in
 #if canImport(UIKit)
             NumiShareSheet(items: [item.url]) {
@@ -188,7 +191,7 @@ public struct DataManagementView: View {
                 .accessibilityIdentifier("io.import.csv")
                 .fileImporter(
                     isPresented: $showImportCSV,
-                    allowedContentTypes: [.commaSeparatedText]
+                    allowedContentTypes: [.commaSeparatedText, UTType(filenameExtension: "xlsx")].compactMap { $0 }
                 ) { result in
                     handleCSVImport(result)
                 }
@@ -311,36 +314,54 @@ public struct DataManagementView: View {
     }
 
     private func handleCSVImport(_ result: Result<URL, Error>) {
-        switch result {
-        case .success(let url):
+        guard case .success(let url) = result else {
+            if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
+                toast = NumiToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription), isError: true)
+            }
+            return
+        }
+        readingStatement = true
+        Task { @MainActor in
+            defer { readingStatement = false }
             do {
-                let accessing = url.startAccessingSecurityScopedResource()
-                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
-                    CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-                guard let csv = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb) else {
-                    throw CSVImportDocumentError.missingHeader
-                }
+                let document = try await Task.detached(priority: .userInitiated) {
+                    let accessing = url.startAccessingSecurityScopedResource()
+                    defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                    let xlsx = url.pathExtension.lowercased() == "xlsx"
+                    if xlsx, let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 20 * 1024 * 1024 {
+                        throw WalletWorkbookError.tooLarge
+                    }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    if xlsx { return try CSVImportDocument(walletWorkbook: data) }
+                    let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+                        CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+                    guard let csv = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb) else {
+                        throw CSVImportDocumentError.missingHeader
+                    }
+                    return try CSVImportDocument(csv: csv)
+                }.value
                 var snapshot = exportSnapshot()
                 // Also compare against deleted IDs, which remain reserved in the database.
                 if let csvComparisonRecords { snapshot.transactions = csvComparisonRecords() }
                 guard let targetLedger = CSVImportTargetLedger.resolve(
-                    currentLedgerID: currentLedgerID,
-                    from: snapshot.ledgers
+                    currentLedgerID: currentLedgerID, from: snapshot.ledgers
                 ) else {
                     toast = NumiToastMessage(NumiLocalized.string("io.import.csv.no.ledger"), isError: true)
                     return
                 }
-                csvImportDocument = try CSVImportDocument(csv: csv)
+                csvImportDocument = document
                 csvImportSnapshot = snapshot
                 csvImportLedger = targetLedger
                 showCSVImportReview = true
+            } catch WalletWorkbookError.tooLarge {
+                toast = NumiToastMessage(NumiLocalized.string("nm.xlsx.limit"), isError: true)
+            } catch WalletWorkbookError.ambiguous {
+                toast = NumiToastMessage(NumiLocalized.string("nm.xlsx.multiple"), isError: true)
             } catch {
-                toast = NumiToastMessage(NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription), isError: true)
+                let message = url.pathExtension.lowercased() == "xlsx" ? NumiLocalized.string("nm.xlsx.failed")
+                    : NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription)
+                toast = NumiToastMessage(message, isError: true)
             }
-        case .failure(let error):
-            toast = NumiToastMessage(NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription), isError: true)
         }
     }
 

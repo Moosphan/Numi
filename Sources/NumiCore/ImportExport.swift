@@ -259,14 +259,18 @@ public struct CSVImportDocument: Equatable, Sendable {
 
     public let wallet: Bool
     public let skipped: [CSVImportError]
+    init(wallet normalized: WalletCSV) {
+        headers = normalized.headers
+        rows = normalized.rows
+        wallet = true
+        skipped = normalized.skipped
+    }
+
     public init(csv: String) throws {
         let records = try Self.parseRecords(csv.replacingOccurrences(of: "\r\n", with: "\n")
             .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}")))
         if let normalized = WalletCSV(records) {
-            headers = normalized.headers
-            rows = normalized.rows
-            wallet = true
-            skipped = normalized.skipped
+            self = Self(wallet: normalized)
             return
         }
         wallet = false

@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "nm.import.totals": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "可导入 %lld · 重复或冲突 %lld · 待核对 %lld"}}, "en": {"stringUnit": {"state": "translated", "value": "Ready %lld · Matches %lld · Review %lld"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "可匯入 %lld · 重複或衝突 %lld · 待核對 %lld"}}, "ja": {"stringUnit": {"state": "translated", "value": "取込可能 %lld · 重複候補 %lld · 要確認 %lld"}}}},
+    "nm.xlsx.failed": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请使用未加密的微信或支付宝原始 XLSX 账单。"}}, "en": {"stringUnit": {"state": "translated", "value": "Choose an unencrypted WeChat Pay or Alipay XLSX export."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請使用未加密的微信或支付寶原始 XLSX 帳單。"}}, "ja": {"stringUnit": {"state": "translated", "value": "暗号化されていない WeChat Pay または Alipay の XLSX 明細を選んでください。"}}}},
+    "nm.xlsx.multiple": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "发现多张账单，请每次只保留一张账单表。"}}, "en": {"stringUnit": {"state": "translated", "value": "Keep one statement sheet per file."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "發現多張帳單，請每次只保留一張帳單表。"}}, "ja": {"stringUnit": {"state": "translated", "value": "明細シートを1ファイルに1枚だけ残してください。"}}}},
+    "nm.xlsx.limit": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账单过大，请按月导出后分别导入。"}}, "en": {"stringUnit": {"state": "translated", "value": "The statement is too large. Export one month at a time."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳單過大，請按月匯出後分別匯入。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ファイルが大きすぎます。月別に書き出してください。"}}}},
     "nm.widget.blocked": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已启用隐私锁或隐藏金额，小组件暂不展示账本数据。"}}, "en": {"stringUnit": {"state": "translated", "value": "App lock or hidden amounts currently keep widget data private."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已啟用隱私鎖或隱藏金額，小工具暫不顯示帳本資料。"}}, "ja": {"stringUnit": {"state": "translated", "value": "ロックまたは金額非表示のため、帳簿データは表示されません。"}}}},
     "nm.widget.info": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "显示当前账本的支出、预算及近期扣款。"}}, "en": {"stringUnit": {"state": "translated", "value": "Show spending, budget and upcoming payments for this ledger."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "顯示目前帳本的支出、預算及近期扣款。"}}, "ja": {"stringUnit": {"state": "translated", "value": "現在の帳簿の支出、予算、引き落とし予定を表示します。"}}}},
     "nm.widget.title": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "桌面小组件显示金额"}}, "en": {"stringUnit": {"state": "translated", "value": "Show amounts in widgets"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "桌面小工具顯示金額"}}, "ja": {"stringUnit": {"state": "translated", "value": "ウィジェットに金額を表示"}}}},
@@ -10489,10 +10493,10 @@
     "io.import.csv": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "从 CSV 导入" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Import from CSV" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "從 CSV 匯入" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "CSVからインポート" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导入账单" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Import statements" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "匯入帳單" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "明細を読み込む" } }
       }
     },
     "io.import.csv.confirm": {
@@ -10507,10 +10511,10 @@
     "io.import.csv.desc": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "映射字段、预览有效记录并导入" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Map fields, preview valid records, and import" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "對應欄位、預覽有效記錄並匯入" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "項目を対応付け、有効な記録を確認してインポート" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "支持 CSV 和微信、支付宝 XLSX，核对后再入账" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Review CSV and WeChat Pay or Alipay XLSX before importing" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "支援 CSV 和微信、支付寶 XLSX，核對後再入帳" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "CSV と WeChat Pay・Alipay の XLSX を確認して取り込みます" } }
       }
     },
     "io.import.csv.errors": {
@@ -10752,25 +10756,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 确认后替换账本，CSV 只追加选中的流水。"
+            "value": "JSON 确认后替换账本，CSV 和 XLSX 只追加确认的流水。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON replaces ledgers after confirmation. CSV adds only the selected records."
+            "value": "JSON replaces ledgers after confirmation. CSV and XLSX add confirmed records only."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 確認後取代帳本，CSV 只新增選取的交易。"
+            "value": "JSON 確認後取代帳本，CSV 和 XLSX 只新增確認的交易。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON は確認後に帳簿を置き換え、CSV は選択した取引のみを追加します。"
+            "value": "JSON は帳簿を置き換え、CSV と XLSX は確認済みの取引のみ追加します。"
           }
         }
       }
