@@ -53,16 +53,9 @@ public struct NumiAmountKeypad: View {
                         } label: {
                             keyLabel(key)
                                 .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(keyBackground(key))
-                                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                                .shadow(
-                                    color: keyShadowColor(key),
-                                    radius: keyShadowRadius(key),
-                                    x: 0,
-                                    y: keyShadowYOffset(key)
-                                )
+                                .background(NumiPaper(fill: keyStyle(for: key) == .dateAccent ? NumiColor.tabMark : NumiColor.surfaceCardSubtle))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle(scale: 0.91))
                         .accessibilityIdentifier("keypad.\(accessibilityKeyName(key))")
                         .accessibilityValue(accessibilityValue(for: key))
                     }
@@ -74,8 +67,9 @@ public struct NumiAmountKeypad: View {
     @ViewBuilder
     private func keyLabel(_ key: String) -> some View {
         if key == "delete.left" {
-            Image(systemName: key)
-                .font(.system(size: 20, weight: .semibold))
+            PicnicIcon(name: "erase", size: 28)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(Image(systemName: "delete.left")))
         } else if key == resolvedDateShortcutTitle {
             HStack(spacing: 3) {
                 Text(key)
@@ -83,43 +77,15 @@ public struct NumiAmountKeypad: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
                 if showsDateAccessoryIcon(for: key) {
-                    Image(systemName: dateAccessorySystemImage)
-                        .font(.system(size: 12, weight: .semibold))
+                    NumiSymbol(systemName: dateAccessorySystemImage, size: 18)
                 }
             }
             .frame(maxWidth: .infinity)
+        } else if key == "." || Int(key) != nil {
+            NumiHandwrittenDigit(value: key)
         } else {
-            Text(key)
-                .font(NumiFont.bodyStrong)
+            Text(key).font(NumiFont.title).foregroundStyle(NumiColor.textPrimary)
         }
-    }
-
-    private func keyBackground(_ key: String) -> Color {
-        switch keyStyle(for: key) {
-        case .neutral:
-            return neutralKeyBackground
-        case .accent:
-            return NumiColor.controlFillStrong.opacity(0.72)
-        case .dateAccent:
-            return NumiColor.controlFill
-        }
-    }
-
-    private func keyShadowColor(_ key: String) -> Color {
-        switch keyStyle(for: key) {
-        case .neutral:
-            return .black.opacity(0.035)
-        case .accent, .dateAccent:
-            return .clear
-        }
-    }
-
-    private func keyShadowRadius(_ key: String) -> CGFloat {
-        keyStyle(for: key) == .neutral ? 6 : 0
-    }
-
-    private func keyShadowYOffset(_ key: String) -> CGFloat {
-        keyStyle(for: key) == .neutral ? 2 : 0
     }
 
     func keyStyle(for key: String) -> KeyStyle {
@@ -130,14 +96,6 @@ public struct NumiAmountKeypad: View {
             return .neutral
         }
         return .neutral
-    }
-
-    private var neutralKeyBackground: Color {
-        #if canImport(UIKit)
-        return Color(uiColor: .systemGray6)
-        #else
-        return Color.gray.opacity(0.12)
-        #endif
     }
 
     func showsDateAccessoryIcon(for key: String) -> Bool {
@@ -154,7 +112,7 @@ public struct NumiAmountKeypad: View {
         if showsDateAccessoryIcon(for: key) {
             return NumiFont.bodyStrong
         }
-        return .system(size: 15, weight: .semibold)
+        return NumiFont.rounded(size: 15, weight: .semibold)
     }
 
     private func handle(_ key: String) {
@@ -208,5 +166,16 @@ public struct NumiAmountKeypad: View {
             return style
         }
         return "\(style)|shortcut.\(resolvedDateShortcutAccessibilityKey)"
+    }
+}
+
+struct NumiHandwrittenDigit: View {
+    let value: String
+
+    var body: some View {
+        PicnicArt.image(value == "." ? "digitdot" : "digit" + value)
+            .renderingMode(.template).resizable().scaledToFit()
+            .frame(width: 23, height: 28).foregroundStyle(NumiColor.textPrimary)
+            .accessibilityElement(children: .ignore).accessibilityLabel(value)
     }
 }

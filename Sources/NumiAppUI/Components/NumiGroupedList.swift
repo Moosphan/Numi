@@ -20,18 +20,11 @@ public struct NumiGroupedCard<Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(NumiColor.separator.opacity(0.55), lineWidth: 0.5)
-            )
-            .shadow(color: .black.opacity(0.035), radius: 12, x: 0, y: 5)
+        .numiCard()
     }
 }
 
 public struct NumiInsetDivider: View {
-    @Environment(\.displayScale) private var displayScale
 
     private let leadingInset: CGFloat
     private let trailingInset: CGFloat
@@ -45,9 +38,14 @@ public struct NumiInsetDivider: View {
     }
 
     public var body: some View {
-        Rectangle()
-            .fill(NumiColor.separator)
-            .frame(height: 1 / max(displayScale, 1))
+        GeometryReader { proxy in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0))
+                path.addLine(to: CGPoint(x: proxy.size.width, y: 0))
+            }
+            .stroke(NumiColor.textPrimary.opacity(0.17), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+        }
+        .frame(height: 1)
             .padding(.leading, leadingInset)
             .padding(.trailing, trailingInset)
             .accessibilityHidden(true)

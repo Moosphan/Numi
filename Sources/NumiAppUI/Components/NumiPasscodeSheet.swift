@@ -54,8 +54,8 @@ public struct NumiPasscodeSheet: View {
             VStack(spacing: NumiSpacing.s2) {
                 // Header
                 VStack(spacing: NumiSpacing.s2) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 28, weight: .medium))
+                    NumiSymbol(systemName: "lock.fill", size: 22)
+                        .font(NumiFont.rounded(size: 28, weight: .medium))
                         .foregroundStyle(NumiColor.accentDeep)
 
                     Text(stepSubtitle)
@@ -108,12 +108,12 @@ public struct NumiPasscodeSheet: View {
                         Button {
                             deleteDigit()
                         } label: {
-                            Image(systemName: "delete.left")
-                                .font(.system(size: 24, weight: .medium))
+                            NumiSymbol(systemName: "delete.left", size: 22)
+                                .font(NumiFont.rounded(size: 24, weight: .medium))
                                 .foregroundStyle(NumiColor.textPrimary)
                                 .frame(width: 72, height: 72)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle())
                         .disabled(currentInput.isEmpty)
                         .accessibilityIdentifier("sheet.passcode.delete")
                     }
@@ -175,14 +175,11 @@ public struct NumiPasscodeSheet: View {
         Button {
             addDigit(number)
         } label: {
-            Text(number)
-                .font(.system(size: 26, weight: .medium))
-                .foregroundStyle(NumiColor.textPrimary)
+            NumiHandwrittenDigit(value: number)
                 .frame(width: 64, height: 64)
-                .background(NumiColor.surfaceCard)
-                .clipShape(Circle())
+                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 19))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .disabled(isInputFull)
         .accessibilityIdentifier("sheet.passcode.key.\(number)")
     }
@@ -302,8 +299,8 @@ public struct NumiLockScreen: View {
                 .ignoresSafeArea()
 
             VStack(spacing: NumiSpacing.s4) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 48, weight: .medium))
+                NumiSymbol(systemName: "lock.fill", size: 22)
+                    .font(NumiFont.rounded(size: 48, weight: .medium))
                     .foregroundStyle(NumiColor.textSecondary)
 
                 Text(NumiLocalized.string("security.app.locked"))
@@ -354,12 +351,12 @@ public struct NumiLockScreen: View {
                                         error = nil
                                     }
                                 } label: {
-                                    Image(systemName: "delete.left")
-                                        .font(.system(size: 24, weight: .medium))
+                                    NumiSymbol(systemName: "delete.left", size: 22)
+                                        .font(NumiFont.rounded(size: 24, weight: .medium))
                                         .foregroundStyle(NumiColor.textPrimary)
                                         .frame(width: 72, height: 72)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(NumiPressStyle())
                                 .disabled(passcode.isEmpty)
                             }
                         }
@@ -374,7 +371,7 @@ public struct NumiLockScreen: View {
                             } label: {
                                 HStack {
                                     Image(systemName: biometricIcon)
-                                        .font(.system(size: 20, weight: .medium))
+                                        .font(NumiFont.rounded(size: 20, weight: .medium))
                                     Text(biometricTitle)
                                         .font(NumiFont.bodyStrong)
                                 }
@@ -383,7 +380,7 @@ public struct NumiLockScreen: View {
                                 .background(NumiColor.accentDeep)
                                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(NumiPressStyle())
                         }
 
                         if lockMethod == "passcode" || lockMethod == "both" {
@@ -394,16 +391,15 @@ public struct NumiLockScreen: View {
                             } label: {
                                 HStack {
                                     Image(systemName: "key.fill")
-                                        .font(.system(size: 20, weight: .medium))
+                                        .font(NumiFont.rounded(size: 20, weight: .medium))
                                     Text(NumiLocalized.string("security.passcode.unlock"))
                                         .font(NumiFont.bodyStrong)
                                 }
                                 .foregroundStyle(NumiColor.textPrimary)
                                 .frame(width: 200, height: 48)
-                                .background(NumiColor.surfaceCard)
-                                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                                .numiCard()
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(NumiPressStyle())
                         }
 
                         if lockMethod == "biometric" {
@@ -416,7 +412,7 @@ public struct NumiLockScreen: View {
                                     .font(NumiFont.bodySmall)
                                     .foregroundStyle(NumiColor.textSecondary)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(NumiPressStyle())
                         }
                     }
                 }
@@ -446,14 +442,11 @@ public struct NumiLockScreen: View {
         Button {
             addDigit(number)
         } label: {
-            Text(number)
-                .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(NumiColor.textPrimary)
+            NumiHandwrittenDigit(value: number)
                 .frame(width: 72, height: 72)
-                .background(NumiColor.surfaceCard)
-                .clipShape(Circle())
+                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 19))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .disabled(passcode.count >= 6)
     }
 

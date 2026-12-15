@@ -16,5 +16,9 @@ public enum NumiRadius {
     public static let md: CGFloat = 12
     public static let lg: CGFloat = 14
     public static let xl: CGFloat = 16
+    public static let tab: CGFloat = 9
+    public static let rail: CGFloat = 13
+    public static let field: CGFloat = 14
+    public static let card: CGFloat = 20
     public static let sheet: CGFloat = 24
 }

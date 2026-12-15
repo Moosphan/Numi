@@ -4,9 +4,8 @@ import UIKit
 #endif
 import NumiCore
 
-/// Renders a category icon from either the Thiings asset catalog or SF Symbols.
-/// Automatically detects format: names containing "." are treated as SF Symbols,
-/// others are loaded from the asset catalog.
+/// Built-in categories use the picnic drawings. Preserve other asset names and SF Symbols
+/// so previously customized categories can still display their original artwork.
 public struct CategoryIconView: View {
     private let iconName: String
     private let size: CGFloat
@@ -24,9 +23,15 @@ public struct CategoryIconView: View {
 
     public var body: some View {
         Group {
-            if isSystemIcon {
+            if let name = PicnicArt.categories[iconName] {
+                PicnicIcon(name: name, size: size * 0.86)
+                    .frame(width: size, height: size)
+            } else if let name = PicnicArt.symbols[iconName] {
+                PicnicIcon(name: name, size: size * 0.68)
+                    .frame(width: size, height: size)
+            } else if isSystemIcon {
                 Image(systemName: iconName)
-                    .font(.system(size: size * 0.5, weight: .medium))
+                    .font(NumiFont.rounded(size: size * 0.5, weight: .medium))
                     .frame(width: size, height: size)
             } else if let image = loadPlatformImage() {
                 platformImage(image)
@@ -37,7 +42,7 @@ public struct CategoryIconView: View {
             } else {
                 // 回退：显示系统图标
                 Image(systemName: "questionmark.circle")
-                    .font(.system(size: size * 0.4, weight: .medium))
+                    .font(NumiFont.rounded(size: size * 0.4, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(width: size, height: size)
             }
@@ -102,5 +107,36 @@ extension CategoryIconView {
     /// Create from a `Category` model.
     public init(category: NumiCore.Category, size: CGFloat) {
         self.init(iconName: category.icon, size: size)
+    }
+}
+
+struct NumiCategoryGrid: View {
+    let categories: [NumiCore.Category]
+    var selectedID: UUID? = nil
+    let select: (NumiCore.Category) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NumiSpacing.s3), count: 4),
+                  spacing: NumiSpacing.s4) {
+            ForEach(categories) { category in
+                let selected = selectedID == category.id
+                Button { select(category) } label: {
+                    VStack(spacing: NumiSpacing.s2) {
+                        CategoryIconView(category: category, size: 53)
+                        Text(category.localizedDisplayName)
+                            .font(NumiFont.footnote)
+                            .foregroundStyle(NumiColor.textPrimary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if selected { NumiPaper(fill: NumiColor.tabMark).padding(-4) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(NumiPressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("category.\(category.id.uuidString)")
+            }
+        }
     }
 }

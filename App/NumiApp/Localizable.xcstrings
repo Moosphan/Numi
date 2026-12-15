@@ -8849,25 +8849,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击右下角记录账单，这里会按日期整理最近的流水。"
+            "value": "点击底部的「+」记录账单，这里会按日期整理最近的流水。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the button at the bottom right to record. Recent transactions will be organized by date here."
+            "value": "Tap + at the bottom to add a transaction. Recent transactions will be organized by date here."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點擊右下角記錄帳單，這裡會按日期整理最近的流水。"
+            "value": "點擊底部的「+」記錄帳單，這裡會按日期整理最近的流水。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "右下のボタンから記録を追加すると、最近の取引が日付ごとにここに整理されます。"
+            "value": "画面下の「+」から記録を追加すると、最近の取引が日付ごとにここに整理されます。"
           }
         }
       }

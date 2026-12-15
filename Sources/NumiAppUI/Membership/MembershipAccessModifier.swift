@@ -55,7 +55,7 @@ private struct MembershipPaywallSheetModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $context) { context in
+            .numiSheet(item: $context) { context in
                 NavigationStack {
                     MembershipBenefitsView(context: context)
                         .toolbar {

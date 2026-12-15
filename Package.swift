@@ -35,6 +35,8 @@ let package = Package(
             exclude: ["Assets/ThiingsIcons/README.md"],
             resources: [
                 .process("Assets/ThiingsIcons.xcassets"),
+                .process("Assets/Picnic"),
+                .copy("Assets/Fonts"),
                 .copy("Assets/ThiingsIcons/Icons"),
                 .copy("Assets/ThiingsIcons/manifest.json"),
                 .process("Localizable.xcstrings")

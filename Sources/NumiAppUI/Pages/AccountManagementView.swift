@@ -49,7 +49,7 @@ public struct AccountManagementView: View {
 
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     Text(NumiLocalized.string("account.section"))
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(NumiFont.rounded(size: 18, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
 
                     VStack(spacing: 0) {
@@ -63,15 +63,13 @@ public struct AccountManagementView: View {
                             } label: {
                                 accountRow(account)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(NumiPressStyle())
                             if account.id != visibleRows.last?.id {
                                 Divider().padding(.leading, 36 + NumiSpacing.s3)
                             }
                         }
                     }
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    .numiCard()
                 }
             }
             .padding(.horizontal, NumiSpacing.s5)
@@ -89,37 +87,28 @@ public struct AccountManagementView: View {
                 Button {
                     startCreatingAccount()
                 } label: {
-                    Image(systemName: "plus")
+                    NumiSymbol(systemName: "plus", size: 22)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel(NumiLocalized.string("account.add"))
                 .accessibilityIdentifier("action.addAccount")
             }
         }
-        .sheet(item: $editingDraft) { draft in
+        .numiSheet(item: $editingDraft) { draft in
             AccountFormView(draft: draft) { savedDraft in
                 save(savedDraft)
             }
         }
         .membershipPaywall(context: $membershipPaywallContext)
-        .confirmationDialog(
-            NumiLocalized.string("record.delete.confirm"),
-            isPresented: Binding(
-                get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: pendingDelete
-        ) { account in
-            Button(NumiLocalized.string("common.delete"), role: .destructive) {
-                onDelete?(account)
-                pendingDelete = nil
+        .numiPrompt(
+            NumiLocalized.string("account.delete.confirm"),
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            message: pendingDelete?.localizedDisplayName,
+            confirm: NumiLocalized.string("common.delete"), destructive: true,
+            action: { [pendingDelete] in
+                if let account = pendingDelete { onDelete?(account) }
             }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {
-                pendingDelete = nil
-            }
-        } message: { account in
-            Text(NumiLocalized.string( "record.deleted.msg"))
-        }
+        )
         .onChange(of: accounts) { _, newValue in
             localAccounts = newValue
         }
@@ -154,9 +143,7 @@ public struct AccountManagementView: View {
         }
         .padding(NumiSpacing.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+        .numiCard()
     }
 
     private func startCreatingAccount() {
@@ -198,8 +185,8 @@ public struct AccountManagementView: View {
 
     private func accountRow(_ account: Account) -> some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: iconName(for: account.type))
-                .font(.system(size: 17, weight: .semibold))
+            NumiSymbol(systemName: iconName(for: account.type), size: 22)
+                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .foregroundStyle(NumiColor.toolbarIcon)
                 .frame(width: 36, height: 36)
                 .background(NumiColor.surfaceCardSubtle)
@@ -208,7 +195,7 @@ public struct AccountManagementView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: NumiSpacing.s1) {
                     Text(account.localizedDisplayName)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(NumiFont.rounded(size: 17, weight: .medium))
                         .foregroundStyle(NumiColor.textPrimary)
 
                     if isAccountHidden(account.id) {
@@ -256,6 +243,7 @@ public struct AccountManagementView: View {
             } label: {
                 Label(NumiLocalized.string("common.edit"), systemImage: "square.and.pencil")
             }
+            .accessibilityIdentifier("action.editAccount")
 
             Button {
                 let nextHidden = !isAccountHidden(account.id)
@@ -265,6 +253,7 @@ public struct AccountManagementView: View {
                 Label(isAccountHidden(account.id) ? NumiLocalized.string( "category.show") : NumiLocalized.string( "category.hide"),
                       systemImage: isAccountHidden(account.id) ? "eye" : "eye.slash")
             }
+            .accessibilityIdentifier("action.visibilityAccount")
 
             Divider()
 
@@ -441,9 +430,9 @@ private struct AccountFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 Section {
-                    TextField("account.name", text: $draft.name)
+                    TextField(NumiLocalized.string("account.name"), text: $draft.name)
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
@@ -458,11 +447,11 @@ private struct AccountFormView: View {
                     }
                     .accessibilityIdentifier("picker.accountType")
                 } header: {
-                    Text(NumiLocalized.string("account.info"))
+                    Text(NumiLocalized.string("account.info")).numiSectionHeading()
                 }
 
                 Section {
-                    TextField("account.current.balance", text: $draft.balanceText)
+                    TextField(NumiLocalized.string("account.current.balance"), text: $draft.balanceText)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
@@ -498,7 +487,7 @@ private struct AccountFormView: View {
                         accessibilityIdentifier: "toggle.accountHidden"
                     )
                 } header: {
-                    Text(NumiLocalized.string("account.balance"))
+                    Text(NumiLocalized.string("account.balance")).numiSectionHeading()
                 } footer: {
                     Text(NumiLocalized.string("account.balance.adjust.desc"))
                 }
@@ -568,12 +557,12 @@ private struct AccountFormView: View {
                 }
                 Spacer()
                 Toggle(title, isOn: isOn)
-                    .labelsHidden()
+                    .toggleStyle(NumiSwitchStyle(showsLabel: false))
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 
@@ -611,6 +600,7 @@ private struct AccountFormView: View {
 // MARK: - AccountDetailView
 
 struct AccountDetailView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     let account: Account
@@ -635,7 +625,6 @@ struct AccountDetailView: View {
 
     /// 初始金额 = 当前余额 - 收入 + 支出
     private var initialBalance: Money {
-        let code = account.balance.currencyCode
         var result = account.balance
         // 减去收入
         for tx in transactions where tx.type == .income {
@@ -681,8 +670,8 @@ struct AccountDetailView: View {
                 // 账户信息卡片
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     HStack(spacing: NumiSpacing.s3) {
-                        Image(systemName: iconName)
-                            .font(.system(size: 24, weight: .semibold))
+                        NumiSymbol(systemName: iconName, size: 34)
+                            .font(NumiFont.rounded(size: 24, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                             .frame(width: 48, height: 48)
                             .background(NumiColor.surfaceCardSubtle)
@@ -705,71 +694,28 @@ struct AccountDetailView: View {
                         Text(privacyAmountDisplayPolicy.display(account.balance))
                             .font(NumiFont.amountLarge)
                             .foregroundStyle(NumiColor.textPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.5)
                             .monospacedDigit()
                     }
 
                     Divider()
 
-                    HStack(spacing: NumiSpacing.s4) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(NumiLocalized.string("account.initial.amount"))
-                                .font(NumiFont.caption)
-                                .foregroundStyle(NumiColor.textTertiary)
-                            Text(privacyAmountDisplayPolicy.display(initialBalance))
-                                .font(NumiFont.bodyStrong)
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .monospacedDigit()
-                        }
-
-                        Spacer()
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(NumiLocalized.string("account.total.expense"))
-                                .font(NumiFont.caption)
-                                .foregroundStyle(NumiColor.textTertiary)
-                            Text(privacyAmountDisplayPolicy.display(expenseTotal))
-                                .font(NumiFont.bodyStrong)
-                                .foregroundStyle(NumiColor.expenseText)
-                                .monospacedDigit()
-                        }
-
-                        Spacer()
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(NumiLocalized.string("account.total.income"))
-                                .font(NumiFont.caption)
-                                .foregroundStyle(NumiColor.textTertiary)
-                            Text(privacyAmountDisplayPolicy.display(incomeTotal))
-                                .font(NumiFont.bodyStrong)
-                                .foregroundStyle(NumiColor.incomeText)
-                                .monospacedDigit()
-                        }
-                    }
-
-                    HStack(spacing: NumiSpacing.s4) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(NumiLocalized.string("account.transaction.count"))
-                                .font(NumiFont.caption)
-                                .foregroundStyle(NumiColor.textTertiary)
-                            Text("\(transactions.count)")
-                                .font(NumiFont.bodyStrong)
-                                .foregroundStyle(NumiColor.textPrimary)
-                        }
-
-                        Spacer()
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2),
+                              alignment: .leading, spacing: NumiSpacing.s3) {
+                        metric("account.initial.amount", privacyAmountDisplayPolicy.display(initialBalance))
+                        metric("account.transaction.count", String(transactions.count))
+                        metric("account.total.expense", privacyAmountDisplayPolicy.display(expenseTotal), color: NumiColor.expenseText)
+                        metric("account.total.income", privacyAmountDisplayPolicy.display(incomeTotal), color: NumiColor.incomeText)
                     }
                 }
                 .padding(NumiSpacing.s5)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                .numiCard()
 
                 // 最近交易记录
                 if !transactions.isEmpty {
                     VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                         Text(NumiLocalized.string("account.recent.transactions"))
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(NumiColor.textSecondary)
+                            .numiSectionHeading()
 
                         VStack(spacing: 0) {
                             ForEach(Array(transactions.prefix(20).enumerated()), id: \.element.id) { index, tx in
@@ -779,9 +725,7 @@ struct AccountDetailView: View {
                                 }
                             }
                         }
-                        .background(NumiColor.surfaceCard)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                        .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                        .numiCard()
                     }
                 }
             }
@@ -796,6 +740,21 @@ struct AccountDetailView: View {
         .modifier(LargeTitleNavigationChrome())
     }
 
+    private func metric(_ key: String, _ value: String, color: Color = NumiColor.textPrimary) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(NumiLocalized.string(key))
+                .font(NumiFont.caption)
+                .foregroundStyle(NumiColor.textSecondary)
+            Text(value)
+                .font(NumiFont.bodyStrong.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     private func transactionRow(_ tx: NumiCore.Transaction) -> some View {
         let category = categories.first { $0.id == tx.categoryID }
         let isIncome = tx.type == .income
@@ -803,7 +762,7 @@ struct AccountDetailView: View {
         let balance = balanceSnapshots[tx.id]
 
         return HStack(spacing: NumiSpacing.s3) {
-            CategoryIconView(iconName: category?.icon ?? "ellipsis.circle", size: 36)
+            CategoryIconView(iconName: tx.type == .transfer ? "arrow.left.arrow.right" : category?.icon ?? "ellipsis.circle", size: 36)
                 .foregroundStyle(NumiColor.textPrimary)
                 .background(NumiColor.surfaceCardSubtle)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -812,19 +771,13 @@ struct AccountDetailView: View {
                 Text(category?.localizedDisplayName ?? (tx.type == .transfer ? NumiLocalized.string( "record.transfer") : NumiLocalized.string( "other.fallback")))
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
-                HStack(spacing: NumiSpacing.s1) {
-                    Text(dateFormatter.string(from: tx.occurredAt))
-                    if !tx.note.isEmpty {
-                        Text("·")
-                        Text(tx.note)
-                    }
-                }
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textTertiary)
-                .lineLimit(1)
+                Text(dateFormatter.string(from: tx.occurredAt) + (tx.note.isEmpty ? "" : " · " + tx.note))
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.textSecondary)
+                    .lineLimit(2)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text(privacyAmountDisplayPolicy.display(tx.amount, prefix: prefix))
@@ -838,6 +791,9 @@ struct AccountDetailView: View {
                         .monospacedDigit()
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .layoutPriority(1)
         }
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, 12)

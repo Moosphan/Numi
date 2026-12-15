@@ -1,6 +1,7 @@
 import SwiftUI
 
 public struct NumiToastView: View {
+    @ObservedObject private var theme = NumiThemeController.shared
     let message: String
     let isError: Bool
 
@@ -10,14 +11,22 @@ public struct NumiToastView: View {
     }
 
     public var body: some View {
-        Text(message)
-            .font(NumiFont.bodySmall)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(isError ? Color.red.opacity(0.9) : Color.green.opacity(0.9))
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
+        HStack(spacing: NumiSpacing.s2) {
+            if isError {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(NumiColor.negativeText)
+            } else {
+                PicnicIcon(name: "check", size: 18)
+                    .foregroundStyle(NumiColor.positiveText)
+            }
+            Text(message).font(NumiFont.bodySmall)
+                .foregroundStyle(NumiColor.textPrimary)
+        }
+        .padding(.horizontal, NumiSpacing.s4)
+        .padding(.vertical, NumiSpacing.s3)
+        .background(NumiPaper(fill: isError ? NumiColor.negativeBackground : NumiColor.surfaceCard, strong: true))
+        .padding(.horizontal, NumiSpacing.s4)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -53,6 +62,40 @@ public struct ToastContainer<Content: View>: View {
         withAnimation { showToast = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             withAnimation { showToast = false }
+        }
+    }
+}
+
+struct NumiToastMessage: Identifiable {
+    let id = UUID()
+    let text: String
+    let isError: Bool
+
+    init(_ text: String, isError: Bool = false) {
+        self.text = text
+        self.isError = isError
+    }
+}
+
+struct NumiToastOverlay: View {
+    @Binding var message: NumiToastMessage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack {
+            Spacer()
+            if let message {
+                NumiToastView(message: message.text, isError: message.isError)
+                    .padding(.bottom, 100)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: message?.id)
+        .task(id: message?.id) {
+            guard let id = message?.id else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            if message?.id == id { message = nil }
         }
     }
 }

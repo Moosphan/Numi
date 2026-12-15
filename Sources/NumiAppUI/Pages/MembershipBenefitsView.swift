@@ -51,19 +51,20 @@ public struct MembershipBenefitsView: View {
             await membership.start()
             if membership.products.isEmpty { await membership.loadProducts() }
         }
-        .alert(NumiLocalized.string("membership.details.title"), isPresented: Binding(
-            get: { membership.messageKey != nil },
-            set: { if !$0 { membership.messageKey = nil } }
-        )) {
-            Button(NumiLocalized.string("common.ok"), role: .cancel) {}
-        } message: {
-            Text(NumiLocalized.string(membership.messageKey ?? "membership.details.title"))
-        }
-        .confirmationDialog(NumiLocalized.string("membership.commerce.lifetime.warning"), isPresented: $confirmLifetimeUpgrade, titleVisibility: .visible) {
-            Button(NumiLocalized.string("membership.commerce.buy.lifetime")) {
-                Task { await membership.purchase(.lifetimePro) }
-            }
-        }
+        .numiPrompt(
+            NumiLocalized.string("membership.details.title"),
+            isPresented: Binding(
+                get: { membership.messageKey != nil },
+                set: { if !$0 { membership.messageKey = nil } }
+            ),
+            message: NumiLocalized.string(membership.messageKey ?? "membership.details.title")
+        )
+        .numiPrompt(
+            NumiLocalized.string("membership.commerce.lifetime.warning"),
+            isPresented: $confirmLifetimeUpgrade,
+            confirm: NumiLocalized.string("membership.commerce.buy.lifetime"),
+            action: { Task { await membership.purchase(.lifetimePro) } }
+        )
         .accessibilityIdentifier("membership.benefits.scroll")
     }
 
@@ -103,7 +104,7 @@ public struct MembershipBenefitsView: View {
                             .frame(width: 36, height: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityLabel("\(NumiLocalized.string(benefit.titleKey)). \(NumiLocalized.string("membership.benefit.pager.position", Int64(index + 1), Int64(benefits.count)))")
                     .accessibilityAddTraits(selectedBenefitPage == index ? [.isSelected] : [])
                 }
@@ -142,7 +143,7 @@ public struct MembershipBenefitsView: View {
                         yearlySavingsPercent: plan == .yearlyPro ? yearlySavingsPercent : nil
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityAddTraits(selectedPlan == plan ? [.isSelected] : [])
                 .accessibilityIdentifier("membership.plan.\(plan.rawValue)")
                 .disabled(membership.state.isBusy)
@@ -180,7 +181,7 @@ public struct MembershipBenefitsView: View {
                 Text(NumiLocalized.string("membership.comparison.free")).frame(width: 58)
                 Text("Pro").frame(width: 58)
             }
-            .font(NumiFont.footnote.weight(.semibold))
+            .font(NumiFont.rounded(size: 13, weight: .bold))
             .foregroundStyle(NumiColor.textTertiary)
             .padding(.bottom, NumiSpacing.s2)
 
@@ -192,8 +193,7 @@ public struct MembershipBenefitsView: View {
             }
         }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private var purchaseDock: some View {
@@ -219,16 +219,9 @@ public struct MembershipBenefitsView: View {
                     if membership.state.isBusy { ProgressView().tint(NumiColor.accentDeep) }
                     Text(NumiLocalized.string(purchaseTitleKey))
                 }
-                    .font(NumiFont.bodyStrong)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, NumiSpacing.s4)
-                    .foregroundStyle(NumiColor.onControlFillStrong)
-                    .background(NumiColor.controlFillStrong)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                    .shadow(color: NumiColor.accentDeep.opacity(0.09), radius: 8, y: 4)
             }
+            .buttonStyle(NumiActionStyle())
             .disabled(!canPurchase)
-            .opacity(canPurchase || membership.state.isBusy ? 1 : 0.55)
             .accessibilityIdentifier("membership.purchase")
 
             Text(NumiLocalized.string(selectedPlan == .lifetimePro ? "membership.commerce.lifetime.note" : "membership.commerce.renewal.note"))
@@ -442,15 +435,12 @@ enum MembershipHeroPalette: Equatable {
         }
     }
 
-    var colors: [Color] {
+    var scene: String {
         switch self {
-        case .violet: [Color(red: 0.96, green: 0.94, blue: 0.99), Color(red: 0.88, green: 0.86, blue: 0.96)]
-        case .sunset: [Color(red: 1.00, green: 0.96, blue: 0.89), Color(red: 0.98, green: 0.88, blue: 0.79)]
-        case .mint: [Color(red: 0.94, green: 0.98, blue: 0.93), Color(red: 0.82, green: 0.93, blue: 0.87)]
-        case .sky: [Color(red: 0.93, green: 0.98, blue: 1.00), Color(red: 0.80, green: 0.91, blue: 0.99)]
-        case .teal: [Color(red: 0.91, green: 0.99, blue: 0.97), Color(red: 0.76, green: 0.92, blue: 0.91)]
-        case .indigo: [Color(red: 0.94, green: 0.95, blue: 1.00), Color(red: 0.82, green: 0.87, blue: 0.99)]
-        case .coral: [Color(red: 1.00, green: 0.95, blue: 0.91), Color(red: 1.00, green: 0.84, blue: 0.78)]
+        case .violet, .sky: "scene2"
+        case .sunset, .coral: "scene0"
+        case .mint, .indigo: "scene1"
+        case .teal: "scene3"
         }
     }
 
@@ -474,25 +464,13 @@ private struct MembershipBenefitPagerCard: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: NumiRadius.sheet, style: .continuous)
-                .fill(LinearGradient(colors: benefit.palette.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-
-            Circle()
-                .fill(.white.opacity(0.32))
-                .frame(width: 190, height: 190)
-                .offset(x: 136, y: -104)
-
-            Circle()
-                .fill(.white.opacity(0.20))
-                .frame(width: 130, height: 130)
-                .offset(x: -142, y: 110)
-
+            NumiPaper(fill: NumiColor.sky, radius: NumiRadius.sheet)
             content
         }
         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.sheet, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: NumiRadius.sheet, style: .continuous)
-                .stroke(benefit.palette.ink.opacity(0.06), lineWidth: 1)
+                .stroke(NumiColor.textPrimary.opacity(0.06), lineWidth: 1)
         }
     }
 
@@ -500,37 +478,39 @@ private struct MembershipBenefitPagerCard: View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             HStack {
                 Image(systemName: benefit.icon)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(benefit.palette.ink)
+                    .font(NumiFont.rounded(size: 13, weight: .bold))
+                    .foregroundStyle(NumiColor.textPrimary)
                     .frame(width: 26, height: 26)
                     .background(badgeBackground)
                     .clipShape(Circle())
                 Spacer()
                 Text(badgeTitle)
-                    .font(NumiFont.footnote.weight(.semibold))
-                    .foregroundStyle(benefit.palette.ink)
+                    .font(NumiFont.rounded(size: 13, weight: .bold))
+                    .foregroundStyle(NumiColor.textPrimary)
                     .padding(.horizontal, NumiSpacing.s2)
                     .padding(.vertical, NumiSpacing.s1)
-                    .background(.white.opacity(0.65))
+                    .background(NumiColor.tabMark)
                     .clipShape(Capsule())
             }
 
             Text(NumiLocalized.string(benefit.titleKey))
-                .font(.system(.title2, design: .rounded, weight: .bold))
-                .foregroundStyle(benefit.palette.ink)
+                .font(NumiFont.title)
+                .foregroundStyle(NumiColor.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(NumiLocalized.string(benefit.detailKey))
-                .font(.subheadline)
-                .foregroundStyle(benefit.palette.ink.opacity(0.85))
+                .font(NumiFont.bodySmall)
+                .foregroundStyle(NumiColor.textPrimary.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Image(benefit.palette.illustration, bundle: .module)
+            PicnicArt.image(benefit.palette.scene)
                 .resizable()
                 .renderingMode(.original)
                 .scaledToFit()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityHidden(true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel(NumiLocalized.string(benefit.titleKey))
                 .accessibilityIdentifier("membership.hero.illustration")
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -706,7 +686,7 @@ private struct MembershipComparisonRowView: View {
 
     private func availabilityIcon(isIncluded: Bool) -> some View {
         Image(systemName: isIncluded ? "checkmark.circle.fill" : "minus.circle.fill")
-            .font(.system(size: 18, weight: .semibold))
+            .font(NumiFont.rounded(size: 18, weight: .semibold))
             .foregroundStyle(isIncluded ? NumiColor.accentPrimary : NumiColor.textTertiary.opacity(0.55))
     }
 

@@ -65,13 +65,25 @@ public struct CSVImportReviewSheet: View {
                 }
             }
         }
-        .alert(NumiLocalized.string("io.import.csv.template.save.title"), isPresented: $showsTemplateNameEditor) {
-            TextField("io.import.csv.template.save.placeholder", text: $templateName)
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-            Button(NumiLocalized.string("io.import.csv.template.save")) {
-                saveTemplate()
+        .numiSheet(isPresented: $showsTemplateNameEditor) {
+            NumiBottomSheet(
+                title: NumiLocalized.string("io.import.csv.template.save.title"),
+                dismissTitle: NumiLocalized.string("common.cancel"),
+                onDismiss: { showsTemplateNameEditor = false }
+            ) {
+                VStack(spacing: NumiSpacing.s4) {
+                    TextField(NumiLocalized.string("io.import.csv.template.save.placeholder"), text: $templateName)
+                        .textFieldStyle(NumiTextFieldStyle())
+                    Button(NumiLocalized.string("io.import.csv.template.save")) {
+                        saveTemplate()
+                        showsTemplateNameEditor = false
+                    }
+                    .buttonStyle(NumiActionStyle())
+                    .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(NumiSpacing.s4)
             }
-            .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .presentationDetents([.height(240), .large])
         }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
@@ -107,8 +119,7 @@ public struct CSVImportReviewSheet: View {
                     }
                 }
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+            .numiCard()
         }
     }
 
@@ -153,8 +164,8 @@ public struct CSVImportReviewSheet: View {
 
             if preview.containsForeignCurrency(comparedTo: context.ledger.currencyCode) {
                 HStack(alignment: .top, spacing: NumiSpacing.s3) {
-                    Image(systemName: "arrow.left.arrow.right.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
+                        .font(NumiFont.rounded(size: 18, weight: .semibold))
                         .foregroundStyle(NumiColor.expenseText)
 
                     VStack(alignment: .leading, spacing: 3) {
@@ -202,8 +213,7 @@ public struct CSVImportReviewSheet: View {
                     }
                 }
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+            .numiCard()
         }
     }
 
@@ -224,8 +234,7 @@ public struct CSVImportReviewSheet: View {
                 }
                 .padding(NumiSpacing.s4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                .numiCard()
             }
         }
     }

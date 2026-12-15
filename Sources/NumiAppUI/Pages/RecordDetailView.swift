@@ -82,8 +82,7 @@ public struct RecordDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(NumiSpacing.s5)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private var detailRows: some View {
@@ -98,8 +97,7 @@ public struct RecordDetailView: View {
             }
             detailRow(title: NumiLocalized.string( "record.note"), value: transaction.note.isEmpty ? NumiLocalized.string( "common.none") : transaction.note)
         }
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private func detailRow(title: String, value: String) -> some View {

@@ -3,8 +3,8 @@ import NumiCore
 
 public struct ThemeSelectionView: View {
     @Environment(\.colorScheme) private var systemColorScheme
-    @AppStorage("app.theme.id") private var themeID = NumiTheme.default.id
-    @AppStorage("app.colorSchemeMode") private var colorSchemeMode: ColorSchemeMode = .system
+    @AppStorage(NumiAppearancePreferences.themeKey, store: NumiAppearancePreferences.store) private var themeID = NumiTheme.default.id
+    @AppStorage(NumiAppearancePreferences.modeKey, store: NumiAppearancePreferences.store) private var colorSchemeMode: ColorSchemeMode = .system
     @ObservedObject private var themeController = NumiThemeController.shared
     @ObservedObject private var membership = MembershipController.shared
     @State private var membershipPaywallContext: MembershipPaywallContext?
@@ -38,38 +38,11 @@ public struct ThemeSelectionView: View {
     private var appearanceSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             Text(NumiLocalized.string("theme.appearance.mode"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
-            HStack(spacing: 0) {
-                ForEach(ColorSchemeMode.allCases) { mode in
-                    let isSelected = colorSchemeMode == mode
-                    Button {
-                        colorSchemeMode = mode
-                    } label: {
-                        HStack(spacing: NumiSpacing.s1) {
-                            Image(systemName: mode.icon)
-                                .font(.system(size: 14, weight: .medium))
-                            Text(mode.displayName)
-                                .font(isSelected ? NumiFont.bodyStrong : NumiFont.body)
-                        }
-                        .foregroundStyle(isSelected ? .white : NumiColor.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(NumiColor.accentDeep)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
+            NumiTabs(selection: $colorSchemeMode, values: ColorSchemeMode.allCases, prefix: "mode.") {
+                $0.displayName
             }
-            .padding(4)
-            .background(NumiColor.surfaceCard)
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.04), radius: 6, x: 0, y: 2)
         }
     }
 
@@ -78,8 +51,7 @@ public struct ThemeSelectionView: View {
     private var themeSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("theme.style"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             VStack(spacing: 0) {
                 ForEach(Array(NumiTheme.allCases.enumerated()), id: \.element.id) { index, theme in
@@ -98,7 +70,7 @@ public struct ThemeSelectionView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: NumiSpacing.s2) {
                                     Text(theme.displayName)
-                                        .font(.system(size: 17, weight: .medium))
+                                        .font(NumiFont.rounded(size: 17, weight: .medium))
                                         .foregroundStyle(NumiColor.textPrimary)
                                     if theme.id != NumiTheme.default.id {
                                         themeBadge("Pro")
@@ -113,12 +85,10 @@ public struct ThemeSelectionView: View {
                             }
                             Spacer()
                             if isSelected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(NumiColor.accentDeep)
+                                NumiCheck(selected: true)
                             } else if isLocked {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 16, weight: .semibold))
+                                PicnicIcon(name: "sticker19", size: 22)
+                                    .font(NumiFont.rounded(size: 16, weight: .semibold))
                                     .foregroundStyle(NumiColor.textTertiary)
                                     .accessibilityIdentifier("theme.locked.\(theme.id)")
                             }
@@ -129,7 +99,7 @@ public struct ThemeSelectionView: View {
                         .background(NumiColor.surfaceCard)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityIdentifier("theme.\(theme.id)")
                     .accessibilityValue(themeAccessibilityValue(
                         isSelected: isSelected,
@@ -144,9 +114,7 @@ public struct ThemeSelectionView: View {
                     }
                 }
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+            .numiCard()
 
             Text(NumiLocalized.string("theme.switch.desc"))
                 .font(NumiFont.footnote)

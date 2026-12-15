@@ -43,12 +43,9 @@ public struct AddRecordView: View {
 
     private var header: some View {
         HStack {
-            Picker(NumiLocalized.string("record.type"), selection: $selectedType) {
-                Text(NumiLocalized.string("record.expense")).tag(TransactionType.expense).accessibilityIdentifier("transactionType.expense")
-                Text(NumiLocalized.string("record.income")).tag(TransactionType.income).accessibilityIdentifier("transactionType.income")
-                Text(NumiLocalized.string("record.transfer")).tag(TransactionType.transfer).accessibilityIdentifier("transactionType.transfer")
-            }
-            .pickerStyle(.segmented)
+            NumiTabs(selection: $selectedType, values: [.expense, .income, .transfer], prefix: "transactionType.") {
+                NumiLocalized.string("record." + $0.rawValue)
+            }.accessibilityElement(children: .contain)
             .accessibilityIdentifier("picker.transactionType")
         }
         .padding(NumiSpacing.s5)
@@ -58,8 +55,8 @@ public struct AddRecordView: View {
         Group {
             if selectedType == .transfer {
                 VStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "arrow.left.arrow.right.circle.fill")
-                        .font(.system(size: 42, weight: .semibold))
+                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
+                        .font(NumiFont.rounded(size: 42, weight: .semibold))
                         .foregroundStyle(NumiColor.accentDeep)
                     Text(NumiLocalized.string("record.transfer.title"))
                         .font(NumiFont.bodyStrong)
@@ -94,7 +91,7 @@ public struct AddRecordView: View {
                                         .lineLimit(1)
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(NumiPressStyle())
                             .accessibilityLabel(category.localizedDisplayName)
                             .accessibilityAddTraits(category.id == selectedCategoryID ? [.isSelected] : [])
                             .accessibilityIdentifier("category.\(category.id.uuidString)")
@@ -180,30 +177,23 @@ public struct AddRecordView: View {
 
     private var noteField: some View {
         HStack(spacing: NumiSpacing.s2) {
-            Image(systemName: "note.text")
-                .font(.system(size: 16, weight: .semibold))
+            NumiSymbol(systemName: "note.text", size: 22)
+                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
-            TextField("record.note", text: $note)
+            TextField(NumiLocalized.string("record.note"), text: $note)
+                .textFieldStyle(NumiTextFieldStyle())
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($isNoteFocused)
                 .accessibilityIdentifier("input.addRecordNote")
             if !note.isEmpty {
-                Button {
-                    note = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(NumiColor.textTertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("action.clearAddRecordNote")
+                NumiClearFieldButton(text: $note)
+                    .accessibilityIdentifier("action.clearAddRecordNote")
             }
         }
         .padding(.horizontal, NumiSpacing.s4)
         .frame(minHeight: 44)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .numiCard()
         .padding(.horizontal, NumiSpacing.s4)
     }
 
@@ -220,7 +210,7 @@ public struct AddRecordView: View {
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
                     .foregroundStyle(NumiColor.textPrimary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("action.saveAndContinue")
 
             Button {
@@ -233,7 +223,7 @@ public struct AddRecordView: View {
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
                     .foregroundStyle(NumiColor.textPrimary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("action.saveRecord")
         }
         .padding(.horizontal, NumiSpacing.s4)

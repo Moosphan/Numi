@@ -28,20 +28,14 @@ public struct CategoryManagementView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                Picker(NumiLocalized.string("category.type"), selection: $selectedKind) {
-                    Text(NumiLocalized.string("record.expense"))
-                        .tag(CategoryKind.expense)
-                        .accessibilityIdentifier("categoryKind.expense")
-                    Text(NumiLocalized.string("record.income"))
-                        .tag(CategoryKind.income)
-                        .accessibilityIdentifier("categoryKind.income")
-                }
-                .pickerStyle(.segmented)
+                NumiTabs(selection: $selectedKind, values: [.expense, .income], prefix: "categoryKind.") {
+                    NumiLocalized.string("record." + $0.rawValue)
+                }.accessibilityElement(children: .contain)
                 .accessibilityIdentifier("picker.categoryKind")
 
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     Text(selectedKind == .expense ? NumiLocalized.string( "category.expense") : NumiLocalized.string( "category.income"))
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(NumiFont.rounded(size: 18, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
 
                     VStack(spacing: 0) {
@@ -52,9 +46,7 @@ public struct CategoryManagementView: View {
                             }
                         }
                     }
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    .numiCard()
 
                     Text(NumiLocalized.string( "category.hide.desc"))
                         .font(NumiFont.footnote)
@@ -77,14 +69,16 @@ public struct CategoryManagementView: View {
                 Button {
                     showAddSheet = true
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
+                    NumiSymbol(systemName: "plus", size: 22)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                        .font(NumiFont.rounded(size: 16, weight: .semibold))
                         .foregroundStyle(NumiColor.accentDeep)
                 }
+                .accessibilityLabel(NumiLocalized.string("category.add"))
                 .accessibilityIdentifier("button.addCategory")
             }
         }
-        .sheet(isPresented: $showAddSheet) {
+        .numiSheet(isPresented: $showAddSheet) {
             NavigationStack {
                 AddCategorySheet(
                     kind: selectedKind,
@@ -96,7 +90,6 @@ public struct CategoryManagementView: View {
                 )
             }
             .presentationDetents([.large])
-            .presentationCornerRadius(28)
         }
         .onChange(of: categories) { _, newValue in
             localCategories = newValue
@@ -118,7 +111,7 @@ public struct CategoryManagementView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(category.localizedDisplayName)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(NumiFont.rounded(size: 17, weight: .medium))
                     .foregroundStyle(NumiColor.textPrimary)
                 Text(isCategoryHidden(category.id) ? NumiLocalized.string( "category.hidden") : NumiLocalized.string( "category.show.in.record"))
                     .font(NumiFont.footnote)
@@ -137,7 +130,9 @@ public struct CategoryManagementView: View {
                     }
                 )
             )
-            .labelsHidden()
+            .toggleStyle(NumiSwitchStyle(showsLabel: false))
+            .accessibilityLabel(category.localizedDisplayName)
+            .accessibilityIdentifier("toggle.category.\(category.id.uuidString)")
             .tint(NumiColor.accentPrimary)
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -163,7 +158,6 @@ public struct CategoryManagementView: View {
                 }
             }
         }
-        .accessibilityIdentifier("toggle.category.\(category.id.uuidString)")
     }
 
     private func isCategoryHidden(_ categoryID: UUID) -> Bool {
@@ -288,65 +282,27 @@ private struct AddCategorySheet: View {
                 // 分类名称
                 VStack(alignment: .leading, spacing: NumiSpacing.s2) {
                     Text(NumiLocalized.string("category.name.label"))
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textSecondary)
+                        .numiSectionHeading()
 
-                    VStack(spacing: 0) {
-                        HStack(spacing: NumiSpacing.s3) {
-                            Text(NumiLocalized.string("category.name.label"))
-                                .font(NumiFont.body)
-                                .foregroundStyle(NumiColor.textPrimary)
-                            Spacer()
-                            TextField("category.name.placeholder", text: $name)
-                                .font(NumiFont.body)
-                                .multilineTextAlignment(.trailing)
-                                .autocorrectionDisabled()
-#if os(iOS)
-                                .textInputAutocapitalization(.never)
-#endif
-                        }
-                        .padding(.horizontal, NumiSpacing.s4)
-                        .frame(minHeight: 48)
-                    }
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    TextField(NumiLocalized.string("category.name.placeholder"), text: $name)
+                        .textFieldStyle(NumiTextFieldStyle())
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("input.categoryName")
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
                 }
 
                 // 图标选择
                 VStack(alignment: .leading, spacing: NumiSpacing.s2) {
                     Text(NumiLocalized.string("category.select.icon"))
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textSecondary)
+                        .numiSectionHeading()
 
-                    // 分类 Tab - 大圆角胶囊 segment
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            ForEach(categoryNames, id: \.self) { cat in
-                                let isSelected = selectedCategory == cat
-                                Button {
-                                    selectedCategory = cat
-                                } label: {
-                                    Text(displayName(for: cat))
-                                        .font(NumiFont.body)
-                                        .foregroundStyle(isSelected ? .white : NumiColor.textSecondary)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            Group {
-                                                if isSelected {
-                                                    Capsule().fill(NumiColor.accentDeep)
-                                                }
-                                            }
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
+                        NumiTabs(selection: $selectedCategory, values: categoryNames, prefix: "icon.group.") {
+                            displayName(for: $0)
                         }
-                        .padding(4)
-                        .background(NumiColor.surfaceCard)
-                        .clipShape(Capsule())
-                        .shadow(color: .black.opacity(0.04), radius: 6, x: 0, y: 2)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
 
                     // 图标网格
@@ -360,9 +316,7 @@ private struct AddCategorySheet: View {
                     }
                     .padding(NumiSpacing.s3)
                     .animation(nil, value: selectedCategory)
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    .numiCard()
                 }
             }
             .padding(.horizontal, NumiSpacing.s5)
@@ -405,6 +359,6 @@ private struct IconCell: View {
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
     }
 }

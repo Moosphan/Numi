@@ -37,8 +37,6 @@ public struct NumiRecordRow: View {
     public var body: some View {
         HStack(spacing: NumiSpacing.s3) {
             CategoryIconView(iconName: iconName, size: style == .grouped ? NumiGroupedListMetrics.groupedIconFrame : 36)
-                .background(NumiColor.surfaceCardSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
 
             VStack(alignment: .leading, spacing: NumiSpacing.s1) {
                 Text(categoryName)
@@ -46,8 +44,8 @@ public struct NumiRecordRow: View {
                     .foregroundStyle(NumiColor.textPrimary)
                 if let secondaryText {
                     Text(secondaryText)
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textTertiary)
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
                         .lineLimit(2)
                 }
             }
@@ -55,15 +53,15 @@ public struct NumiRecordRow: View {
             Spacer(minLength: NumiSpacing.s3)
 
             Text(amountText)
-                .font(NumiFont.body.monospacedDigit())
+                .font(NumiFont.bodyStrong.monospacedDigit())
                 .foregroundStyle(amountColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
                 .accessibilityIdentifier(amountAccessibilityIdentifier)
         }
         .padding(.horizontal, style == .grouped ? NumiGroupedListMetrics.rowHorizontalPadding : 14)
-        .padding(.vertical, style == .grouped ? 12 : 14)
-        .frame(minHeight: style == .grouped ? 80 : nil)
+        .padding(.vertical, style == .grouped ? 8 : 12)
+        .frame(minHeight: style == .grouped ? 66 : nil)
         .background(rowBackground)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)
@@ -111,7 +109,7 @@ public struct NumiRecordRow: View {
         case .expense:
             return NumiColor.textPrimary
         case .income:
-            return NumiColor.textPrimary
+            return NumiColor.incomeText
         case .transfer:
             return NumiColor.textPrimary
         }

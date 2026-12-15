@@ -39,8 +39,7 @@ public struct DataManagementView: View {
     @State private var hasImportRecoveryPoint: Bool
     @State private var showRestoreRecoveryConfirmation = false
     @State private var shareURL: ShareableURL?
-    @State private var toastMessage: String?
-    @State private var showToast = false
+    @State private var toast: NumiToastMessage?
 
     public init(
         exportSnapshot: @escaping () -> BookkeepingSnapshot,
@@ -73,33 +72,23 @@ public struct DataManagementView: View {
             .navigationTitle(NumiLocalized.string("io.title"))
             .modifier(LargeTitleNavigationChrome())
 
-            // Toast
-            if showToast, let msg = toastMessage {
-                VStack {
-                    Spacer()
-                    NumiToastView(message: msg)
-                        .padding(.bottom, 100)
-                }
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 0.25), value: showToast)
-            }
+            NumiToastOverlay(message: $toast)
         }
         .sheet(item: $shareURL) { item in
 #if canImport(UIKit)
             NumiShareSheet(items: [item.url]) {
-                showToastMessage(NumiLocalized.string( "io.saved"))
+                toast = NumiToastMessage(NumiLocalized.string( "io.saved"))
             }
 #endif
         }
-        .alert(NumiLocalized.string("io.import.restore.confirm.title"), isPresented: $showRestoreRecoveryConfirmation) {
-            Button(NumiLocalized.string("io.import.restore.confirm.action"), role: .destructive) {
-                restoreRecoveryPoint()
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(NumiLocalized.string("io.import.restore.confirm.message"))
-        }
-        .sheet(isPresented: $showCSVImportReview) {
+        .numiPrompt(
+            NumiLocalized.string("io.import.restore.confirm.title"),
+            isPresented: $showRestoreRecoveryConfirmation,
+            message: NumiLocalized.string("io.import.restore.confirm.message"),
+            confirm: NumiLocalized.string("io.import.restore.confirm.action"),
+            destructive: true, action: restoreRecoveryPoint
+        )
+        .numiSheet(isPresented: $showCSVImportReview) {
             if let csvImportDocument, let csvImportSnapshot, let csvImportLedger {
                 CSVImportReviewSheet(
                     document: csvImportDocument,
@@ -116,8 +105,7 @@ public struct DataManagementView: View {
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("io.export"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             VStack(spacing: 0) {
                 // Export JSON
@@ -130,7 +118,7 @@ public struct DataManagementView: View {
                         subtitle: NumiLocalized.string( "io.export.json.desc")
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("io.export.json")
 
                 Divider().padding(.leading, 48)
@@ -145,12 +133,10 @@ public struct DataManagementView: View {
                         subtitle: NumiLocalized.string( "io.export.csv.desc")
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("io.export.csv")
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
         }
     }
 
@@ -159,8 +145,7 @@ public struct DataManagementView: View {
     private var importSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("io.import"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             VStack(spacing: 0) {
                 // Import JSON
@@ -173,7 +158,7 @@ public struct DataManagementView: View {
                         subtitle: NumiLocalized.string( "io.import.json.desc")
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("io.import.json")
                 .fileImporter(
                     isPresented: $showImportJSON,
@@ -193,7 +178,7 @@ public struct DataManagementView: View {
                         subtitle: NumiLocalized.string("io.import.csv.desc")
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("io.import.csv")
                 .fileImporter(
                     isPresented: $showImportCSV,
@@ -213,13 +198,11 @@ public struct DataManagementView: View {
                         subtitle: NumiLocalized.string("io.import.restore.previous.desc")
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .disabled(!hasImportRecoveryPoint)
                 .accessibilityIdentifier("io.import.restorePrevious")
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
 
             Text(NumiLocalized.string("io.import.warning"))
                 .font(NumiFont.footnote)
@@ -231,8 +214,8 @@ public struct DataManagementView: View {
 
     private func exportRow(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+            NumiSymbol(systemName: icon, size: 25)
+                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -240,7 +223,7 @@ public struct DataManagementView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(NumiFont.rounded(size: 17, weight: .medium))
                     .foregroundStyle(NumiColor.textPrimary)
                 Text(subtitle)
                     .font(NumiFont.footnote)
@@ -249,8 +232,8 @@ public struct DataManagementView: View {
 
             Spacer()
 
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+            NumiSymbol(systemName: "chevron.right", size: 15)
+                .font(NumiFont.rounded(size: 13, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -264,7 +247,7 @@ public struct DataManagementView: View {
         case .success(let url):
             shareURL = ShareableURL(url: url)
         case .failure(let error):
-            showToastMessage(error.displayMessage)
+            toast = NumiToastMessage(error.displayMessage, isError: true)
         }
     }
 
@@ -275,7 +258,7 @@ public struct DataManagementView: View {
         case .success(let url):
             shareURL = ShareableURL(url: url)
         case .failure(let error):
-            showToastMessage(error.displayMessage)
+            toast = NumiToastMessage(error.displayMessage, isError: true)
         }
     }
 
@@ -289,12 +272,12 @@ public struct DataManagementView: View {
 
                 try importDecodedSnapshot(BackupService.shared.importJSON(from: url))
             } catch let error as ImportRecoveryPointError {
-                showToastMessage(error.displayMessage)
+                toast = NumiToastMessage(error.displayMessage, isError: true)
             } catch {
-                showToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)))
+                toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
             }
         case .failure(let error):
-            showToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription), isError: true)
         }
     }
 
@@ -305,16 +288,16 @@ public struct DataManagementView: View {
 
         do {
             try importSnapshot(snapshot)
-            showToastMessage(NumiLocalized.string("io.import.success.withRecovery", snapshot.transactions.count))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.success.withRecovery", snapshot.transactions.count))
         } catch {
             let importError = error
             do {
                 try importSnapshot(currentSnapshot)
                 try recoveryPointService.discard()
                 hasImportRecoveryPoint = false
-                showToastMessage(NumiLocalized.string("io.import.rollback.success", localizedImportErrorDetail(importError)))
+                toast = NumiToastMessage(NumiLocalized.string("io.import.rollback.success", localizedImportErrorDetail(importError)), isError: true)
             } catch {
-                showToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)))
+                toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
             }
         }
     }
@@ -324,11 +307,11 @@ public struct DataManagementView: View {
             try importSnapshot(recoveryPointService.load())
             try recoveryPointService.discard()
             hasImportRecoveryPoint = false
-            showToastMessage(NumiLocalized.string("io.import.restore.success"))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.restore.success"))
         } catch let error as ImportRecoveryPointError {
-            showToastMessage(error.displayMessage)
+            toast = NumiToastMessage(error.displayMessage, isError: true)
         } catch {
-            showToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
         }
     }
 
@@ -347,7 +330,7 @@ public struct DataManagementView: View {
                     currentLedgerID: currentLedgerID,
                     from: snapshot.ledgers
                 ) else {
-                    showToastMessage(NumiLocalized.string("io.import.csv.no.ledger"))
+                    toast = NumiToastMessage(NumiLocalized.string("io.import.csv.no.ledger"), isError: true)
                     return
                 }
                 csvImportDocument = try CSVImportDocument(csv: csv)
@@ -355,10 +338,10 @@ public struct DataManagementView: View {
                 csvImportLedger = targetLedger
                 showCSVImportReview = true
             } catch {
-                showToastMessage(NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription))
+                toast = NumiToastMessage(NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription), isError: true)
             }
         case .failure(let error):
-            showToastMessage(NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription), isError: true)
         }
     }
 
@@ -367,37 +350,30 @@ public struct DataManagementView: View {
         do {
             try recoveryPointService.save(currentSnapshot)
         } catch let error as ImportRecoveryPointError {
-            showToastMessage(error.displayMessage)
+            toast = NumiToastMessage(error.displayMessage, isError: true)
             return
         } catch {
-            showToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
             return
         }
 
         do {
             try appendTransactions(transactions)
             hasImportRecoveryPoint = true
-            showToastMessage(NumiLocalized.string("io.import.csv.success", transactions.count))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.csv.success", transactions.count))
         } catch {
             let importError = error
             do {
                 try importSnapshot(currentSnapshot)
                 try recoveryPointService.discard()
                 hasImportRecoveryPoint = false
-                showToastMessage(NumiLocalized.string("io.import.rollback.success", localizedImportErrorDetail(importError)))
+                toast = NumiToastMessage(NumiLocalized.string("io.import.rollback.success", localizedImportErrorDetail(importError)), isError: true)
             } catch {
-                showToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)))
+                toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
             }
         }
     }
 
-    private func showToastMessage(_ message: String) {
-        toastMessage = message
-        withAnimation { showToast = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation { showToast = false }
-        }
-    }
 }
 
 // MARK: - Backup View
@@ -413,8 +389,7 @@ public struct BackupView: View {
     @State private var showBackupFile = false
     @State private var showRestoreFile = false
     @State private var shareURL: ShareableURL?
-    @State private var toastMessage: String?
-    @State private var showToast = false
+    @State private var toast: NumiToastMessage?
     @State private var membershipPaywallContext: MembershipPaywallContext?
     @AppStorage("app.backup.reminder.enabled") private var isBackupReminderEnabled = false
     @AppStorage("app.backup.reminder.intervalDays") private var backupReminderIntervalDays = 14
@@ -445,16 +420,7 @@ public struct BackupView: View {
             .navigationTitle(NumiLocalized.string("backup.title"))
             .modifier(LargeTitleNavigationChrome())
 
-            // Toast
-            if showToast, let msg = toastMessage {
-                VStack {
-                    Spacer()
-                    NumiToastView(message: msg)
-                        .padding(.bottom, 100)
-                }
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 0.25), value: showToast)
-            }
+            NumiToastOverlay(message: $toast)
         }
         .sheet(item: $shareURL) { item in
 #if canImport(UIKit)
@@ -480,13 +446,12 @@ public struct BackupView: View {
     private var createBackupSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("backup.create"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             // Info row
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: "lock.doc")
-                    .font(.system(size: 17, weight: .semibold))
+                NumiSymbol(systemName: "lock.doc", size: 25)
+                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -494,7 +459,7 @@ public struct BackupView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NumiLocalized.string("backup.encrypted"))
-                        .font(.system(size: 17, weight: .medium))
+                        .font(NumiFont.rounded(size: 17, weight: .medium))
                         .foregroundStyle(NumiColor.textPrimary)
                     Text(NumiLocalized.string("backup.encrypted.desc"))
                         .font(NumiFont.footnote)
@@ -504,9 +469,7 @@ public struct BackupView: View {
             .padding(.horizontal, NumiSpacing.s4)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
 
             // Password input card
             HStack(spacing: NumiSpacing.s3) {
@@ -516,43 +479,23 @@ public struct BackupView: View {
 
                 Spacer()
 
-                SecureField("backup.set.password", text: $backupPassword)
+                SecureField(NumiLocalized.string("backup.set.password"), text: $backupPassword)
+                    .textFieldStyle(NumiTextFieldStyle())
                     .font(NumiFont.body)
                     .multilineTextAlignment(.trailing)
             }
             .padding(.horizontal, NumiSpacing.s4)
-            .frame(minHeight: 48)
+            .frame(minHeight: 60)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
 
             // Create button
             Button {
                 startCreatingBackup()
             } label: {
-                let isEnabled = !backupPassword.isEmpty
-                HStack {
-                    Spacer()
-                    Text(NumiLocalized.string("backup.create"))
-                        .font(NumiFont.bodyStrong)
-                        .foregroundStyle(isEnabled ? .white : NumiColor.textTertiary)
-                    Spacer()
-                }
-                .padding(.vertical, 14)
-                .background(
-                    RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous)
-                        .fill(isEnabled ? NumiColor.accentDeep : {
-                            #if canImport(UIKit)
-                            Color(uiColor: .systemGray5)
-                            #else
-                            Color.gray.opacity(0.16)
-                            #endif
-                        }())
-                )
-                .animation(.easeInOut(duration: 0.2), value: isEnabled)
+                Text(NumiLocalized.string("backup.create"))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiActionStyle(icon: "sticker19"))
             .disabled(backupPassword.isEmpty)
         }
     }
@@ -560,20 +503,19 @@ public struct BackupView: View {
     private var backupReminderSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("backup.reminder.title"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             VStack(spacing: 0) {
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "bell.badge")
-                        .font(.system(size: 17, weight: .semibold))
+                    NumiSymbol(systemName: "bell.badge", size: 25)
+                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
                         .foregroundStyle(NumiColor.accentPrimary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NumiLocalized.string("backup.reminder.enable"))
-                            .font(.system(size: 17, weight: .medium))
+                            .font(NumiFont.rounded(size: 17, weight: .medium))
                             .foregroundStyle(NumiColor.textPrimary)
                         Text(NumiLocalized.string("backup.reminder.desc"))
                             .font(NumiFont.footnote)
@@ -585,7 +527,7 @@ public struct BackupView: View {
                         get: { isBackupReminderEnabled },
                         set: { configureBackupReminder($0) }
                     ))
-                    .labelsHidden()
+                    .toggleStyle(NumiSwitchStyle(showsLabel: false))
                     .tint(NumiColor.accentDeep)
                 }
                 .padding(.horizontal, NumiSpacing.s4)
@@ -603,9 +545,7 @@ public struct BackupView: View {
                     .padding(.vertical, 8)
                 }
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
         }
         .accessibilityIdentifier("backup.reminder")
     }
@@ -615,8 +555,7 @@ public struct BackupView: View {
     private var restoreBackupSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("backup.restore"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             HStack(spacing: NumiSpacing.s3) {
                 Text(NumiLocalized.string("backup.password"))
@@ -625,24 +564,23 @@ public struct BackupView: View {
 
                 Spacer()
 
-                SecureField("backup.password", text: $restorePassword)
+                SecureField(NumiLocalized.string("backup.password"), text: $restorePassword)
+                    .textFieldStyle(NumiTextFieldStyle())
                     .font(NumiFont.body)
                     .multilineTextAlignment(.trailing)
                     .accessibilityIdentifier("backup.restore.password")
             }
             .padding(.horizontal, NumiSpacing.s4)
-            .frame(minHeight: 48)
+            .frame(minHeight: 60)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
 
             Button {
                 showRestoreFile = true
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 17, weight: .semibold))
+                    NumiSymbol(systemName: "square.and.arrow.down", size: 25)
+                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -650,7 +588,7 @@ public struct BackupView: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NumiLocalized.string("backup.restore.from"))
-                            .font(.system(size: 17, weight: .medium))
+                            .font(NumiFont.rounded(size: 17, weight: .medium))
                             .foregroundStyle(NumiColor.textPrimary)
                         Text(NumiLocalized.string("backup.restore.file.hint"))
                             .font(NumiFont.footnote)
@@ -659,17 +597,15 @@ public struct BackupView: View {
 
                     Spacer()
 
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.right", size: 15)
+                        .font(NumiFont.rounded(size: 13, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.vertical, 14)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+                .numiCard()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .disabled(restorePassword.isEmpty)
             .accessibilityIdentifier("backup.restore.selectFile")
             .fileImporter(
@@ -714,10 +650,10 @@ public struct BackupView: View {
             shareURL = ShareableURL(url: url)
             // 延迟显示 toast，避免与分享面板冲突
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                showToastMessage(NumiLocalized.string( "backup.success"))
+                toast = NumiToastMessage(NumiLocalized.string( "backup.success"))
             }
         case .failure(let error):
-            showToastMessage(error.displayMessage)
+            toast = NumiToastMessage(error.displayMessage, isError: true)
         }
     }
 
@@ -731,7 +667,7 @@ public struct BackupView: View {
         case .granted:
             Task {
                 guard await BackupReminderScheduler.requestAuthorization() else {
-                    showToastMessage(NumiLocalized.string("backup.reminder.authorization.failed"))
+                    toast = NumiToastMessage(NumiLocalized.string("backup.reminder.authorization.failed"), isError: true)
                     return
                 }
                 let schedulingSucceeded = await scheduleBackupReminder()
@@ -752,7 +688,7 @@ public struct BackupView: View {
             intervalDays: backupReminderIntervalDays
         )
         guard schedulingSucceeded else {
-            showToastMessage(NumiLocalized.string("backup.reminder.schedule.failed"))
+            toast = NumiToastMessage(NumiLocalized.string("backup.reminder.schedule.failed"), isError: true)
             return false
         }
         return true
@@ -768,23 +704,16 @@ public struct BackupView: View {
             case .success(let snapshot):
                 do {
                     try importSnapshot(snapshot)
-                    showToastMessage(NumiLocalized.string("backup.restore.success", snapshot.transactions.count))
+                    toast = NumiToastMessage(NumiLocalized.string("backup.restore.success", snapshot.transactions.count))
                 } catch {
-                    showToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)))
+                    toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
                 }
             case .failure(let error):
-                showToastMessage(error.displayMessage)
+                toast = NumiToastMessage(error.displayMessage, isError: true)
             }
         case .failure(let error):
-            showToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription))
+            toast = NumiToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription), isError: true)
         }
     }
 
-    private func showToastMessage(_ message: String) {
-        toastMessage = message
-        withAnimation { showToast = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation { showToast = false }
-        }
-    }
 }

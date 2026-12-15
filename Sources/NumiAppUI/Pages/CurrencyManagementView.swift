@@ -9,9 +9,7 @@ public struct CurrencyManagementView: View {
     @StateObject private var rateService = ExchangeRateService.shared
     @State private var searchText = ""
     @State private var isRefreshing = false
-    @State private var toastMessage: String?
-    @State private var toastIsError = false
-    @State private var showToast = false
+    @State private var toast: NumiToastMessage?
     @State private var showsManualRateEditor = false
     @State private var membershipPaywallContext: MembershipPaywallContext?
     @FocusState private var isSearchFocused: Bool
@@ -55,7 +53,7 @@ public struct CurrencyManagementView: View {
             }
         }
         .membershipPaywall(context: $membershipPaywallContext)
-        .sheet(isPresented: $showsManualRateEditor) {
+        .numiSheet(isPresented: $showsManualRateEditor) {
             ManualExchangeRateEditor(
                 baseCode: defaultCurrencyCode,
                 rateForQuote: { rateService.rate(from: defaultCurrencyCode, to: $0) },
@@ -68,28 +66,15 @@ public struct CurrencyManagementView: View {
                     )
                     if didSave {
                         isAutoUpdateEnabled = false
-                        showToast(NumiLocalized.string("currency.manual.rate.saved"))
+                        toast = NumiToastMessage(NumiLocalized.string("currency.manual.rate.saved"))
                     }
                     return didSave
                 }
             )
             .presentationDetents([.medium, .large])
-            .presentationCornerRadius(28)
         }
         .overlay(alignment: .bottom) {
-            if showToast, let message = toastMessage {
-                Text(message)
-                    .font(NumiFont.bodySmall)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.vertical, 10)
-                    .background(toastIsError ? Color.red.opacity(0.9) : Color.green.opacity(0.9))
-                    .clipShape(Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
-                    .padding(.bottom, 100)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.easeInOut(duration: 0.3), value: showToast)
-            }
+            NumiToastOverlay(message: $toast)
         }
     }
 
@@ -100,8 +85,7 @@ public struct CurrencyManagementView: View {
 
         return VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             Text(NumiLocalized.string("currency.default"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
 
             Menu {
                 ForEach(CurrencyDefinition.all) { item in
@@ -118,7 +102,7 @@ public struct CurrencyManagementView: View {
                         HStack {
                             Text("\(item.code) \(item.name)")
                             if item.code == defaultCurrencyCode {
-                                Image(systemName: "checkmark")
+                                NumiSymbol(systemName: "checkmark", size: 22)
                             }
                         }
                     }
@@ -126,7 +110,7 @@ public struct CurrencyManagementView: View {
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
                     Text(currency.symbol)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -143,15 +127,14 @@ public struct CurrencyManagementView: View {
 
                     Spacer()
 
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                        .font(NumiFont.rounded(size: 12, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .padding(NumiSpacing.s4)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                .numiCard()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
         }
     }
 
@@ -161,8 +144,8 @@ public struct CurrencyManagementView: View {
         VStack(spacing: 0) {
             // Auto update toggle
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 17, weight: .semibold))
+                NumiSymbol(systemName: "arrow.triangle.2.circlepath", size: 22)
+                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -170,7 +153,7 @@ public struct CurrencyManagementView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(NumiLocalized.string("currency.auto.update"))
-                        .font(.system(size: 17, weight: .medium))
+                        .font(NumiFont.rounded(size: 17, weight: .medium))
                         .foregroundStyle(NumiColor.textPrimary)
                     Text(NumiLocalized.string("currency.auto.update.desc"))
                         .font(NumiFont.footnote)
@@ -183,7 +166,7 @@ public struct CurrencyManagementView: View {
                     get: { hasAutoExchangeRateAccess && isAutoUpdateEnabled },
                     set: { setAutoExchangeRateEnabled($0) }
                 ))
-                    .labelsHidden()
+                    .toggleStyle(NumiSwitchStyle(showsLabel: false))
                     .tint(NumiColor.accentDeep)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -202,8 +185,8 @@ public struct CurrencyManagementView: View {
                             .fill(NumiColor.iconBackground)
                             .frame(width: 36, height: 36)
 
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 17, weight: .semibold))
+                        NumiSymbol(systemName: "arrow.clockwise", size: 22)
+                            .font(NumiFont.rounded(size: 17, weight: .semibold))
                             .foregroundStyle(NumiColor.accentPrimary)
                             .rotationEffect(.degrees(isRefreshing ? 360 : 0))
                             .animation(isRefreshing ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: isRefreshing)
@@ -211,7 +194,7 @@ public struct CurrencyManagementView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.refresh"))
-                            .font(.system(size: 17, weight: .medium))
+                            .font(NumiFont.rounded(size: 17, weight: .medium))
                             .foregroundStyle(NumiColor.textPrimary)
 
                         if let lastUpdated = rateService.rateData?.lastUpdated {
@@ -236,7 +219,7 @@ public struct CurrencyManagementView: View {
                 .padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .disabled(isRefreshing)
 
             Divider()
@@ -247,7 +230,7 @@ public struct CurrencyManagementView: View {
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
                     Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -255,7 +238,7 @@ public struct CurrencyManagementView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.rate"))
-                            .font(.system(size: 17, weight: .medium))
+                            .font(NumiFont.rounded(size: 17, weight: .medium))
                             .foregroundStyle(NumiColor.textPrimary)
                         Text(NumiLocalized.string("currency.manual.rate.desc"))
                             .font(NumiFont.footnote)
@@ -264,15 +247,15 @@ public struct CurrencyManagementView: View {
 
                     Spacer()
 
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.right", size: 15)
+                        .font(NumiFont.rounded(size: 13, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("currency.manualRate")
 
             if rateService.usesManualRate {
@@ -281,7 +264,7 @@ public struct CurrencyManagementView: View {
 
                 HStack(spacing: NumiSpacing.s3) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -289,7 +272,7 @@ public struct CurrencyManagementView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.rate.active"))
-                            .font(.system(size: 17, weight: .medium))
+                            .font(NumiFont.rounded(size: 17, weight: .medium))
                             .foregroundStyle(NumiColor.textPrimary)
                         Text(NumiLocalized.string("currency.manual.rate.active.desc"))
                             .font(NumiFont.footnote)
@@ -300,7 +283,7 @@ public struct CurrencyManagementView: View {
 
                     Button(NumiLocalized.string("currency.manual.rate.remove")) {
                         rateService.clearManualRate()
-                        showToast(NumiLocalized.string("currency.manual.rate.removed"))
+                        toast = NumiToastMessage(NumiLocalized.string("currency.manual.rate.removed"))
                     }
                     .font(NumiFont.bodySmall)
                     .foregroundStyle(NumiColor.accentDeep)
@@ -311,9 +294,7 @@ public struct CurrencyManagementView: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+        .numiCard()
     }
 
     // MARK: - Search Bar
@@ -346,9 +327,9 @@ public struct CurrencyManagementView: View {
                 isRefreshing = false
                 switch result {
                 case .success:
-                    showToast(NumiLocalized.string("currency.update.success"))
+                    toast = NumiToastMessage(NumiLocalized.string("currency.update.success"))
                 case .failure(let error):
-                    showToast(NumiLocalized.string("currency.update.fail", error.displayMessage), isError: true)
+                    toast = NumiToastMessage(NumiLocalized.string("currency.update.fail", error.displayMessage), isError: true)
                 }
             }
         case .blocked(let context):
@@ -358,30 +339,21 @@ public struct CurrencyManagementView: View {
 
     private var searchBar: some View {
         HStack(spacing: NumiSpacing.s2) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .medium))
+            NumiSymbol(systemName: "magnifyingglass", size: 22)
+                .font(NumiFont.rounded(size: 14, weight: .medium))
                 .foregroundStyle(NumiColor.textTertiary)
 
-            TextField("currency.search", text: $searchText)
+            TextField(NumiLocalized.string("currency.search"), text: $searchText)
                 .font(NumiFont.body)
                 .foregroundStyle(NumiColor.textPrimary)
                 .focused($isSearchFocused)
 
             if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(NumiColor.textTertiary)
-                }
-                .buttonStyle(.plain)
+                NumiClearFieldButton(text: $searchText)
             }
         }
         .padding(.horizontal, NumiSpacing.s3)
-        .padding(.vertical, 10)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .numiField(active: isSearchFocused)
     }
 
     // MARK: - Currency List
@@ -444,7 +416,7 @@ public struct CurrencyManagementView: View {
                         .padding(.vertical, 12)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
 
                     if index < filteredCurrencies.count - 1 {
                         Divider()
@@ -452,9 +424,7 @@ public struct CurrencyManagementView: View {
                     }
                 }
             }
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+            .numiCard()
         }
     }
 
@@ -463,7 +433,7 @@ public struct CurrencyManagementView: View {
     private var rateInfoBar: some View {
         HStack(spacing: NumiSpacing.s3) {
             Image(systemName: "info.circle")
-                .font(.system(size: 14))
+                .font(NumiFont.rounded(size: 14))
                 .foregroundStyle(NumiColor.textTertiary)
 
             Text(NumiLocalized.string(rateService.usesManualRate ? "currency.source.manual" : "currency.source"))
@@ -472,8 +442,7 @@ public struct CurrencyManagementView: View {
         }
         .padding(NumiSpacing.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     // MARK: - Helpers
@@ -521,18 +490,7 @@ public struct CurrencyManagementView: View {
         return "1:\(value)"
     }
 
-    private func showToast(_ message: String, isError: Bool = false) {
-        toastMessage = message
-        toastIsError = isError
-        withAnimation {
-            showToast = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            withAnimation {
-                showToast = false
-            }
-        }
-    }
+
 }
 
 private struct ManualExchangeRateEditor: View {
@@ -574,7 +532,7 @@ private struct ManualExchangeRateEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 Section {
                     Picker(NumiLocalized.string("currency.manual.rate.target"), selection: $quoteCode) {
                         ForEach(availableQuotes) { currency in
@@ -640,17 +598,13 @@ private struct ManualExchangeRateEditor: View {
                 }
             }
             #endif
-            .alert(
+            .numiPrompt(
                 NumiLocalized.string("currency.manual.rate.disable.auto.title"),
-                isPresented: $showsAutoUpdateDisableConfirmation
-            ) {
-                Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-                Button(NumiLocalized.string("currency.manual.rate.disable.auto.confirm")) {
-                    saveRate()
-                }
-            } message: {
-                Text(NumiLocalized.string("currency.manual.rate.disable.auto.message"))
-            }
+                isPresented: $showsAutoUpdateDisableConfirmation,
+                message: NumiLocalized.string("currency.manual.rate.disable.auto.message"),
+                confirm: NumiLocalized.string("currency.manual.rate.disable.auto.confirm"),
+                action: saveRate
+            )
             .onAppear {
                 fillRateText(for: quoteCode)
             }

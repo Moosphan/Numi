@@ -131,6 +131,7 @@ public final class MembershipController: ObservableObject {
 
 #if DEBUG
     public func enableTestProMembership() {
+        refreshGeneration += 1
         isTestProMembershipEnabled = true
         applyTestProStatus()
     }

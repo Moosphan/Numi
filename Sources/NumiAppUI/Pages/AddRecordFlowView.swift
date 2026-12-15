@@ -14,10 +14,12 @@ public struct AddRecordFlowView: View {
     private let opensAIQuickRecordOnAppear: Bool
     private let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedType: TransactionType
     @State private var selectedDraft: TransactionDraft?
     @State private var savedContext: SavedRecordContext?
     @State private var isAIQuickRecordComposerPresented = false
+    @State private var pendingQuickRecord: String?
     @State private var didPresentInitialAIQuickRecord = false
 
     public init(
@@ -47,7 +49,9 @@ public struct AddRecordFlowView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 categorySelectionPage
-                    .scaleEffect(selectedDraft == nil ? 1 : 0.985, anchor: .top)
+                    .scaleEffect(selectedDraft == nil || reduceMotion ? 1 : 0.985, anchor: .top)
+                    .accessibilityHidden(selectedDraft != nil)
+                    .allowsHitTesting(selectedDraft == nil)
                     .overlay {
                         if selectedDraft != nil {
                             Color.black.opacity(0.14)
@@ -65,7 +69,7 @@ public struct AddRecordFlowView: View {
                         reviewMessage: reviewMessage,
                         savedContext: savedContext,
                         onBack: {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                                 selectedDraft = nil
                             }
                         },
@@ -86,22 +90,26 @@ public struct AddRecordFlowView: View {
                         },
                         onAddAnother: {
                             // 回到分类选择页，保留上下文
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                                 selectedDraft = nil
                             }
                         }
                     )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .identity : .offset(y: 32).combined(with: .opacity))
                 }
             }
             .background(NumiColor.surfacePage.ignoresSafeArea())
-            .animation(.spring(response: 0.34, dampingFraction: 0.9), value: selectedDraft != nil)
+            .animation(NumiMotion.feedback(reduce: reduceMotion), value: selectedDraft != nil)
         }
         .interactiveDismissDisabled(selectedDraft != nil)
-        .sheet(isPresented: $isAIQuickRecordComposerPresented) {
+        .numiSheet(isPresented: $isAIQuickRecordComposerPresented, onDismiss: {
+            guard let prompt = pendingQuickRecord else { return }
+            pendingQuickRecord = nil
+            onAIQuickRecord?(prompt)
+        }) {
             AIQuickRecordComposer(initialPrompt: initialAIQuickRecordPrompt ?? "") { prompt in
+                pendingQuickRecord = prompt
                 isAIQuickRecordComposerPresented = false
-                onAIQuickRecord?(prompt)
             } onDismiss: {
                 isAIQuickRecordComposerPresented = false
             }
@@ -118,12 +126,9 @@ public struct AddRecordFlowView: View {
     private var categorySelectionPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                Picker(NumiLocalized.string("record.type"), selection: $selectedType) {
-                    Text(NumiLocalized.string("record.expense")).tag(TransactionType.expense).accessibilityIdentifier("transactionType.expense")
-                    Text(NumiLocalized.string("record.income")).tag(TransactionType.income).accessibilityIdentifier("transactionType.income")
-                    Text(NumiLocalized.string("record.transfer")).tag(TransactionType.transfer).accessibilityIdentifier("transactionType.transfer")
-                }
-                .pickerStyle(.segmented)
+                NumiTabs(selection: $selectedType, values: [.expense, .income, .transfer], prefix: "transactionType.") {
+                    NumiLocalized.string("record." + $0.rawValue)
+                }.accessibilityElement(children: .contain)
                 .accessibilityIdentifier("picker.transactionType")
 
                 if onAIQuickRecord != nil {
@@ -133,25 +138,9 @@ public struct AddRecordFlowView: View {
                 if selectedType == .transfer {
                     transferCard
                 } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NumiSpacing.s3), count: 4), spacing: NumiSpacing.s4) {
-                        ForEach(visibleCategories) { category in
-                            Button {
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) {
-                                    selectedDraft = TransactionDraft(type: selectedType, categoryID: category.id)
-                                }
-                            } label: {
-                                VStack(spacing: NumiSpacing.s2) {
-                                    CategoryIconView(category: category, size: 68)
-                                        .background(NumiColor.surfaceCard)
-                                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                                    Text(category.localizedDisplayName)
-                                        .font(NumiFont.footnote)
-                                        .foregroundStyle(NumiColor.textPrimary)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("category.\(category.id.uuidString)")
+                    NumiCategoryGrid(categories: visibleCategories) { category in
+                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                            selectedDraft = TransactionDraft(type: selectedType, categoryID: category.id)
                         }
                     }
                 }
@@ -171,8 +160,6 @@ public struct AddRecordFlowView: View {
             }
         }
         #if os(iOS)
-        .toolbarBackground(NumiColor.surfacePage, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .tint(NumiColor.accentDeep)
@@ -186,14 +173,14 @@ public struct AddRecordFlowView: View {
 
     private var transferCard: some View {
         Button {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) {
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                 selectedDraft = TransactionDraft(type: .transfer, categoryID: nil)
             }
         } label: {
             VStack(alignment: .leading, spacing: NumiSpacing.s4) {
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "arrow.left.arrow.right.circle.fill")
-                        .font(.system(size: 30, weight: .semibold))
+                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
+                        .font(NumiFont.rounded(size: 30, weight: .semibold))
                         .foregroundStyle(NumiColor.accentDeep)
                     Text(NumiLocalized.string("record.new.transfer"))
                         .font(NumiFont.bodyStrong)
@@ -206,10 +193,9 @@ public struct AddRecordFlowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(NumiSpacing.s5)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.sheet, style: .continuous))
+            .numiCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier("category.transfer")
     }
 
@@ -218,11 +204,7 @@ public struct AddRecordFlowView: View {
             isAIQuickRecordComposerPresented = true
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(NumiColor.accentDeep)
-                    .frame(width: 44, height: 44)
-                    .background(NumiColor.iconBackground, in: RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
+                PicnicArt.image("scene0").resizable().scaledToFit().frame(width: 72)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(NumiLocalized.string("ai.quickRecord.title"))
@@ -243,20 +225,15 @@ public struct AddRecordFlowView: View {
                     .padding(.vertical, 4)
                     .background(NumiColor.controlFill, in: Capsule())
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                NumiSymbol(systemName: "chevron.right", size: 15)
+                    .font(NumiFont.rounded(size: 13, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(NumiSpacing.s4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NumiColor.surfaceCard)
-            .overlay {
-                RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous)
-                    .stroke(NumiColor.accentPrimary.opacity(0.18), lineWidth: 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+            .background(NumiPaper(fill: NumiColor.sky, radius: 18))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityLabel(NumiLocalized.string("ai.quickRecord.title"))
         .accessibilityHint(NumiLocalized.string("ai.quickRecord.entry.detail"))
         .accessibilityIdentifier("action.aiQuickRecord")
@@ -317,15 +294,7 @@ private struct AIQuickRecordComposer: View {
                                 .accessibilityHint(NumiLocalized.string("ai.quickRecord.prompt.hint"))
                                 .accessibilityIdentifier("input.aiQuickRecordPrompt")
                         }
-                        .background(NumiColor.surfaceCardSubtle)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous)
-                                .stroke(
-                                    isPromptFocused ? NumiColor.accentPrimary : NumiColor.separator,
-                                    lineWidth: isPromptFocused ? 1.5 : 1
-                                )
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                        .numiField(active: isPromptFocused)
                     }
 
                     Label(NumiLocalized.string("ai.quickRecord.example"), systemImage: "text.bubble")
@@ -361,16 +330,11 @@ private struct AIQuickRecordComposer: View {
                     guard let normalized = AIQuickRecordPrompt.normalized(prompt) else { return }
                     onSubmit(normalized)
                 } label: {
-                    Label(NumiLocalized.string("ai.quickRecord.start"), systemImage: "sparkles")
-                        .font(NumiFont.bodyStrong)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .foregroundStyle(NumiColor.onControlFillStrong)
-                        .background(NumiColor.controlFillStrong, in: RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                    Text(NumiLocalized.string("ai.quickRecord.start"))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiActionStyle(icon: "sticker21"))
                 .accessibilityHint(NumiLocalized.string("ai.quickRecord.start.hint"))
                 .disabled(AIQuickRecordPrompt.normalized(prompt) == nil)
-                .opacity(AIQuickRecordPrompt.normalized(prompt) == nil ? 0.55 : 1)
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.top, NumiSpacing.s2)
                 .padding(.bottom, NumiSpacing.s2)
@@ -443,6 +407,7 @@ private struct AddRecordEditorOverlay: View {
     let onDone: () -> Void
     let onAddAnother: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
 
     var body: some View {
@@ -564,7 +529,7 @@ private struct AddRecordEditorOverlay: View {
             }
             .onEnded { value in
                 let shouldDismiss = value.translation.height > 120 || value.predictedEndTranslation.height > 180
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                     dragOffset = 0
                 }
                 if shouldDismiss {
@@ -640,10 +605,9 @@ private struct AddRecordEntryContent: View {
         .onChange(of: selectedAccountID) { _, _ in
             ensureSelectedAccounts()
         }
-        .sheet(isPresented: $isDatePickerPresented) {
+        .numiSheet(isPresented: $isDatePickerPresented) {
             datePickerSheet
-                .presentationDetents([.height(430)])
-                .presentationCornerRadius(28)
+                .presentationDetents([.height(490), .large])
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -672,8 +636,7 @@ private struct AddRecordEntryContent: View {
         HStack(spacing: NumiSpacing.s3) {
             CategoryIconView(iconName: categoryIconName, size: 38)
                 .foregroundStyle(NumiColor.accentDeep)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                .numiCard()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(categoryTitle)
@@ -689,8 +652,7 @@ private struct AddRecordEntryContent: View {
         }
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, NumiSpacing.s2)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private var amountCard: some View {
@@ -711,13 +673,8 @@ private struct AddRecordEntryContent: View {
                     }
                 } label: {
                     Text(NumiLocalized.string("addRecordFlow.action.saveAndAddAnother"))
-                        .font(NumiFont.bodyStrong)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(NumiColor.controlFill)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                        .foregroundStyle(NumiColor.accentDeep)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiActionStyle(primary: false, icon: "again"))
                 .disabled(!canSubmit)
                 .opacity(isNoteFocused ? 0.001 : 1)
                 .allowsHitTesting(!isNoteFocused)
@@ -729,14 +686,9 @@ private struct AddRecordEntryContent: View {
                         onDone()
                     }
                 } label: {
-                    Text(draft.type == .transfer ? "addRecordFlow.action.saveTransfer" : "addRecordFlow.action.saveRecord")
-                        .font(NumiFont.bodyStrong)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(NumiColor.accentPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                        .foregroundStyle(NumiColor.textPrimary)
+                    Text(NumiLocalized.string(draft.type == .transfer ? "addRecordFlow.action.saveTransfer" : "addRecordFlow.action.saveRecord"))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiActionStyle(icon: "flower"))
                 .disabled(!canSubmit)
                 .opacity(isNoteFocused ? 0.001 : 1)
                 .allowsHitTesting(!isNoteFocused)
@@ -747,8 +699,7 @@ private struct AddRecordEntryContent: View {
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.top, NumiSpacing.s2)
         .padding(.bottom, NumiSpacing.s3)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private var amountHeader: some View {
@@ -769,20 +720,20 @@ private struct AddRecordEntryContent: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(selectedCurrencySymbol)
-                        .font(.system(size: 24, weight: .semibold))
+                        .font(NumiFont.rounded(size: 24, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
                     Text(inputState.displayText)
                         .font(NumiFont.amountLarge)
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.58)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                        .font(NumiFont.rounded(size: 11, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("picker.inlineRecordCurrency")
         }
     }
@@ -832,31 +783,22 @@ private struct AddRecordEntryContent: View {
 
     private var inlineNoteField: some View {
         HStack(spacing: NumiSpacing.s2) {
-            Image(systemName: "note.text")
-                .font(.system(size: 16, weight: .semibold))
+            NumiSymbol(systemName: "note.text", size: 22)
+                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
-            TextField("record.note", text: $note)
+            TextField(NumiLocalized.string("record.note"), text: $note)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($isNoteFocused)
                 .accessibilityIdentifier("input.inlineRecordNote")
             if !note.isEmpty {
-                Button {
-                    note = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(NumiColor.textTertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("action.clearInlineRecordNote")
+                NumiClearFieldButton(text: $note)
+                    .accessibilityIdentifier("action.clearInlineRecordNote")
             }
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44)
-        .background(NumiColor.surfaceCardSubtle)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 3)
+        .numiField(active: isNoteFocused)
     }
 
     private var selectedCategory: NumiCore.Category? {
@@ -970,16 +912,7 @@ private struct AddRecordEntryContent: View {
                 isDatePickerPresented = false
             }
         ) {
-            DatePicker(
-                "record.date",
-                selection: $pendingDate,
-                displayedComponents: [.date]
-            )
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .padding(.horizontal, NumiSpacing.s3)
-            .padding(.top, 2)
-            .padding(.bottom, NumiSpacing.s3)
+            NumiRecordCalendar(date: $pendingDate)
         }
     }
 
@@ -1015,17 +948,15 @@ private struct AddRecordEntryContent: View {
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                    .font(NumiFont.rounded(size: 11, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 42)
-            .background(NumiColor.surfaceCardSubtle)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-            .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 3)
+            .background(NumiPaper())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityValue("style.neutral")
     }

@@ -6,8 +6,8 @@ import NumiAppUI
 @main
 struct NumiApp: App {
     private static let appLanguageKey = "app.language"
-    @AppStorage("app.theme.id") private var themeID = NumiTheme.default.id
-    @AppStorage("app.colorSchemeMode") private var colorSchemeMode: ColorSchemeMode = .system
+    @AppStorage(NumiAppearancePreferences.themeKey, store: NumiAppearancePreferences.store) private var themeID = NumiTheme.default.id
+    @AppStorage(NumiAppearancePreferences.modeKey, store: NumiAppearancePreferences.store) private var colorSchemeMode: ColorSchemeMode = .system
     @AppStorage("app.language") private var languageCode: String = "system"
     @AppStorage("app.currency.default") private var defaultCurrencyCode = "CNY"
     @AppStorage("app.currency.autoUpdate") private var isAutoExchangeRateEnabled = true
@@ -15,9 +15,9 @@ struct NumiApp: App {
     @StateObject private var appearanceBridge = UIKitAppearanceBridge()
 
     init() {
+        NumiFont.installNavigationFonts()
         applyLaunchOverrides()
         NumiAppUILocalization.registerBundle()
-        applyColorScheme(colorSchemeMode)
     }
 
     var body: some Scene {
@@ -120,7 +120,10 @@ private final class UIKitAppearanceBridge: ObservableObject {
                     let window = notification.object as? UIWindow
                 else { return }
 
-                window.overrideUserInterfaceStyle = self.currentStyle
+                // The observer is delivered on OperationQueue.main.
+                MainActor.assumeIsolated {
+                    window.overrideUserInterfaceStyle = self.currentStyle
+                }
             }
         )
     }

@@ -12,7 +12,7 @@ public enum NumiColor {
     public static var textSecondary: Color { derivedTextSecondary }
     public static var textTertiary: Color { derivedTextTertiary }
     public static var accentPrimary: Color { hexColor(palette.primary) }
-    public static var accentDeep: Color { hexColor(palette.accent) }
+    public static var accentDeep: Color { readableInk(hexColor(palette.accent)) }
     public static var expenseBackground: Color { derivedExpenseBackground }
     public static var expenseText: Color { derivedExpenseText }
     public static var incomeBackground: Color { derivedIncomeBackground }
@@ -26,6 +26,19 @@ public enum NumiColor {
     public static var controlFillStrong: Color { derivedControlFillStrong }
     public static var onControlFillStrong: Color { contrastingText(for: derivedControlFillStrong) }
     public static var iconBackground: Color { derivedIconBackground }
+    public static var tabMark: Color {
+        if isPicnicDay { return hexColor("#FFDF88") }
+        return mix(base: surfacePage, overlay: accentPrimary, amount: isDark ? 0.32 : 0.42)
+    }
+    public static var sky: Color {
+        if isPicnicDay { return hexColor("#FFF0C6") }
+        return mix(base: surfacePage, overlay: accentPrimary, amount: isDark ? 0.14 : 0.22)
+    }
+
+    private static var isPicnicDay: Bool {
+        !isDark && palette == NumiTheme.default.light
+    }
+
     public static var separator: Color { textPrimary.opacity(0.08) }
 
     // MARK: - Palette Access
@@ -63,7 +76,7 @@ public enum NumiColor {
     }
 
     private static var derivedTextTertiary: Color {
-        mix(base: textPrimary, overlay: hexColor(palette.background), amount: 0.48)
+        mix(base: textPrimary, overlay: hexColor(palette.background), amount: 0.34)
     }
 
     private static var derivedExpenseBackground: Color {
@@ -71,7 +84,7 @@ public enum NumiColor {
     }
 
     private static var derivedExpenseText: Color {
-        mix(base: hexColor(palette.warning), overlay: textPrimary, amount: 0.22)
+        readableInk(hexColor(palette.warning))
     }
 
     private static var derivedIncomeBackground: Color {
@@ -79,7 +92,7 @@ public enum NumiColor {
     }
 
     private static var derivedIncomeText: Color {
-        hexColor(palette.positive)
+        readableInk(hexColor(palette.positive))
     }
 
     private static var derivedNegativeBackground: Color {
@@ -87,7 +100,7 @@ public enum NumiColor {
     }
 
     private static var derivedNegativeText: Color {
-        mix(base: hexColor(palette.warning), overlay: textPrimary, amount: 0.34)
+        readableInk(hexColor(palette.warning), minimum: 6)
     }
 
     private static var derivedPositiveBackground: Color {
@@ -95,7 +108,7 @@ public enum NumiColor {
     }
 
     private static var derivedPositiveText: Color {
-        mix(base: hexColor(palette.positive), overlay: textPrimary, amount: 0.26)
+        readableInk(hexColor(palette.positive), minimum: 6)
     }
 
     private static var derivedToolbarIcon: Color {
@@ -120,19 +133,39 @@ public enum NumiColor {
         return mix(base: hexColor(palette.background), overlay: hexColor(palette.primary), amount: 0.12)
     }
 
+    // Preserve the accent hue, moving only low-contrast inks towards the theme text color.
+    private static func readableInk(_ color: Color, minimum: Double = 5.3) -> Color {
+        #if canImport(UIKit)
+        let background = luminance(isDark ? surfaceCard : surfacePage)
+        for step in 0..<10 {
+            let ink = step == 0 ? color : mix(base: color, overlay: textPrimary, amount: Double(step) / 10)
+            let value = luminance(ink)
+            if (max(value, background) + 0.05) / (min(value, background) + 0.05) >= minimum {
+                return ink
+            }
+        }
+        return textPrimary
+        #else
+        return color
+        #endif
+    }
+
     private static func contrastingText(for background: Color) -> Color {
         #if canImport(UIKit)
-        let uiColor = UIColor(background)
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return .black }
-        let luminance = 0.2126 * linearized(red) + 0.7152 * linearized(green) + 0.0722 * linearized(blue)
-        let blackContrast = (luminance + 0.05) / 0.05
-        let whiteContrast = 1.05 / (luminance + 0.05)
-        return blackContrast >= whiteContrast ? .black : .white
+        let value = luminance(background)
+        return (value + 0.05) / 0.05 >= 1.05 / (value + 0.05) ? .black : .white
         #else
         return .black
         #endif
     }
+
+    #if canImport(UIKit)
+    private static func luminance(_ color: Color) -> Double {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return 0.2126 * linearized(red) + 0.7152 * linearized(green) + 0.0722 * linearized(blue)
+    }
+    #endif
 
     private static func linearized(_ component: CGFloat) -> Double {
         let value = Double(component)

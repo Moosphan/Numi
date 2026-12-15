@@ -66,6 +66,7 @@ public struct TransactionHomeSection: Identifiable {
 }
 
 public struct TransactionsHomeView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     private let summary: TransactionSummary
     private let hasUnavailableHistoricalRate: Bool
@@ -100,7 +101,6 @@ public struct TransactionsHomeView: View {
     @State private var selectedBatchTransactionIDs = Set<UUID>()
     @State private var showsBatchCategoryPicker = false
     @State private var pendingBatchCategory: NumiCore.Category?
-    @State private var showsBatchCategoryConfirmation = false
     @State private var showsBatchUndo = false
     @State private var batchUndoGeneration = 0
     @State private var membershipPaywallContext: MembershipPaywallContext?
@@ -160,27 +160,21 @@ public struct TransactionsHomeView: View {
             contentView
                 .background(NumiColor.surfacePage)
                 .modifier(HomeToolbarChrome(periodToolbarControl: periodToolbarControl, searchToolbarButton: searchToolbarButton))
-                .confirmationDialog(
-                    Text(NumiLocalized.string("record.delete.confirm")),
+                .numiPrompt(
+                    NumiLocalized.string("record.delete.confirm"),
                     isPresented: deleteConfirmationBinding,
-                    titleVisibility: .visible,
-                    presenting: pendingDelete
-                ) { transaction in
-                    Button(NumiLocalized.string("common.delete"), role: .destructive) {
+                    message: NumiLocalized.string("record.deleted.msg"),
+                    confirm: NumiLocalized.string("common.delete"),
+                    destructive: true, identifier: "action.confirmDeleteRecord",
+                    action: { [pendingDelete] in
+                        guard let transaction = pendingDelete else { return }
                         onDelete(transaction)
-                        showsUndo = true
+                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = true }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                            withAnimation {
-                                showsUndo = false
-                            }
+                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = false }
                         }
                     }
-                    .accessibilityIdentifier("action.confirmDeleteRecord")
-
-                    Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-                } message: { _ in
-                    Text(NumiLocalized.string("record.deleted.msg"))
-                }
+                )
 
             if showsUndo {
                 undoBar
@@ -203,49 +197,17 @@ public struct TransactionsHomeView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .sheet(isPresented: $showsPeriodPicker) {
+        .numiSheet(isPresented: $showsPeriodPicker) {
             homePeriodPickerSheet
-                .presentationDetents([.height(320)])
-                .presentationCornerRadius(28)
+                .presentationDetents([.height(375), .large])
         }
-        .sheet(isPresented: $showsLedgerPicker) {
+        .numiSheet(isPresented: $showsLedgerPicker) {
             ledgerPickerSheet
                 .presentationDetents([.medium])
-                .presentationCornerRadius(28)
         }
-        .confirmationDialog(
-            NumiLocalized.string("batch.edit.choose.category"),
-            isPresented: $showsBatchCategoryPicker,
-            titleVisibility: .visible
-        ) {
-            ForEach(batchCategories) { category in
-                Button(category.localizedDisplayName) {
-                    pendingBatchCategory = category
-                    showsBatchCategoryConfirmation = true
-                }
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        }
-        .confirmationDialog(
-            NumiLocalized.string("batch.edit.preview.title"),
-            isPresented: $showsBatchCategoryConfirmation,
-            titleVisibility: .visible,
-            presenting: pendingBatchCategory
-        ) { category in
-            Button(NumiLocalized.string("batch.edit.preview.apply")) {
-                applyBatchCategory(category)
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {
-                pendingBatchCategory = nil
-            }
-        } message: { category in
-            Text(
-                NumiLocalized.string(
-                    "batch.edit.preview.message",
-                    selectedBatchTransactionIDs.count,
-                    category.localizedDisplayName
-                )
-            )
+        .numiSheet(isPresented: $showsBatchCategoryPicker, onDismiss: { pendingBatchCategory = nil }) {
+            batchCategorySheet
+                .presentationDetents([.large])
         }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
@@ -274,19 +236,19 @@ public struct TransactionsHomeView: View {
             } label: {
                 HStack(spacing: 2) {
                     Text(periodTitle)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.down", size: 16)
+                        .font(NumiFont.rounded(size: 12, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                         .padding(.horizontal, 2)
                 }
-                .frame(minWidth: 132)
+                .frame(minWidth: 118, minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("home.period.title")
             .accessibilityLabel(periodTitle)
             toolbarChevronButton(
@@ -299,10 +261,7 @@ public struct TransactionsHomeView: View {
     }
 
     private var summaryGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: NumiSpacing.s3) {
-            NumiSummaryTile(title: NumiLocalized.string("record.expense"), value: summary.expense.formatted(), systemImage: "cart", variant: .expense, accessibilityKey: "home.expense", amount: summary.expense)
-            NumiSummaryTile(title: NumiLocalized.string("record.income"), value: summary.income.formatted(), systemImage: "creditcard", variant: .income, accessibilityKey: "home.income", amount: summary.income)
-        }
+        NumiCashflowHeader(summary: summary, analysis: false)
     }
 
     @ViewBuilder
@@ -366,7 +325,7 @@ public struct TransactionsHomeView: View {
             } header: {
                 HStack {
                     Text(section.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(NumiFont.rounded(size: 16, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary.opacity(section.id == "today" || section.id == "yesterday" ? 1 : 0.92))
 
                     Spacer()
@@ -384,7 +343,7 @@ public struct TransactionsHomeView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(NumiColor.expenseBackground)
-                                .clipShape(Capsule())
+                                .clipShape(NumiPaperShape(radius: 10))
                         }
                         if let income = section.dailyIncome, income.minorUnits > 0 {
                             Text(privacyAmountDisplayPolicy.display(income, prefix: "+"))
@@ -394,7 +353,7 @@ public struct TransactionsHomeView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(NumiColor.incomeBackground)
-                                .clipShape(Capsule())
+                                .clipShape(NumiPaperShape(radius: 10))
                         }
                     }
                 }
@@ -435,13 +394,12 @@ public struct TransactionsHomeView: View {
                     .frame(minWidth: 72, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("action.undoDeleteRecord")
         }
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, NumiSpacing.s3)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
         .shadow(color: .black.opacity(0.08), radius: 14, x: 0, y: 8)
     }
 
@@ -454,7 +412,7 @@ public struct TransactionsHomeView: View {
             Button {
                 if onUndoBatchCategory() {
                     batchUndoGeneration += 1
-                    withAnimation {
+                    withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                         showsBatchUndo = false
                     }
                 }
@@ -465,13 +423,12 @@ public struct TransactionsHomeView: View {
                     .frame(minWidth: 72, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("action.undoBatchCategory")
         }
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, NumiSpacing.s3)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
         .shadow(color: .black.opacity(0.08), radius: 14, x: 0, y: 8)
     }
 
@@ -482,18 +439,18 @@ public struct TransactionsHomeView: View {
                     finishBatchEditing()
                 } label: {
                     Text(NumiLocalized.string("common.done"))
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(NumiFont.rounded(size: 16, weight: .semibold))
                         .foregroundStyle(NumiColor.accentDeep)
                         .frame(minHeight: NumiChromeMetrics.toolbarButtonHitSize)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("action.finishBatchEdit")
             } else {
                 Button {
                     onSearch()
                 } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: NumiChromeMetrics.toolbarSymbolSize, weight: .semibold))
+                    PicnicIcon(name: "search", size: 25)
+                        .font(NumiFont.rounded(size: NumiChromeMetrics.toolbarSymbolSize, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
                         .frame(
                             width: NumiChromeMetrics.toolbarButtonHitSize,
@@ -501,7 +458,8 @@ public struct TransactionsHomeView: View {
                         )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
+                .accessibilityLabel(NumiLocalized.string("common.search"))
                 .accessibilityIdentifier("action.openTransactionSearch")
 
             }
@@ -511,8 +469,8 @@ public struct TransactionsHomeView: View {
     private var homeEmptyState: some View {
         VStack(spacing: NumiSpacing.s5) {
             Spacer(minLength: 0)
-            Image(systemName: "tray.full")
-                .font(.system(size: 44, weight: .regular))
+            NumiSymbol(systemName: "tray.full", size: 22)
+                .font(NumiFont.rounded(size: 44, weight: .regular))
                 .foregroundStyle(NumiColor.textTertiary)
             VStack(spacing: NumiSpacing.s2) {
                 Text(NumiLocalized.string("empty.home.title"))
@@ -539,18 +497,17 @@ public struct TransactionsHomeView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: NumiChromeMetrics.toolbarSymbolSize, weight: .semibold))
+            NumiSymbol(systemName: systemImage, size: 17)
                 .foregroundStyle(NumiColor.textSecondary)
                 .frame(
-                    width: 30,
+                    width: NumiChromeMetrics.toolbarButtonHitSize,
                     height: NumiChromeMetrics.toolbarButtonHitSize
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.32)
+        .accessibilityLabel(NumiLocalized.string(identifier))
         .accessibilityIdentifier(identifier)
     }
 
@@ -563,21 +520,21 @@ public struct TransactionsHomeView: View {
                 showsLedgerPicker = true
             } label: {
                 HStack(spacing: NumiSpacing.s1) {
-                    Image(systemName: "book.fill")
-                        .font(.system(size: 12, weight: .medium))
+                    PicnicIcon(name: "sticker28", size: 22)
+                        .font(NumiFont.rounded(size: 12, weight: .medium))
                     Text(ledger.localizedDisplayName)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(NumiFont.rounded(size: 13, weight: .medium))
                         .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.down", size: 16)
+                        .font(NumiFont.rounded(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(NumiColor.accentDeep)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(NumiColor.accentPrimary.opacity(0.12))
-                .clipShape(Capsule())
+                .clipShape(NumiPaperShape(radius: 10))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("button.ledgerSwitcher")
         }
@@ -604,8 +561,8 @@ public struct TransactionsHomeView: View {
                                 Circle()
                                     .fill(ledger.id == currentLedger?.id ? NumiColor.accentPrimary.opacity(0.15) : NumiColor.surfaceCardSubtle)
                                     .frame(width: 36, height: 36)
-                                Image(systemName: ledger.id == currentLedger?.id ? "book.fill" : "book")
-                                    .font(.system(size: 16, weight: .medium))
+                                NumiSymbol(systemName: ledger.id == currentLedger?.id ? "book.fill" : "book", size: 22)
+                                    .font(NumiFont.rounded(size: 16, weight: .medium))
                                     .foregroundStyle(ledger.id == currentLedger?.id ? NumiColor.accentDeep : NumiColor.textTertiary)
                             }
                             VStack(alignment: .leading, spacing: 2) {
@@ -618,8 +575,8 @@ public struct TransactionsHomeView: View {
                             }
                             Spacer()
                             if ledger.id == currentLedger?.id {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 18, weight: .semibold))
+                                NumiCheck(selected: true)
+                                    .font(NumiFont.rounded(size: 18, weight: .semibold))
                                     .foregroundStyle(NumiColor.accentDeep)
                             }
                         }
@@ -631,7 +588,7 @@ public struct TransactionsHomeView: View {
                         )
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityIdentifier("ledger.option.\(ledger.id.uuidString)")
                 }
             }
@@ -669,8 +626,8 @@ public struct TransactionsHomeView: View {
                             }
                             Spacer()
                             if period == selectedPeriod {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 18, weight: .semibold))
+                                NumiCheck(selected: true)
+                                    .font(NumiFont.rounded(size: 18, weight: .semibold))
                                     .foregroundStyle(NumiColor.accentDeep)
                             }
                         }
@@ -682,7 +639,7 @@ public struct TransactionsHomeView: View {
                         )
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityIdentifier("home.period.option.\(periodOptionIdentifier(period))")
                 }
             }
@@ -783,17 +740,14 @@ public struct TransactionsHomeView: View {
             toggleBatchSelection(row.transaction)
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(isSelected ? NumiColor.accentDeep : NumiColor.textTertiary)
+                NumiCheck(selected: isSelected)
                 recordRowContent(row)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .disabled(!isSelectable)
-        .opacity(isSelectable ? 1 : 0.42)
         .accessibilityIdentifier("batch.edit.record.\(row.id.uuidString)")
         .accessibilityValue(isSelected ? "selected" : "unselected")
     }
@@ -822,6 +776,40 @@ public struct TransactionsHomeView: View {
         return categories.filter { $0.kind == kind && !$0.isHidden }
     }
 
+    private var batchCategorySheet: some View {
+        NumiBottomSheet(
+            title: NumiLocalized.string("batch.edit.choose.category"),
+            dismissTitle: NumiLocalized.string("common.cancel"),
+            onDismiss: { showsBatchCategoryPicker = false }
+        ) {
+            NumiCategoryGrid(categories: batchCategories, selectedID: pendingBatchCategory?.id) { category in
+                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                    pendingBatchCategory = category
+                }
+            }
+            .padding(NumiSpacing.s5)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let category = pendingBatchCategory {
+                VStack(spacing: 10) {
+                    Text(NumiLocalized.string("batch.edit.preview.message",
+                                              selectedBatchTransactionIDs.count, category.localizedDisplayName))
+                        .font(NumiFont.body)
+                        .foregroundStyle(NumiColor.textPrimary)
+                    Button(NumiLocalized.string("batch.edit.preview.apply")) {
+                        showsBatchCategoryPicker = false
+                        applyBatchCategory(category)
+                    }
+                    .buttonStyle(NumiActionStyle(icon: "check"))
+                    .accessibilityIdentifier("action.confirmBatchCategory")
+                }
+                .padding(NumiSpacing.s4)
+                .background(NumiColor.surfacePage)
+                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+
     private var batchSelectionBar: some View {
         HStack(spacing: NumiSpacing.s3) {
             VStack(alignment: .leading, spacing: 2) {
@@ -841,27 +829,24 @@ public struct TransactionsHomeView: View {
             } label: {
                 Text(NumiLocalized.string("batch.edit.apply"))
                     .font(NumiFont.bodyStrong)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(NumiColor.onControlFillStrong)
                     .padding(.horizontal, NumiSpacing.s4)
                     .frame(minHeight: 44)
-                    .background(NumiColor.accentDeep)
-                    .clipShape(Capsule())
+                    .background(NumiPaper(fill: NumiColor.controlFillStrong, radius: 10, strong: true))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .disabled(selectedBatchTransactionIDs.isEmpty || batchCategories.isEmpty)
-            .opacity(selectedBatchTransactionIDs.isEmpty || batchCategories.isEmpty ? 0.45 : 1)
             .accessibilityIdentifier("action.applyBatchCategory")
         }
         .padding(NumiSpacing.s3)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
         .shadow(color: .black.opacity(0.1), radius: 16, x: 0, y: 8)
     }
 
     private func openBatchEditing() {
         switch membership.decision(for: .openBatchEdit) {
         case .granted:
-            withAnimation {
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                 isBatchEditing = true
             }
         case .blocked(let context):
@@ -870,7 +855,7 @@ public struct TransactionsHomeView: View {
     }
 
     private func finishBatchEditing() {
-        withAnimation {
+        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
             selectedBatchTransactionIDs.removeAll()
             isBatchEditing = false
         }
@@ -886,12 +871,12 @@ public struct TransactionsHomeView: View {
     private func showBatchUndo() {
         batchUndoGeneration += 1
         let generation = batchUndoGeneration
-        withAnimation {
+        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
             showsBatchUndo = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             guard generation == batchUndoGeneration else { return }
-            withAnimation {
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                 showsBatchUndo = false
             }
         }
@@ -973,6 +958,6 @@ private struct PressableRow<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
     }
 }

@@ -35,7 +35,7 @@ public struct NumiAccountPickerRow: View {
         } label: {
             HStack(spacing: NumiSpacing.s3) {
                 Image(systemName: iconName(for: selectedAccount?.type ?? .other))
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(NumiFont.rounded(size: 16, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
                     .frame(width: 24)
                 Text(title ?? NumiLocalized.string("record.account"))
@@ -46,16 +46,15 @@ public struct NumiAccountPickerRow: View {
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
+                NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
             .frame(minHeight: 44)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+            .numiCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
         .onAppear(perform: ensureSelectedAccount)
         .onChange(of: accounts.map(\.id)) {

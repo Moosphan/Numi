@@ -158,7 +158,12 @@ public struct TransactionSearchView: View {
                 Button {
                     isFilterPresented = true
                 } label: {
-                    Image(systemName: hasActiveSearchCriteria ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    PicnicIcon(name: "filter", size: 25)
+                        .overlay(alignment: .topTrailing) {
+                            if hasActiveSearchCriteria {
+                                Circle().fill(NumiColor.accentPrimary).frame(width: 7, height: 7)
+                            }
+                        }
                 }
                 .accessibilityLabel(NumiLocalized.string("search.filters"))
                 .accessibilityIdentifier("action.openTransactionFilters")
@@ -183,8 +188,9 @@ public struct TransactionSearchView: View {
                 .accessibilityIdentifier("action.closeTransactionSearch")
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page.transactionSearch")
-        .sheet(isPresented: $isFilterPresented) {
+        .numiSheet(isPresented: $isFilterPresented) {
             TransactionSearchFilterSheet(
                 filter: $filter,
                 categories: categories,
@@ -199,8 +205,8 @@ public struct TransactionSearchView: View {
     private var searchBar: some View {
         HStack(spacing: NumiSpacing.s3) {
             HStack(spacing: NumiSpacing.s2) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .medium))
+                NumiSymbol(systemName: "magnifyingglass", size: 22)
+                    .font(NumiFont.rounded(size: 15, weight: .medium))
                     .foregroundStyle(NumiColor.textTertiary)
                 TextField(NumiLocalized.string("common.search"), text: $query)
                     .focused($isSearchFocused)
@@ -208,21 +214,12 @@ public struct TransactionSearchView: View {
                     .font(NumiFont.body)
                     .accessibilityIdentifier("input.transactionSearch")
                 if !query.isEmpty {
-                    Button {
-                        query = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(NumiColor.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("action.clearSearch")
+                    NumiClearFieldButton(text: $query)
+                        .accessibilityIdentifier("action.clearSearch")
                 }
             }
             .padding(.horizontal, NumiSpacing.s3)
-            .padding(.vertical, 10)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+            .numiField(active: isSearchFocused)
 
             if isSearchFocused {
                 Button {
@@ -233,7 +230,7 @@ public struct TransactionSearchView: View {
                         .font(NumiFont.body)
                         .foregroundStyle(NumiColor.accentDeep)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("action.cancelSearch")
             }
         }
@@ -283,7 +280,7 @@ public struct TransactionSearchView: View {
     private var searchEmptyState: some View {
         VStack(spacing: NumiSpacing.s4) {
             Image(systemName: "magnifyingglass.circle")
-                .font(.system(size: 42, weight: .regular))
+                .font(NumiFont.rounded(size: 42, weight: .regular))
                 .foregroundStyle(NumiColor.textTertiary)
             Text(NumiLocalized.string("empty.search"))
                 .font(NumiFont.bodyStrong)
@@ -330,14 +327,15 @@ private struct TransactionSearchFilterSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 Section(NumiLocalized.string("search.filter.type")) {
-                    Picker(NumiLocalized.string("search.filter.type"), selection: $type) {
-                        Text(NumiLocalized.string("search.filter.allTypes")).tag(TransactionType?.none)
-                        Text(NumiLocalized.string("record.expense")).tag(TransactionType?.some(.expense))
-                        Text(NumiLocalized.string("record.income")).tag(TransactionType?.some(.income))
-                        Text(NumiLocalized.string("record.transfer")).tag(TransactionType?.some(.transfer))
+                    NumiTabs(selection: $type, values: [nil, .expense, .income, .transfer], prefix: "filter.type.") { value in
+                        if let value { return NumiLocalized.string("record." + value.rawValue) }
+                        return NumiLocalized.string("search.filter.allTypes")
                     }
+                    .accessibilityElement(children: .contain)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                     .accessibilityIdentifier("picker.transactionFilterType")
                 }
                 Section(NumiLocalized.string("search.filter.scope")) {
@@ -358,6 +356,7 @@ private struct TransactionSearchFilterSheet: View {
                 }
                 Section(NumiLocalized.string("search.filter.date")) {
                     Toggle(NumiLocalized.string("search.filter.enableDate"), isOn: $useDateRange)
+                        .toggleStyle(NumiSwitchStyle())
                         .accessibilityIdentifier("toggle.transactionFilterDate")
                     if useDateRange {
                         DatePicker("search.filter.from", selection: $startDate, displayedComponents: .date)
@@ -365,18 +364,25 @@ private struct TransactionSearchFilterSheet: View {
                     }
                 }
                 Section(NumiLocalized.string("search.filter.amount")) {
-                    TextField("search.filter.minimum", text: $minimumAmountText)
+                    TextField(NumiLocalized.string("search.filter.minimum"), text: $minimumAmountText)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
                         .accessibilityIdentifier("input.transactionFilterMinimum")
-                    TextField("search.filter.maximum", text: $maximumAmountText)
+                    TextField(NumiLocalized.string("search.filter.maximum"), text: $maximumAmountText)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
                         .accessibilityIdentifier("input.transactionFilterMaximum")
                 }
+
+                Button(NumiLocalized.string("common.reset")) { reset() }
+                    .buttonStyle(NumiActionStyle(primary: false, icon: "again"))
+                    .accessibilityIdentifier("action.resetTransactionFilters")
+                    .listRowBackground(Color.clear)
             }
+            .scrollContentBackground(.hidden)
+            .background(NumiColor.surfacePage)
             .navigationTitle(NumiLocalized.string("search.filters"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -388,12 +394,6 @@ private struct TransactionSearchFilterSheet: View {
                         dismiss()
                     }
                     .accessibilityIdentifier("action.applyTransactionFilters")
-                }
-                ToolbarItem(placement: .secondaryAction) {
-                    Button(NumiLocalized.string("common.reset")) {
-                        reset()
-                    }
-                    .accessibilityIdentifier("action.resetTransactionFilters")
                 }
             }
         }
@@ -418,7 +418,6 @@ private struct TransactionSearchFilterSheet: View {
         useDateRange = false
         minimumAmountText = ""
         maximumAmountText = ""
-        filter = TransactionSearchFilter()
     }
 
     private static func decimalText(_ money: Money) -> String {

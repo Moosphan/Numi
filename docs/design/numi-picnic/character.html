@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>糯米兔和橘仔 · 糯米野餐日</title>
+<link rel="stylesheet" href="design.css">
+<style>
+body{padding:3.2vw;color:#523629}
+article{max-width:1320px;margin:auto;background:#fffdf6 url(grain.svg);border-radius:32px;padding:36px 42px 38px}
+header{height:auto;padding:0 0 28px;border-bottom:2px dashed #e5d9bf}
+h1{font-size:27px}
+.brand strong{font-size:52px}
+.cast{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin:46px 0 32px;text-align:center}
+.cast .scene{width:100%;margin-bottom:16px}
+figure{margin:0}
+figcaption{font-size:18px;font-weight:700}
+.objects{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:23px 2.1%;padding:32px 5px;border-block:2px dashed #e5d9bf}
+.objects .sticker{width:100%}
+footer{padding:28px 0 0;gap:20px;align-items:center}
+footer>div,.hue{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:700}
+.hue i{width:32px;height:27px;border-radius:45% 60% 50% 55%;filter:url(#rough)}
+footer>div:last-child{gap:26px}
+footer svg{--a:#ff962e;width:52px;height:55px;transform:rotate(7deg)}
+a{color:inherit;text-decoration:none}
+@media(max-width:900px){article{padding:22px}header,footer{flex-wrap:wrap;gap:20px}.objects{grid-template-columns:repeat(8,1fr);gap:14px}.cast{grid-template-columns:repeat(2,1fr)}footer>div:last-child{flex-wrap:wrap;gap:16px}.hue{font-size:13px}figcaption{font-size:14px}.brand strong{font-size:38px}h1{font-size:20px}}
+</style>
+<body>
+<article>
+<header><a href="index.html" class="brand"><strong>numi</strong><span>糯米野餐日</span></a><h1><mark>糯米兔和橘仔</mark></h1></header>
+<div class="cast"></div>
+<div class="objects"></div>
+<footer></footer>
+</article>
+<script src="art.js"></script>
+<script>
+document.querySelector('.cast').innerHTML=['一起记一笔','这笔花在哪？','攒点小钱','午睡时间'].map((name,i)=>'<figure>'+bunny(i)+'<figcaption>'+name+'</figcaption></figure>').join('')
+document.querySelector('.objects').innerHTML=Array.from({length:32},(_,i)=>sticker(i)).join('')
+document.querySelector('footer').innerHTML='<div>'+plus+'记一笔 · 糯米兔的小橘子</div><div>'+['橘皮橙','奶油黄','草地绿','晴空蓝','桃子粉','可可棕'].map((t,i)=>'<div class="hue"><i style="background:#'+['ff962e','ffdf8c','ccde8e','95bcdc','f49b99','503525'][i]+'"></i>'+t+'</div>').join('')+'</div>'
+</script>
+</body>
+</html>

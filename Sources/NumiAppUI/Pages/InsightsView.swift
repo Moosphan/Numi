@@ -68,6 +68,7 @@ public struct InsightsView: View {
     private let onApplyAccountFilter: (UUID?) -> Void
     private let onSelectCategory: (InsightsDistributionRow, String) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedDimension: InsightsTimeDimension = .month
     @State private var customRangeStart = Date()
     @State private var customRangeEnd = Date()
@@ -90,6 +91,7 @@ public struct InsightsView: View {
         summary: TransactionSummary,
         previousPeriodSummary: TransactionSummary? = nil,
         trendPoints: [CashflowTrendPoint] = [],
+        initialDimension: InsightsTimeDimension = .month,
         hasUnavailableHistoricalRate: Bool = false,
         distribution: [InsightsDistributionRow],
         incomeDistribution: [InsightsDistributionRow] = [],
@@ -109,6 +111,7 @@ public struct InsightsView: View {
         self.summary = summary
         self.previousPeriodSummary = previousPeriodSummary
         self.trendPoints = trendPoints
+        _selectedDimension = State(initialValue: initialDimension)
         self.hasUnavailableHistoricalRate = hasUnavailableHistoricalRate
         self.expenseDistribution = distribution
         self.incomeDistribution = incomeDistribution
@@ -129,30 +132,22 @@ public struct InsightsView: View {
     public var body: some View {
         NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.insightsHome") {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                // Time dimension - capsule style with sliding indicator
                 HStack(spacing: NumiSpacing.s2) {
-                    CapsuleTabPicker(
-                        options: InsightsTimeDimension.allCases.map(\.displayName),
-                        selectedIndex: InsightsTimeDimension.allCases.firstIndex(of: selectedDimension) ?? 0
-                    ) { index in
-                        let dim = InsightsTimeDimension.allCases[index]
-                        selectedDimension = dim
-                        onTimeDimensionChange(dim)
-                    }
-                    .padding(.horizontal, 2)
-                    .padding(.vertical, 2)
+                    NumiTabs(selection: Binding(
+                        get: { selectedDimension },
+                        set: { selectedDimension = $0; onTimeDimensionChange($0) }
+                    ), values: InsightsTimeDimension.allCases, prefix: "insight.period.") { $0.displayName }
 
                     Button {
                         openAdvancedOptions()
                     } label: {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
-                            .font(.system(size: 20, weight: .semibold))
+                        NumiSymbol(systemName: "line.3.horizontal.decrease.circle", size: 23)
+                            .font(NumiFont.rounded(size: 20, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
-                            .frame(width: 42, height: 42)
-                            .background(NumiColor.surfaceCardSubtle)
-                            .clipShape(Circle())
+                            .frame(width: 44, height: 44)
+                            .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: NumiRadius.rail))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityLabel(NumiLocalized.string("insight.advanced.options"))
                     .accessibilityIdentifier("action.insightsAdvancedOptions")
                 }
@@ -162,14 +157,14 @@ public struct InsightsView: View {
                     Button {
                         onPreviousPeriod()
                     } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .semibold))
+                        NumiSymbol(systemName: "chevron.left", size: 16)
+                            .font(NumiFont.rounded(size: 14, weight: .semibold))
                             .foregroundStyle(NumiColor.textSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(NumiColor.surfaceCard)
-                            .clipShape(Circle())
+                            .frame(width: 44, height: 44)
+                            .background(NumiPaper(radius: NumiRadius.rail))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityLabel(NumiLocalized.string("home.period.previous"))
                     .disabled(customRange != nil)
 
                     Spacer()
@@ -185,14 +180,14 @@ public struct InsightsView: View {
                     Button {
                         onNextPeriod()
                     } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
+                        NumiSymbol(systemName: "chevron.right", size: 16)
+                            .font(NumiFont.rounded(size: 14, weight: .semibold))
                             .foregroundStyle(NumiColor.textSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(NumiColor.surfaceCard)
-                            .clipShape(Circle())
+                            .frame(width: 44, height: 44)
+                            .background(NumiPaper(radius: NumiRadius.rail))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityLabel(NumiLocalized.string("home.period.next"))
                     .disabled(customRange != nil)
                 }
                 .padding(.horizontal, NumiSpacing.s4)
@@ -201,19 +196,13 @@ public struct InsightsView: View {
                     activeAccountFilterChip
                 }
 
-                // Summary grid
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: NumiSpacing.s3) {
-                    NumiSummaryTile(title: NumiLocalized.string( "insight.expense"), value: summary.expense.formatted(), variant: .expense, accessibilityKey: "insights.expense", amount: summary.expense)
-                    NumiSummaryTile(title: NumiLocalized.string( "insight.income"), value: summary.income.formatted(), variant: .income, accessibilityKey: "insights.income", amount: summary.income)
-                    NumiSummaryTile(title: NumiLocalized.string( "insight.balance"), value: summary.balance.formatted(), variant: summary.balance.minorUnits < 0 ? .negative : .neutral, accessibilityKey: "insights.balance", amount: summary.balance)
-                    NumiSummaryTile(title: NumiLocalized.string( "insight.record.count"), value: "\(summary.recordCount)", variant: .neutral, accessibilityKey: "insights.recordCount")
-                }
+                NumiCashflowHeader(summary: summary, analysis: true)
 
                 if customRange != nil, let previousPeriodSummary {
                     periodComparisonSection(previousPeriodSummary)
                 }
 
-                if customRange != nil, !trendPoints.isEmpty {
+                if !trendPoints.isEmpty, !privacyAmountDisplayPolicy.isHidden {
                     cashflowTrendSection
                 }
 
@@ -256,7 +245,7 @@ public struct InsightsView: View {
         .background(NumiColor.surfacePage)
         .navigationTitle(Text(NumiLocalized.string("insight.title")))
         .modifier(LargeTitleNavigationChrome())
-        .sheet(isPresented: $showsAdvancedOptions) {
+        .numiSheet(isPresented: $showsAdvancedOptions) {
             NavigationStack {
                 List {
                     Section {
@@ -268,7 +257,7 @@ public struct InsightsView: View {
                                 systemImage: "calendar.badge.clock"
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle())
                         .accessibilityIdentifier("action.insightsCustomRange")
 
                         if customRange != nil {
@@ -281,7 +270,7 @@ public struct InsightsView: View {
                                     systemImage: "calendar"
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(NumiPressStyle())
                         }
                     }
 
@@ -295,7 +284,7 @@ public struct InsightsView: View {
                                 systemImage: "building.2"
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle())
                         .accessibilityIdentifier("action.insightsAccountFilter")
 
                         Button {
@@ -306,7 +295,7 @@ public struct InsightsView: View {
                                 systemImage: "rectangle.3.group"
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle())
                         .accessibilityIdentifier("action.insightsCustomizeModules")
 
                         ShareLink(item: insightsReportText) {
@@ -325,7 +314,7 @@ public struct InsightsView: View {
                                 systemImage: "tablecells.badge.ellipsis"
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle())
                         .accessibilityIdentifier("action.insightsExportCSVReport")
                     }
                 }
@@ -340,9 +329,9 @@ public struct InsightsView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showsCustomRangeEditor) {
+        .numiSheet(isPresented: $showsCustomRangeEditor) {
             NavigationStack {
-                Form {
+                NumiForm {
                     DatePicker("insight.custom.range.from", selection: $customRangeStart, displayedComponents: .date)
                     DatePicker("insight.custom.range.to", selection: $customRangeEnd, displayedComponents: .date)
                 }
@@ -363,7 +352,7 @@ public struct InsightsView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showsModuleCustomizer) {
+        .numiSheet(isPresented: $showsModuleCustomizer) {
             NavigationStack {
                 List {
                     Section {
@@ -381,8 +370,8 @@ public struct InsightsView: View {
                                     Button {
                                         moveDraftModule(module, by: -1)
                                     } label: {
-                                        Image(systemName: "chevron.up")
-                                            .font(.system(size: 11, weight: .bold))
+                                        NumiSymbol(systemName: "chevron.down", size: 16).rotationEffect(.degrees(180))
+                                            .font(NumiFont.rounded(size: 11, weight: .bold))
                                             .frame(width: 28, height: 22)
                                     }
                                     .disabled(draftModuleOrder.first == module)
@@ -391,8 +380,8 @@ public struct InsightsView: View {
                                     Button {
                                         moveDraftModule(module, by: 1)
                                     } label: {
-                                        Image(systemName: "chevron.down")
-                                            .font(.system(size: 11, weight: .bold))
+                                        NumiSymbol(systemName: "chevron.down", size: 16)
+                                            .font(NumiFont.rounded(size: 11, weight: .bold))
                                             .frame(width: 28, height: 22)
                                     }
                                     .disabled(draftModuleOrder.last == module)
@@ -422,7 +411,7 @@ public struct InsightsView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showsAccountFilterPicker) {
+        .numiSheet(isPresented: $showsAccountFilterPicker) {
             NavigationStack {
                 List {
                     Button {
@@ -433,7 +422,7 @@ public struct InsightsView: View {
                             isSelected: draftAccountID == nil
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
 
                     ForEach(accounts) { account in
                         Button {
@@ -444,7 +433,7 @@ public struct InsightsView: View {
                                 isSelected: draftAccountID == account.id
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumiPressStyle())
                     }
                 }
                 .navigationTitle(NumiLocalized.string("insight.account.filter.title"))
@@ -464,24 +453,21 @@ public struct InsightsView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(item: $insightsReportExportFile) { file in
+        .numiSheet(item: $insightsReportExportFile) { file in
 #if canImport(UIKit)
             NumiShareSheet(items: [file.url])
 #else
             EmptyView()
 #endif
         }
-        .alert(
+        .numiPrompt(
             NumiLocalized.string("io.export"),
             isPresented: Binding(
                 get: { insightsReportExportError != nil },
                 set: { if !$0 { insightsReportExportError = nil } }
-            )
-        ) {
-            Button(NumiLocalized.string("common.done"), role: .cancel) {}
-        } message: {
-            Text(insightsReportExportError ?? "")
-        }
+            ),
+            message: insightsReportExportError
+        )
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
     }
@@ -499,8 +485,8 @@ public struct InsightsView: View {
                         .foregroundStyle(NumiColor.textSecondary)
                 }
                 Spacer()
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 14, weight: .semibold))
+                NumiSymbol(systemName: "arrow.left.arrow.right", size: 22)
+                    .font(NumiFont.rounded(size: 14, weight: .semibold))
                     .foregroundStyle(NumiColor.accentDeep)
             }
 
@@ -527,9 +513,7 @@ public struct InsightsView: View {
             )
         }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+        .numiCard()
         .accessibilityIdentifier("insights.periodComparison")
     }
 
@@ -540,55 +524,67 @@ public struct InsightsView: View {
         )
 
         return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            VStack(alignment: .leading, spacing: 3) {
+            HStack {
                 Text(NumiLocalized.string("insight.trend.title"))
                     .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.textPrimary)
-                Text(NumiLocalized.string("insight.trend.subtitle"))
-                    .font(NumiFont.footnote)
-                    .foregroundStyle(NumiColor.textSecondary)
+                Spacer()
+                trendLegend(NumiLocalized.string("insight.expense"), color: NumiColor.expenseText)
+                trendLegend(NumiLocalized.string("insight.income"), color: NumiColor.incomeText)
             }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: NumiSpacing.s2) {
-                    ForEach(trendPoints) { point in
-                        VStack(spacing: NumiSpacing.s2) {
-                            HStack(alignment: .bottom, spacing: 3) {
-                                trendBar(
-                                    amount: point.expense.minorUnits,
-                                    maximum: maximum,
-                                    color: NumiColor.expenseText
-                                )
-                                trendBar(
-                                    amount: point.income.minorUnits,
-                                    maximum: maximum,
-                                    color: NumiColor.incomeText
-                                )
-                            }
-                            Text(point.date.numiFormatted(.dateTime.month().day()))
-                                .font(NumiFont.caption)
-                                .foregroundStyle(NumiColor.textTertiary)
-                                .lineLimit(1)
-                        }
-                        .frame(width: 40)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(point.date.numiFormatted(.dateTime.month().day())): \(NumiLocalized.string("insight.expense")) \(privacyAmountDisplayPolicy.display(point.expense)), \(NumiLocalized.string("insight.income")) \(privacyAmountDisplayPolicy.display(point.income))")
-                    }
+            .foregroundStyle(NumiColor.textPrimary)
+            if customRange == nil {
+                trendColumns(maximum: maximum, compact: selectedDimension == .month)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    trendColumns(maximum: maximum, compact: false)
                 }
-                .frame(height: 126, alignment: .bottom)
             }
         }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+        .background(NumiPaper(radius: 16))
         .accessibilityIdentifier("insights.cashflowTrend")
     }
 
+    private func trendLegend(_ title: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            NumiPaperShape(radius: 3).fill(color).frame(width: 12, height: 12)
+            Text(title).font(NumiFont.footnote)
+        }
+    }
+
+    private func trendColumns(maximum: Int64, compact: Bool) -> some View {
+        HStack(alignment: .bottom, spacing: compact ? 1 : 4) {
+            ForEach(trendPoints) { point in
+                let day = Calendar.current.component(.day, from: point.date)
+                VStack(spacing: 4) {
+                    HStack(alignment: .bottom, spacing: compact ? 0 : 2) {
+                        trendBar(amount: point.expense.minorUnits, maximum: maximum, color: NumiColor.expenseText)
+                        trendBar(amount: point.income.minorUnits, maximum: maximum, color: NumiColor.incomeText)
+                    }
+                    .frame(maxWidth: 28, minHeight: 82, alignment: .bottom)
+                    Rectangle().fill(NumiColor.textTertiary.opacity(0.4)).frame(height: 1)
+                    Color.clear.frame(height: 16)
+                        .overlay {
+                            if !compact || day == 1 || day.isMultiple(of: 5) {
+                                Text(customRange == nil ? String(day) : point.date.numiFormatted(.dateTime.month().day()))
+                                    .font(NumiFont.caption)
+                                    .foregroundStyle(NumiColor.textSecondary)
+                                    .fixedSize()
+                            }
+                        }
+                }
+                .frame(minWidth: customRange == nil ? 0 : 64, maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(point.date.numiFormatted(.dateTime.month().day())): \(NumiLocalized.string("insight.expense")) \(privacyAmountDisplayPolicy.display(point.expense)), \(NumiLocalized.string("insight.income")) \(privacyAmountDisplayPolicy.display(point.income))")
+            }
+        }
+    }
+
     private func trendBar(amount: Int64, maximum: Int64, color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 3, style: .continuous)
+        NumiPaperShape(radius: 4)
             .fill(color)
-            .frame(width: 12, height: max(3, 82 * CGFloat(amount) / CGFloat(maximum)))
+            .frame(height: amount == 0 ? 0 : max(5, 82 * CGFloat(amount) / CGFloat(maximum)))
+            .animation(NumiMotion.feedback(reduce: reduceMotion), value: amount)
     }
 
     @ViewBuilder
@@ -671,7 +667,7 @@ public struct InsightsView: View {
     private func advancedOptionRow(title: String, detail: String? = nil, systemImage: String) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             Image(systemName: systemImage)
-                .font(.system(size: 16, weight: .semibold))
+                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.accentDeep)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
@@ -685,8 +681,8 @@ public struct InsightsView: View {
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
+            NumiSymbol(systemName: "chevron.right", size: 16)
+                .font(NumiFont.rounded(size: 12, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .contentShape(Rectangle())
@@ -735,10 +731,10 @@ public struct InsightsView: View {
             onApplyAccountFilter(nil)
         } label: {
             HStack(spacing: NumiSpacing.s2) {
-                Image(systemName: "building.2")
+                NumiSymbol(systemName: "building.2", size: 22)
                 Text(selectedAccountName)
                     .lineLimit(1)
-                Image(systemName: "xmark.circle.fill")
+                NumiSymbol(systemName: "xmark.circle.fill", size: 22)
             }
             .font(NumiFont.bodySmall)
             .foregroundStyle(NumiColor.accentDeep)
@@ -747,7 +743,7 @@ public struct InsightsView: View {
             .background(NumiColor.surfaceCardSubtle)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .padding(.horizontal, NumiSpacing.s4)
         .accessibilityIdentifier("insights.activeAccountFilter")
     }
@@ -770,8 +766,8 @@ public struct InsightsView: View {
                 .foregroundStyle(NumiColor.textPrimary)
             Spacer()
             if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
+                NumiSymbol(systemName: "checkmark", size: 22)
+                    .font(NumiFont.rounded(size: 14, weight: .bold))
                     .foregroundStyle(NumiColor.accentDeep)
             }
         }
@@ -846,42 +842,32 @@ public struct InsightsView: View {
                 Button {
                     onSelectCategory(item, type)
                 } label: {
-                    VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                        HStack(spacing: NumiSpacing.s3) {
-                            CategoryIconView(iconName: resolvedIconName(for: item), size: 36)
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .background(NumiColor.surfaceCardSubtle)
-                                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                                .accessibilityIdentifier("insights.categoryIcon.\(item.categoryID.uuidString)")
-                            VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: NumiSpacing.s3) {
+                        CategoryIconView(iconName: resolvedIconName(for: item), size: 36)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityAddTraits(.isImage)
+                            .accessibilityLabel(resolvedCategoryName(for: item))
+                            .accessibilityIdentifier("insights.categoryIcon.\(item.categoryID.uuidString)")
+                        VStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 Text(resolvedCategoryName(for: item))
                                     .font(NumiFont.bodyStrong)
-                                    .foregroundStyle(NumiColor.textPrimary)
                                     .accessibilityIdentifier("insights.category.\(item.categoryID.uuidString)")
+                                Text(NumiLocalized.percent(item.percentage))
+                                    .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+                                Spacer(minLength: 4)
                                 Text(privacyAmountDisplayPolicy.display(item.amount))
-                                    .font(NumiFont.bodySmall)
-                                    .foregroundStyle(NumiColor.textSecondary)
+                                    .font(NumiFont.bodyStrong)
                             }
-                            Spacer()
-                            Text(NumiLocalized.percent(item.percentage))
-                                .font(NumiFont.bodySmall)
-                                .foregroundStyle(NumiColor.textTertiary)
+                            .lineLimit(1).minimumScaleFactor(0.72)
+                            NumiBudgetTrack(progress: item.percentage, color: accentColor, showMarker: false)
                         }
-                        GeometryReader { proxy in
-                            RoundedRectangle(cornerRadius: 999)
-                                .fill(accentColor)
-                                .frame(width: proxy.size.width * item.percentage)
-                        }
-                        .frame(height: 6)
-                        .background(NumiColor.surfaceCardSubtle)
-                        .clipShape(Capsule())
                     }
-                    .padding(NumiSpacing.s4)
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+                    .foregroundStyle(NumiColor.textPrimary)
+                    .frame(minHeight: 45)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
             }
         }
     }
@@ -1003,9 +989,7 @@ public struct CategoryTransactionsDetailView: View {
                 }
                 .padding(NumiSpacing.s5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                .numiCard()
 
                 // Transactions grouped by date
                 ForEach(groupedTransactions, id: \.date) { group in
@@ -1015,7 +999,7 @@ public struct CategoryTransactionsDetailView: View {
                         // Date header with daily totals
                         HStack {
                             Text(sectionDateTitle(group.date))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(NumiFont.rounded(size: 15, weight: .semibold))
                                 .foregroundStyle(NumiColor.textSecondary)
 
                             Spacer()
@@ -1048,15 +1032,13 @@ public struct CategoryTransactionsDetailView: View {
                             }
                         }
                     }
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    .numiCard()
                 }
 
                 if sortedTransactions.isEmpty {
                     VStack(spacing: NumiSpacing.s3) {
-                        Image(systemName: "tray")
-                            .font(.system(size: 36))
+                        NumiSymbol(systemName: "tray", size: 22)
+                            .font(NumiFont.rounded(size: 36))
                             .foregroundStyle(NumiColor.textTertiary)
                         Text(NumiLocalized.string("insight.no.transactions"))
                             .font(NumiFont.body)
@@ -1168,62 +1150,4 @@ public struct CategoryTransactionsDetailView: View {
 private struct InsightsReportExportFile: Identifiable {
     let id = UUID()
     let url: URL
-}
-
-// MARK: - AnyShapeShape Helper
-
-private struct AnyShapeShape: Shape {
-    private let pathBuilder: (CGRect) -> Path
-
-    init<S: Shape>(_ shape: S) {
-        pathBuilder = { rect in shape.path(in: rect) }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        pathBuilder(rect)
-    }
-}
-
-// MARK: - Capsule Tab Picker
-
-struct CapsuleTabPicker: View {
-    let options: [String]
-    let selectedIndex: Int
-    let onSelect: (Int) -> Void
-
-    var body: some View {
-        GeometryReader { geo in
-            let count = CGFloat(options.count)
-            let tabWidth = geo.size.width / count
-
-            ZStack(alignment: .leading) {
-                // Sliding indicator
-                Capsule()
-                    .fill(NumiColor.accentDeep)
-                    .frame(width: tabWidth - 4, height: geo.size.height - 4)
-                    .offset(x: CGFloat(selectedIndex) * tabWidth + 2)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.75), value: selectedIndex)
-
-                // Tab buttons
-                HStack(spacing: 0) {
-                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                        let isSelected = selectedIndex == index
-                        Button {
-                            onSelect(index)
-                        } label: {
-                            Text(option)
-                                .font(isSelected ? NumiFont.bodyStrong : NumiFont.body)
-                                .foregroundStyle(isSelected ? .white : NumiColor.textSecondary)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .frame(height: 36)
-        .background(NumiColor.surfaceCard)
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.04), radius: 6, x: 0, y: 2)
-    }
 }

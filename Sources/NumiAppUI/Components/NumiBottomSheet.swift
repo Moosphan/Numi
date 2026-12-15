@@ -169,8 +169,14 @@ private struct NumiSheetScaffold<Content: View>: View {
 
                 Text(title)
                     .font(NumiFont.bodyStrong)
+                    .background(alignment: .bottom) {
+                        NumiPaperShape(radius: 3).fill(NumiColor.tabMark).frame(height: 8).padding(.horizontal, -4)
+                    }
                     .foregroundStyle(NumiColor.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                     .modifier(AccessibilityIDModifier(identifier: titleAccessibilityID))
 
@@ -230,13 +236,16 @@ private struct NumiSheetScaffold<Content: View>: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(NumiFont.body)
+                .font(NumiFont.bodySmall.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 5).frame(minHeight: 34)
+                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 10))
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         }
         .frame(width: NumiSheetLayout.toolbarSlotWidth, height: NumiSheetLayout.toolbarHeight)
         .contentShape(Rectangle())
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .modifier(AccessibilityIDModifier(identifier: identifier))

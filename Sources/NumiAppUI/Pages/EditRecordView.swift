@@ -96,10 +96,9 @@ public struct EditRecordView: View {
             .onChange(of: selectedAccountID) { _, _ in
                 ensureSelectedAccounts()
             }
-            .sheet(isPresented: $isDatePickerPresented) {
+            .numiSheet(isPresented: $isDatePickerPresented) {
                 datePickerSheet
-                    .presentationDetents([.height(430)])
-                    .presentationCornerRadius(28)
+                    .presentationDetents([.height(490), .large])
             }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -109,18 +108,15 @@ public struct EditRecordView: View {
 
     private var typeCard: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-            Picker(NumiLocalized.string("record.type"), selection: $selectedType) {
-                Text(NumiLocalized.string("record.expense")).tag(TransactionType.expense).accessibilityIdentifier("transactionType.expense")
-                Text(NumiLocalized.string("record.income")).tag(TransactionType.income).accessibilityIdentifier("transactionType.income")
-                Text(NumiLocalized.string("record.transfer")).tag(TransactionType.transfer).accessibilityIdentifier("transactionType.transfer")
-            }
-            .pickerStyle(.segmented)
+            NumiTabs(selection: $selectedType, values: [.expense, .income, .transfer], prefix: "transactionType.") {
+                NumiLocalized.string("record." + $0.rawValue)
+            }.accessibilityElement(children: .contain)
             .accessibilityIdentifier("picker.transactionType")
 
             if selectedType == .transfer {
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "arrow.left.arrow.right.circle.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
+                        .font(NumiFont.rounded(size: 22, weight: .semibold))
                         .foregroundStyle(NumiColor.accentDeep)
                         .frame(width: 44, height: 44)
                         .background(NumiColor.surfaceCardSubtle)
@@ -140,8 +136,7 @@ public struct EditRecordView: View {
             }
         }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private var categoryPickerRow: some View {
@@ -169,8 +164,8 @@ public struct EditRecordView: View {
                 Text(selectedCategory?.localizedDisplayName ?? NumiLocalized.string( "empty.no.selection"))
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
+                NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -178,7 +173,7 @@ public struct EditRecordView: View {
             .background(NumiColor.surfaceCardSubtle)
             .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier("picker.editRecordCategory")
     }
 
@@ -197,8 +192,7 @@ public struct EditRecordView: View {
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.top, NumiSpacing.s2)
         .padding(.bottom, NumiSpacing.s3)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiCard()
     }
 
     private var amountHeader: some View {
@@ -222,7 +216,7 @@ public struct EditRecordView: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(selectedCurrencySymbol)
-                        .font(.system(size: 24, weight: .semibold))
+                        .font(NumiFont.rounded(size: 24, weight: .semibold))
                         .foregroundStyle(NumiColor.textSecondary)
                     Text(inputState.displayText)
                         .font(NumiFont.amountLarge)
@@ -230,13 +224,13 @@ public struct EditRecordView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.58)
                         .accessibilityIdentifier("edit.amountDisplay")
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                    NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                        .font(NumiFont.rounded(size: 11, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("picker.recordCurrency")
         }
     }
@@ -287,31 +281,22 @@ public struct EditRecordView: View {
 
     private var inlineNoteField: some View {
         HStack(spacing: NumiSpacing.s2) {
-            Image(systemName: "note.text")
-                .font(.system(size: 16, weight: .semibold))
+            NumiSymbol(systemName: "note.text", size: 22)
+                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
-            TextField("record.note", text: $note)
+            TextField(NumiLocalized.string("record.note"), text: $note)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($isNoteFocused)
                 .accessibilityIdentifier("input.editRecordNote")
             if !note.isEmpty {
-                Button {
-                    note = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(NumiColor.textTertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("action.clearEditRecordNote")
+                NumiClearFieldButton(text: $note)
+                    .accessibilityIdentifier("action.clearEditRecordNote")
             }
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44)
-        .background(NumiColor.surfaceCardSubtle)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 3)
+        .numiField(active: isNoteFocused)
     }
 
     private var visibleCategories: [NumiCore.Category] {
@@ -443,16 +428,7 @@ public struct EditRecordView: View {
                 isDatePickerPresented = false
             }
         ) {
-            DatePicker(
-                "record.date",
-                selection: $pendingDate,
-                displayedComponents: [.date]
-            )
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .padding(.horizontal, NumiSpacing.s3)
-            .padding(.top, 2)
-            .padding(.bottom, NumiSpacing.s3)
+            NumiRecordCalendar(date: $pendingDate)
         }
     }
 
@@ -501,17 +477,15 @@ public struct EditRecordView: View {
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                    .font(NumiFont.rounded(size: 11, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 42)
-            .background(NumiColor.surfaceCardSubtle)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-            .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 3)
+            .background(NumiPaper())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityValue("style.neutral")
     }

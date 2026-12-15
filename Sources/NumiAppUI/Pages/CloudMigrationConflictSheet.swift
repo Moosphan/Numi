@@ -11,32 +11,36 @@ public struct CloudMigrationConflictSheet: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-            Text(NumiLocalized.string("sync.migration.conflict.title"))
-                .font(NumiFont.title)
-            Text(NumiLocalized.string(messageKey))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Text(NumiLocalized.string("sync.migration.local.summary", assessment.localTransactionCount, assessment.localAccountCount, assessment.localInstallmentPlanCount))
-                .font(NumiFont.footnote)
-                .foregroundStyle(NumiColor.textSecondary)
-            Text(NumiLocalized.string("sync.migration.cloud.summary", assessment.cloudTransactionCount, assessment.cloudAccountCount, assessment.cloudInstallmentPlanCount))
-                .font(NumiFont.footnote)
-                .foregroundStyle(NumiColor.textSecondary)
-            if assessment.resolution != .keepICloud {
-                choice("sync.migration.prefer.local", .preferLocal)
+        ScrollView {
+            VStack(alignment: .leading, spacing: NumiSpacing.s4) {
+                Text(NumiLocalized.string("sync.migration.conflict.title"))
+                    .numiSectionHeading()
+                Text(NumiLocalized.string(messageKey))
+                    .font(NumiFont.bodySmall)
+                    .foregroundStyle(NumiColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                Text(NumiLocalized.string("sync.migration.local.summary", assessment.localTransactionCount, assessment.localAccountCount, assessment.localInstallmentPlanCount))
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.textSecondary)
+                Text(NumiLocalized.string("sync.migration.cloud.summary", assessment.cloudTransactionCount, assessment.cloudAccountCount, assessment.cloudInstallmentPlanCount))
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.textSecondary)
+                if assessment.resolution != .keepICloud {
+                    choice("sync.migration.prefer.local", .preferLocal)
+                }
+                if assessment.resolution != .importLocal {
+                    choice("sync.migration.prefer.cloud", .preferICloud)
+                }
+                Button(NumiLocalized.string("sync.migration.cancel")) { onSelect(.cancel) }
+                    .font(NumiFont.bodyStrong)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(NumiColor.textSecondary)
+                    .buttonStyle(NumiPressStyle())
             }
-            if assessment.resolution != .importLocal {
-                choice("sync.migration.prefer.cloud", .preferICloud)
-            }
-            Button(NumiLocalized.string("sync.migration.cancel")) { onSelect(.cancel) }
-                .font(NumiFont.bodyStrong)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(NumiColor.textSecondary)
+            .padding(NumiSpacing.s5)
         }
-        .padding(NumiSpacing.s5)
+        .scrollBounceBehavior(.basedOnSize)
         .accessibilityIdentifier("sheet.cloudMigrationConflict")
     }
 
@@ -46,8 +50,7 @@ public struct CloudMigrationConflictSheet: View {
                 .font(NumiFont.bodyStrong)
                 .frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(NumiColor.accentPrimary)
+        .buttonStyle(NumiActionStyle(primary: false))
     }
 
     private var messageKey: String {

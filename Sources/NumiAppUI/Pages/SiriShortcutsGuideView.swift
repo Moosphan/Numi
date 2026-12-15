@@ -31,7 +31,7 @@ public struct SiriShortcutsGuideView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Image(systemName: "mic.and.signal.meter")
-                .font(.system(size: 30, weight: .semibold))
+                .font(NumiFont.rounded(size: 30, weight: .semibold))
                 .foregroundStyle(NumiColor.accentDeep)
                 .frame(width: 64, height: 64)
                 .background(NumiColor.iconBackground)
@@ -47,15 +47,13 @@ public struct SiriShortcutsGuideView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(NumiSpacing.s5)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+        .numiCard()
     }
 
     private var setupStatus: some View {
         HStack(spacing: NumiSpacing.s3) {
             Image(systemName: isAIConfigured ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.system(size: 20, weight: .semibold))
+                .font(NumiFont.rounded(size: 20, weight: .semibold))
                 .foregroundStyle(isAIConfigured ? NumiColor.positiveText : NumiColor.textTertiary)
 
             Text(NumiLocalized.string(
@@ -67,8 +65,7 @@ public struct SiriShortcutsGuideView: View {
             Spacer()
         }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .numiCard()
     }
 
     private var steps: some View {
@@ -114,7 +111,6 @@ public struct SiriShortcutsGuideView: View {
         }
         .padding(NumiSpacing.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .numiCard()
     }
 }

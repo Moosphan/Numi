@@ -9,6 +9,7 @@ public enum NumiSummaryTileVariant {
 }
 
 public struct NumiSummaryTile: View {
+    @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     private let title: String
     private let value: String
@@ -37,8 +38,8 @@ public struct NumiSummaryTile: View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             HStack(spacing: NumiSpacing.s2) {
                 if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 16, weight: .medium))
+                    NumiSymbol(systemName: systemImage, size: 18)
+                        .font(NumiFont.rounded(size: 16, weight: .medium))
                 }
                 Text(title)
                     .font(NumiFont.bodySmall)
@@ -55,9 +56,7 @@ public struct NumiSummaryTile: View {
         .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, 12)
-        .background(backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+        .background(NumiPaper(fill: backgroundColor, radius: NumiRadius.card))
     }
 
     private var backgroundColor: Color {

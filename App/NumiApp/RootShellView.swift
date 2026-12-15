@@ -48,7 +48,7 @@ struct RootShellView: View {
         let hasUnavailableHistoricalRate: Bool
     }
 
-    @AppStorage("app.theme.id") private var themeID = NumiTheme.default.id
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("app.privacy.lockEnabled") private var isLockEnabled = false
     @AppStorage("app.privacy.autoBlur") private var isAutoBlurEnabled = false
     @AppStorage("app.privacy.hideAmounts") private var isAmountDisplayHidden = false
@@ -90,6 +90,7 @@ struct RootShellView: View {
 
     @State private var selectedTab: Tab = .transactions
     @State private var isAddingRecord = false
+    @State private var afterAddRecordDismissal: (() -> Void)?
     @StateObject private var store: SwiftDataBookkeepingStore
     @State private var initializationError: String?
     @State private var lastDeletedTransactionID: UUID?
@@ -156,7 +157,7 @@ struct RootShellView: View {
             if let initializationError {
                 VStack(spacing: NumiSpacing.s3) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 36, weight: .semibold))
+                        .font(NumiFont.rounded(size: 36, weight: .semibold))
                         .foregroundStyle(NumiColor.negativeText)
                     Text(NumiLocalized.string("error.data.init.failed"))
                         .font(NumiFont.bodyStrong)
@@ -171,6 +172,7 @@ struct RootShellView: View {
                 .background(NumiColor.surfacePage)
             } else {
                 currentPage
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .environment(
                         \.privacyAmountDisplayPolicy,
@@ -178,6 +180,8 @@ struct RootShellView: View {
                     )
             }
         }
+        .allowsHitTesting(!isBlurred && !isLocked && !isAIRecordParsing)
+        .accessibilityHidden(isBlurred || isLocked || isAIRecordParsing)
         .environmentObject(bottomAccessoryController)
         .onReceive(bottomAccessoryController.$isHidden) { isHidden in
             isBottomAccessoryHiddenByPage = isHidden
@@ -195,6 +199,24 @@ struct RootShellView: View {
         }
         .onChange(of: showsBottomActionAccessory) { _, _ in
             animateBottomAccessoryVisibility()
+        }
+        .overlay {
+            GeometryReader { proxy in
+                if !isAddingRecord && !isBlurred && !isLocked {
+                    let inset = proxy.safeAreaInsets.bottom
+                    VStack(spacing: 0) {
+                        bottomNavigationBar
+                        // Keep the home-indicator backdrop outside the interactive tab rail.
+                        NumiColor.surfacePage.frame(height: inset).accessibilityHidden(true)
+                    }
+                    .offset(y: inset + bottomAccessoryHiddenProgress *
+                        bottomAccessoryHiddenDistance(bottomSafeAreaInset: inset))
+                    .allowsHitTesting(!bottomAccessoryShouldBeHidden && bottomAccessoryHiddenProgress < 0.5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(reduceMotion ? .identity : .opacity)
+                }
+            }
+            .animation(NumiMotion.feedback(reduce: reduceMotion), value: isAddingRecord)
         }
         .overlay {
             if isBlurred || isLocked {
@@ -272,31 +294,12 @@ struct RootShellView: View {
                 handleIncomingURL(url)
             }
         }
-        .overlay {
-            GeometryReader { proxy in
-                bottomNavigationBar
-                    .padding(.bottom, NumiSpacing.s2)
-                    .offset(
-                        y: bottomAccessoryHiddenProgress *
-                            bottomAccessoryHiddenDistance(bottomSafeAreaInset: proxy.safeAreaInsets.bottom)
-                    )
-                    .allowsHitTesting(!bottomAccessoryShouldBeHidden && bottomAccessoryHiddenProgress < 0.5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            }
-        }
         .overlay(alignment: .bottom) {
             if showAIRecordToast, let msg = aiRecordToast {
-                Text(msg)
-                    .font(NumiFont.bodySmall)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.vertical, 10)
-                    .background(aiRecordToastIsError ? Color.red.opacity(0.9) : Color.green.opacity(0.9))
-                    .clipShape(Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
+                NumiToastView(message: msg, isError: aiRecordToastIsError)
                     .padding(.bottom, 140)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.easeInOut(duration: 0.3), value: showAIRecordToast)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: showAIRecordToast)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
@@ -354,8 +357,10 @@ struct RootShellView: View {
             }
             backgroundTime = nil
         }
-        .sheet(isPresented: $isAddingRecord, onDismiss: {
-            isAddingRecord = false
+        .numiSheet(isPresented: $isAddingRecord, onDismiss: {
+            let continuation = afterAddRecordDismissal
+            afterAddRecordDismissal = nil
+            continuation?()
         }) {
             AddRecordFlowView(
                 categories: store.categories,
@@ -393,9 +398,8 @@ struct RootShellView: View {
             .accessibilityIdentifier("sheet.addRecord")
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-            .presentationCornerRadius(28)
         }
-        .sheet(item: $aiRecordDraft) { draft in
+        .numiSheet(item: $aiRecordDraft) { draft in
             AddRecordFlowView(
                 categories: store.categories,
                 accounts: store.accounts,
@@ -416,9 +420,8 @@ struct RootShellView: View {
             .accessibilityIdentifier("sheet.aiRecordReview")
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-            .presentationCornerRadius(28)
         }
-        .sheet(item: selectedTransactionBinding) { transaction in
+        .numiSheet(item: selectedTransactionBinding) { transaction in
             let category = category(for: transaction)
             RecordDetailView(
                 transaction: transaction,
@@ -443,7 +446,7 @@ struct RootShellView: View {
             )
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: editingTransactionBinding) { transaction in
+        .numiSheet(item: editingTransactionBinding) { transaction in
             EditRecordView(transaction: transaction, categories: store.categories, accounts: store.accounts) { type, money, category, account, targetAccount, occurredAt, note in
                 guard let accountID = account?.id ?? transaction.accountID ?? store.accounts.first?.id else { return }
                 let targetAccountID = type == .transfer ? (targetAccount?.id ?? transaction.targetAccountID) : nil
@@ -483,7 +486,7 @@ struct RootShellView: View {
                 }
             }
         }
-        .sheet(isPresented: $isManagingLedgers) {
+        .numiSheet(isPresented: $isManagingLedgers) {
             NavigationStack {
                 LedgerManagementView(
                     ledgers: store.ledgers,
@@ -520,57 +523,49 @@ struct RootShellView: View {
                 )
             }
             .presentationDetents([.medium, .large])
-            .presentationCornerRadius(28)
         }
-        .confirmationDialog(
+        .numiPrompt(
             NumiLocalized.string("ai.record.privacy.title"),
             isPresented: $isAIPrivacyDisclosurePresented,
-            titleVisibility: .visible
+            message: NumiLocalized.string("ai.record.privacy.message", aiProviderDisplayName(for: pendingAIRecordProviderID)),
+            confirm: NumiLocalized.string("ai.record.privacy.continue"),
+            onCancel: {
+                pendingAIRecordText = nil
+                pendingAIRecordProviderID = nil
+            }
         ) {
-            Button(NumiLocalized.string("ai.record.privacy.continue")) {
-                guard let text = pendingAIRecordText,
-                      let providerID = pendingAIRecordProviderID else { return }
-                acknowledgedAIPrivacyProviderID = providerID
-                pendingAIRecordText = nil
-                pendingAIRecordProviderID = nil
-                Task { await performAIRecord(text: text) }
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {
-                pendingAIRecordText = nil
-                pendingAIRecordProviderID = nil
-            }
-        } message: {
-            Text(NumiLocalized.string("ai.record.privacy.message", aiProviderDisplayName(for: pendingAIRecordProviderID)))
+            guard let text = pendingAIRecordText, let providerID = pendingAIRecordProviderID else { return }
+            acknowledgedAIPrivacyProviderID = providerID
+            pendingAIRecordText = nil
+            pendingAIRecordProviderID = nil
+            Task { await performAIRecord(text: text) }
         }
         .membershipPaywall(context: $membershipPaywallContext)
-        .alert(
+        .numiPrompt(
             NumiLocalized.string("ai.quickRecord.configure.title"),
-            isPresented: $isAIQuickRecordConfigurationPresented
-        ) {
-            Button(NumiLocalized.string("ai.quickRecord.configure.settings")) {
+            isPresented: $isAIQuickRecordConfigurationPresented,
+            message: NumiLocalized.string("ai.quickRecord.configure.message"),
+            confirm: NumiLocalized.string("ai.quickRecord.configure.settings"),
+            action: {
                 UserDefaults.standard.set(true, forKey: "app.settings.requestAIConfiguration")
                 selectedTab = .settings
             }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(NumiLocalized.string("ai.quickRecord.configure.message"))
-        }
-        .alert(
+        )
+        .numiPrompt(
             NumiLocalized.string("ai.quickRecord.failure.title"),
-            isPresented: $isAIQuickRecordFailurePresented
-        ) {
-            Button(NumiLocalized.string("ai.quickRecord.failure.retry")) {
+            isPresented: $isAIQuickRecordFailurePresented,
+            message: aiQuickRecordFailureMessage,
+            confirm: NumiLocalized.string("ai.quickRecord.failure.retry"),
+            alternative: NumiLocalized.string("ai.quickRecord.failure.edit"),
+            onAlternative: {
+                guard failedAIQuickRecordPrompt != nil else { return }
+                isAddingRecord = true
+            },
+            action: {
                 guard let prompt = failedAIQuickRecordPrompt else { return }
                 beginAIPrivacyCheckedRecord(text: prompt)
             }
-            Button(NumiLocalized.string("ai.quickRecord.failure.edit")) {
-                guard failedAIQuickRecordPrompt != nil else { return }
-                isAddingRecord = true
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(aiQuickRecordFailureMessage)
-        }
+        )
     }
 
     @ViewBuilder
@@ -688,6 +683,7 @@ struct RootShellView: View {
                 summary: summaryResult.summary,
                 previousPeriodSummary: previousSummaryResult?.summary,
                 trendPoints: trendResult?.points ?? [],
+                initialDimension: insightsDimension,
                 hasUnavailableHistoricalRate: summaryResult.hasUnavailableHistoricalRate || (previousSummaryResult?.hasUnavailableHistoricalRate ?? false) || (trendResult?.hasUnavailableHistoricalRate ?? false),
                 distribution: distribution,
                 incomeDistribution: income,
@@ -1230,7 +1226,7 @@ struct RootShellView: View {
     }
 
     private func insightsTrend() -> InsightsTrendResult? {
-        guard insightsCustomRange != nil else { return nil }
+        guard insightsCustomRange != nil || insightsDimension == .month || insightsDimension == .week else { return nil }
         do {
             return InsightsTrendResult(
                 points: try CashflowTrend.daily(
@@ -1779,8 +1775,9 @@ struct RootShellView: View {
             return
         }
 
+        guard isAddingRecord, afterAddRecordDismissal == nil else { return }
+        afterAddRecordDismissal = action
         isAddingRecord = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: action)
     }
 
     private func beginAIPrivacyCheckedRecord(text: String) {
@@ -2049,7 +2046,7 @@ struct RootShellView: View {
     }
 
     private var showsBottomActionAccessory: Bool {
-        !isAddingRecord && !isTransactionSearchPresented
+        !isAddingRecord && !isTransactionSearchPresented && !isLocked && !isBlurred && !isAIRecordParsing
     }
 
     private var bottomAccessoryShouldBeHidden: Bool {
@@ -2068,7 +2065,7 @@ struct RootShellView: View {
             selectedID: selectedTab.rawValue,
             onSelect: { selectedID in
                 guard let tab = Tab(rawValue: selectedID) else { return }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                     selectedTab = tab
                 }
             },
@@ -2078,7 +2075,7 @@ struct RootShellView: View {
                 isAddingRecord = true
             }
         )
-        .background(.clear)
+        .background(NumiColor.surfacePage)
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -2099,7 +2096,7 @@ struct RootShellView: View {
     }
 
     private func animateBottomAccessoryVisibility() {
-        withAnimation(.interactiveSpring(response: 0.36, dampingFraction: 0.84, blendDuration: 0.14)) {
+        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
             bottomAccessoryHiddenProgress = bottomAccessoryShouldBeHidden ? 1 : 0
         }
     }
@@ -2127,8 +2124,7 @@ private extension RootShellView {
                 ))
             } else {
                 VStack(spacing: NumiSpacing.s4) {
-                    Image(systemName: "eye.slash.fill")
-                        .font(.system(size: 48, weight: .medium))
+                    PicnicIcon(name: "hidden", size: 48)
                         .foregroundStyle(NumiColor.textSecondary)
 
                     Text(NumiLocalized.string("security.app.blurred"))

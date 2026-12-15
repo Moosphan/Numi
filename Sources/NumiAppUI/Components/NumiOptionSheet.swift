@@ -63,8 +63,8 @@ public struct NumiOptionSheet: View {
                         onSelect(option)
                     } label: {
                         HStack(spacing: NumiSpacing.s3) {
-                            Image(systemName: option.icon)
-                                .font(.system(size: 17, weight: .semibold))
+                            NumiSymbol(systemName: option.icon, size: 27)
+                                .font(NumiFont.rounded(size: 17, weight: .semibold))
                                 .frame(width: 36, height: 36)
                                 .background(option.isDisabled ? Color.clear : NumiColor.surfaceCardSubtle)
                                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -84,8 +84,8 @@ public struct NumiOptionSheet: View {
                             Spacer()
 
                             if option.id == selectedID && !option.isDisabled {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 18, weight: .semibold))
+                                NumiCheck(selected: true)
+                                    .font(NumiFont.rounded(size: 18, weight: .semibold))
                                     .foregroundStyle(NumiColor.accentDeep)
                             }
                         }
@@ -101,7 +101,7 @@ public struct NumiOptionSheet: View {
                     .accessibilityLabel(option.title)
                     .accessibilityHint(option.subtitle ?? "")
                     .accessibilityValue(option.id == selectedID ? "selected" : "")
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .disabled(option.isDisabled)
                 }
             }

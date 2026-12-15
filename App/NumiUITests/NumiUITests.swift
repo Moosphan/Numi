@@ -15,6 +15,363 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(categoryButton("餐饮", in: app).waitForExistence(timeout: 5))
     }
 
+    func testPicnicTabSelectionSurvivesNavigation() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.insights"].tap()
+        let week = app.buttons["insight.period.week"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.tap()
+        XCTAssertTrue(week.isSelected)
+        app.buttons["tab.plans"].tap()
+        app.buttons["tab.insights"].tap()
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        XCTAssertTrue(week.isSelected)
+        XCTAssertTrue(app.buttons["tab.insights"].isSelected)
+    }
+
+    func testPicnicKeypadUndoAndSaveAnother() {
+        let app = launchApp()
+        tapAddRecord(in: app)
+        categoryButton("餐饮", in: app).tap()
+        XCTAssertTrue(app.buttons["keypad.0"].waitForExistence(timeout: 5))
+        for key in ["2", "delete", "3", "decimal", "5"] {
+            app.buttons["keypad." + key].tap()
+        }
+        XCTAssertTrue(app.buttons["action.saveAndAddAnother"].isEnabled)
+        saveScreenshot(named: "picnic-keypad")
+        app.buttons["action.saveAndAddAnother"].tap()
+        XCTAssertTrue(categoryButton("餐饮", in: app).waitForExistence(timeout: 5))
+        app.buttons["action.closeAddRecordSelection"].tap()
+        XCTAssertTrue(recordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(recordElement("餐饮", in: app).label.contains("3.50"))
+    }
+
+    func testPicnicBatchEditAndUndo() {
+        let app = launchApp()
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.transactions"].tap()
+        addFoodExpense(in: app)
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        food.press(forDuration: 1)
+        app.buttons["action.context.batchEdit"].tap()
+        let apply = app.buttons["action.applyBatchCategory"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        XCTAssertFalse(apply.isEnabled)
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batch.edit.record.'")).firstMatch
+        row.tap()
+        XCTAssertEqual(row.value as? String, "selected")
+        XCTAssertTrue(apply.isEnabled)
+        saveScreenshot(named: "picnic-batch")
+        apply.tap()
+        let target = categoryButton("交通", in: app)
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        target.tap()
+        let confirm = app.buttons["action.confirmBatchCategory"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(target.isSelected)
+        saveScreenshot(named: "picnic-batch-preview")
+        confirm.tap()
+        XCTAssertTrue(recordElement("交通", in: app).waitForExistence(timeout: 3))
+        app.buttons["action.undoBatchCategory"].tap()
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        XCTAssertFalse(apply.exists)
+    }
+
+    func testAppearanceModeCanChangeAfterSeedAndRelaunch() {
+        let app = launchApp(theme: "default", mode: "light")
+        func openTheme() {
+            app.buttons["tab.settings"].tap()
+            openAppearanceSettings(in: app)
+            app.buttons["settings.theme"].tap()
+            XCTAssertTrue(app.navigationBars["主题"].waitForExistence(timeout: 5))
+        }
+        func assertRenderedMode(_ expected: String) {
+            let scheme = app.staticTexts["app.theme.active"]
+            let match = NSPredicate(format: "value == %@", expected)
+            let rendered = XCTNSPredicateExpectation(predicate: match, object: scheme)
+            XCTAssertEqual(XCTWaiter.wait(for: [rendered], timeout: 5), .completed)
+        }
+        openTheme()
+        XCTAssertTrue(app.buttons["mode.light"].isSelected)
+        assertRenderedMode("light")
+        saveScreenshot(named: "appearance-light")
+        app.buttons["mode.dark"].tap()
+        XCTAssertTrue(app.buttons["mode.dark"].isSelected)
+        assertRenderedMode("dark")
+        app.terminate()
+        app.launch()
+        openTheme()
+        XCTAssertTrue(app.buttons["mode.dark"].isSelected)
+        assertRenderedMode("dark")
+        saveScreenshot(named: "appearance-dark")
+        app.buttons["mode.light"].tap()
+        XCTAssertTrue(app.buttons["mode.light"].isSelected)
+        assertRenderedMode("light")
+        app.buttons["mode.dark"].tap()
+        app.buttons["mode.system"].tap()
+        XCTAssertTrue(app.buttons["mode.system"].isSelected)
+        XCTAssertTrue(app.buttons["theme.default"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "appearance-system")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        let scroll = app.scrollViews["scroll.settingsHome"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        let bar = app.navigationBars["我的"]
+        let expandedHeight = bar.frame.height
+        scroll.swipeUp()
+        XCTAssertTrue(app.buttons["settings.category.aiLab"].waitForExistence(timeout: 5))
+        XCTAssertLessThan(bar.frame.height, expandedHeight)
+        saveScreenshot(named: "appearance-collapsed")
+    }
+
+    func testPicnicThemeAndDarkModeReturnToSettings() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        openAppearanceSettings(in: app)
+        app.buttons["settings.theme"].tap()
+        app.buttons["theme.ocean"].tap()
+        app.buttons["mode.dark"].tap()
+        XCTAssertTrue(app.buttons["mode.dark"].isSelected)
+        XCTAssertEqual(app.staticTexts["app.theme.active"].label, "ocean")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings.membership"].label.contains("Pro 已激活"))
+        saveScreenshot(named: "picnic-ocean-dark")
+        openAppearanceSettings(in: app)
+        app.buttons["settings.theme"].tap()
+        app.buttons["theme.default"].tap()
+        app.buttons["mode.system"].tap()
+        XCTAssertTrue(app.buttons["mode.system"].isSelected)
+        XCTAssertEqual(app.staticTexts["app.theme.active"].label, "default")
+    }
+
+    func testPicnicPlanPreferencesPersistOnReturn() {
+        let app = launchApp()
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.category.featureExtensions"].tap()
+        app.buttons["settings.planSettings"].tap()
+        let toggle = app.switches["settings.planSettings.subscriptionConfirmation"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let previous = toggle.value as? String
+        let previousHorizon = [30, 90, 365].first { app.buttons["forecast.\($0)"].isSelected } ?? 30
+        let target = app.buttons[previousHorizon == 90 ? "forecast.30" : "forecast.90"]
+        target.tap()
+        toggle.tap()
+        XCTAssertTrue(target.isSelected)
+        XCTAssertNotEqual(toggle.value as? String, previous)
+        saveScreenshot(named: "picnic-plans-controls")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["settings.planSettings"].tap()
+        XCTAssertTrue(target.isSelected)
+        XCTAssertNotEqual(toggle.value as? String, previous)
+        toggle.tap()
+        app.buttons["forecast.\(previousHorizon)"].tap()
+        XCTAssertEqual(toggle.value as? String, previous)
+    }
+
+    func testPicnicCancelDeleteAndReopen() {
+        let app = launchApp(mode: "dark")
+        addFoodExpense(in: app)
+        let row = recordElement("餐饮", in: app)
+        let confirm = app.buttons["action.confirmDeleteRecord"]
+        for shouldDelete in [false, true] {
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.press(forDuration: 1.1)
+            app.buttons["action.context.deleteRecord"].tap()
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            if shouldDelete {
+                confirm.tap()
+                let undo = app.buttons["action.undoDeleteRecord"]
+                XCTAssertTrue(undo.waitForExistence(timeout: 4))
+                saveScreenshot(named: "picnic-undo-dark")
+                undo.tap()
+            } else {
+                saveScreenshot(named: "picnic-confirm-dark")
+                app.buttons["prompt.dismiss"].tap()
+                XCTAssertFalse(confirm.waitForExistence(timeout: 1))
+                XCTAssertFalse(app.buttons["action.undoDeleteRecord"].exists)
+            }
+        }
+        XCTAssertSavedFoodExpenseExists(in: app)
+    }
+
+    func testPicnicAIConfigurationCancelsProviderChange() {
+        let app = launchApp()
+        app.buttons["tab.settings"].tap()
+        let lab = app.buttons["settings.category.aiLab"]
+        XCTAssertTrue(lab.waitForExistence(timeout: 5))
+        revealSettingsEntry(lab, in: app)
+        lab.tap()
+        let configuration = app.buttons["settings.ai"]
+        configuration.tap()
+        let options = ["claude", "qwen", "deepseek"].map { app.buttons["provider." + $0] }
+        XCTAssertTrue(options[0].waitForExistence(timeout: 5))
+        guard let original = options.first(where: { $0.isSelected }),
+              let other = options.first(where: { !$0.isSelected }) else {
+            return XCTFail("Provider selection not exposed")
+        }
+        other.tap()
+        XCTAssertTrue(other.isSelected)
+        saveScreenshot(named: "picnic-ai")
+        app.buttons["settings.ai.cancel"].tap()
+        configuration.tap()
+        XCTAssertTrue(original.waitForExistence(timeout: 5))
+        XCTAssertTrue(original.isSelected)
+        app.buttons["settings.ai.cancel"].tap()
+    }
+
+    func testPicnicLocalizedNavigationAndPanels() {
+        for (language, theme, mode) in [("zh-Hans", "default", "light"), ("en", "ocean", "dark"),
+                                        ("zh-Hant", "brandWarm", "light"), ("ja", "iris", "dark")] {
+            let app = launchApp(seedProfile: "screenshot_showcase", languageCode: language,
+                                theme: theme, mode: mode,
+                                arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"])
+            let settings = app.buttons["tab.settings"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 5))
+            XCTAssertEqual(app.staticTexts["app.theme.active"].label, theme)
+            XCTAssertGreaterThanOrEqual(settings.frame.height, 44)
+            saveScreenshot(named: "picnic-home-" + language.lowercased())
+            app.buttons["home.period.title"].tap()
+            let close = app.buttons["sheet.homePeriodPicker.close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            saveScreenshot(named: "picnic-period-" + language.lowercased())
+            close.tap()
+            settings.tap()
+            XCTAssertTrue(app.buttons["settings.category.featureExtensions"].waitForExistence(timeout: 5))
+            saveScreenshot(named: "picnic-settings-" + language.lowercased())
+            app.terminate()
+        }
+    }
+
+    func testPicnicQuickRecordRoutesToConfigurationWithoutKey() {
+        let app = launchApp(arguments: ["-app.ai.claudeAPIKey", "", "-app.ai.qwenAPIKey", "", "-app.ai.deepseekAPIKey", ""])
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.transactions"].tap()
+        tapAddRecord(in: app)
+        app.buttons["action.aiQuickRecord"].tap()
+        let input = app.textViews["input.aiQuickRecordPrompt"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Lunch 18")
+        app.buttons["action.submitAIQuickRecord"].tap()
+        let configure = app.buttons["prompt.confirm"]
+        XCTAssertTrue(configure.waitForExistence(timeout: 7))
+        saveScreenshot(named: "picnic-missing-key")
+        configure.tap()
+        let cancel = app.buttons["settings.ai.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(app.buttons["settings.category.aiLab"].waitForExistence(timeout: 5))
+    }
+
+    func testPicnicSubscriptionDetailToEdit() {
+        let app = launchApp()
+        app.buttons["tab.plans"].tap()
+        let scroll = app.scrollViews["scroll.plansHome"]
+        let add = app.buttons["action.addSubscription.empty"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !add.isHittable { scroll.swipeUp() }
+        add.tap()
+        let name = app.textFields["input.subscriptionName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Music")
+        let amount = app.textFields["input.subscriptionAmount"]
+        amount.tap()
+        amount.typeText("38")
+        app.buttons["action.saveSubscription"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.subscription.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { scroll.swipeUp() }
+        row.tap()
+        let detail = app.scrollViews["scroll.subscriptionDetail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-subscription")
+        app.buttons["action.editSubscription"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Music")
+        saveScreenshot(named: "picnic-subscription-edit")
+        app.buttons["action.cancelSubscription"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+
+    func testPicnicSecondarySettingsInDarkMode() {
+        let app = launchApp(theme: "iris", mode: "dark")
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        saveScreenshot(named: "picnic-data")
+        for (entry, page) in [("currency", "currencyManagement"), ("sync", "syncSettings"), ("categories", "categoryManagement")] {
+            let link = app.buttons["settings." + entry]
+            XCTAssertTrue(link.waitForExistence(timeout: 5))
+            if !link.isHittable { app.scrollViews["scroll.settingsCategory.dataManagement"].swipeUp() }
+            link.tap()
+            XCTAssertTrue(app.scrollViews["scroll." + page].waitForExistence(timeout: 5))
+            saveScreenshot(named: "picnic-" + entry)
+            if entry == "categories" {
+                app.buttons["button.addCategory"].tap()
+                let name = app.textFields["input.categoryName"]
+                XCTAssertTrue(name.waitForExistence(timeout: 5))
+                saveScreenshot(named: "picnic-category-add")
+                app.buttons["取消"].tap()
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+        let notifications = app.buttons["settings.category.notifications"]
+        XCTAssertTrue(notifications.waitForExistence(timeout: 5))
+        revealSettingsEntry(notifications, in: app)
+        notifications.tap()
+        XCTAssertTrue(app.scrollViews["scroll.settingsCategory.notifications"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-notifications")
+    }
+
+    func testPicnicSearchClearAndDismissKeyboard() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["action.openTransactionSearch"].tap()
+        let field = transactionSearchField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("餐饮")
+        let clear = app.buttons["action.clearSearch"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-search")
+        clear.tap()
+        XCTAssertFalse(clear.waitForExistence(timeout: 1))
+        app.buttons["action.cancelSearch"].tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1))
+        XCTAssertTrue(searchRecordElement("交通", in: app).waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-search-reset")
+        // The housing entry is below the first screen of the lazy results list.
+        let housing = searchRecordElement("住房", in: app)
+        if !housing.exists { app.swipeUp() }
+        XCTAssertTrue(housing.waitForExistence(timeout: 5))
+    }
+
+    func testPicnicAccountSwipeBackAndCancel() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.accounts"].tap()
+        let account = app.staticTexts["招商银行卡"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        account.tap()
+        let detail = app.scrollViews["scroll.accountDetail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+        let partial = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.45))
+        left.press(forDuration: 0.1, thenDragTo: partial, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(detail.isHittable)
+        XCTAssertFalse(app.buttons["button.addRecord"].isHittable)
+        left.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.45)))
+        XCTAssertTrue(app.scrollViews["scroll.accountManagement"].waitForExistence(timeout: 5))
+        XCTAssertFalse(detail.exists)
+    }
+
     func testPrimaryTabsCanBeSelected() {
         let app = launchApp()
 
@@ -86,7 +443,7 @@ final class NumiUITests: XCTestCase {
         waitForLabel("主题", on: app.buttons["settings.theme"])
     }
 
-    func testBottomBarUsesFourTabsPlusTrailingAddButtonLayout() {
+    func testBottomBarCentersAddButtonBetweenFourTabs() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
         let addButton = app.buttons["button.addRecord"]
@@ -103,9 +460,11 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(rail.waitForExistence(timeout: 5))
 
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        XCTAssertGreaterThan(addButton.frame.minX, rail.frame.maxX)
-        XCTAssertLessThan(fabs(addButton.frame.midY - rail.frame.midY), 10)
-        XCTAssertEqual(addButton.value as? String, "tintedGlassChrome|pencil|darkIcon")
+        XCTAssertGreaterThan(addButton.frame.minX, tabButton("洞悉", in: app).frame.maxX)
+        XCTAssertLessThan(addButton.frame.maxX, plansTab.frame.minX)
+        XCTAssertLessThan(abs(addButton.frame.midX - rail.frame.midX), 3)
+        XCTAssertLessThan(abs(addButton.frame.midY - rail.frame.midY), 10)
+        XCTAssertTrue(addButton.isHittable)
     }
 
     func testSecondaryPageHidesBottomBarAndReturningRestoresIt() {
@@ -125,6 +484,9 @@ final class NumiUITests: XCTestCase {
 
         app.navigationBars.buttons.firstMatch.tap()
 
+        XCTAssertTrue(categoriesEntry.waitForExistence(timeout: 5))
+        assertBottomBarHiddenAfterScroll(in: app, baselineAddButtonFrame: baselineAddButtonFrame)
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.scrollViews["scroll.settingsHome"].waitForExistence(timeout: 5))
         assertBottomBarVisible(in: app, baselineAddButtonFrame: baselineAddButtonFrame)
     }
@@ -167,6 +529,8 @@ final class NumiUITests: XCTestCase {
     func testCategoryManagementPageHidesBottomBarImmediately() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
+        assertBottomBarVisible(in: app)
+        let baselineAddButtonFrame = app.buttons["button.addRecord"].frame
         tabButton("我的", in: app).tap()
         openDataManagement(in: app)
         let categoriesEntry = app.buttons["settings.categories"]
@@ -174,16 +538,14 @@ final class NumiUITests: XCTestCase {
         categoriesEntry.tap()
 
         XCTAssertTrue(app.scrollViews["scroll.categoryManagement"].waitForExistence(timeout: 5))
-        let categoryScrollView = app.scrollViews["scroll.categoryManagement"]
-        XCTAssertTrue(categoryScrollView.waitForExistence(timeout: 5))
-
-        let baselineAddButtonFrame = app.buttons["button.addRecord"].frame
         assertBottomBarHiddenAfterScroll(in: app, baselineAddButtonFrame: baselineAddButtonFrame)
     }
 
     func testAccountManagementPageHidesBottomBarImmediately() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
+        assertBottomBarVisible(in: app)
+        let baselineAddButtonFrame = app.buttons["button.addRecord"].frame
         tabButton("我的", in: app).tap()
         openDataManagement(in: app)
         let accountsEntry = app.buttons["settings.accounts"]
@@ -191,10 +553,6 @@ final class NumiUITests: XCTestCase {
         accountsEntry.tap()
 
         XCTAssertTrue(app.scrollViews["scroll.accountManagement"].waitForExistence(timeout: 5))
-        let accountScrollView = app.scrollViews["scroll.accountManagement"]
-        XCTAssertTrue(accountScrollView.waitForExistence(timeout: 5))
-
-        let baselineAddButtonFrame = app.buttons["button.addRecord"].frame
         assertBottomBarHiddenAfterScroll(in: app, baselineAddButtonFrame: baselineAddButtonFrame)
     }
 
@@ -213,11 +571,13 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["scroll.accountManagement"].waitForExistence(timeout: 5))
         assertBottomBarHiddenAfterScroll(in: app, baselineAddButtonFrame: baselineAddButtonFrame)
 
-        let accountDetailEntry = accountButton("银行卡", in: app)
+        saveScreenshot(named: "picnic-accounts")
+        let accountDetailEntry = app.staticTexts["招商银行卡"]
         XCTAssertTrue(accountDetailEntry.waitForExistence(timeout: 5))
         accountDetailEntry.tap()
 
         XCTAssertTrue(app.scrollViews["scroll.accountDetail"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-account-detail")
         assertBottomBarHiddenAfterScroll(in: app, baselineAddButtonFrame: baselineAddButtonFrame)
     }
 
@@ -265,10 +625,12 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["action.context.deleteRecord"].waitForExistence(timeout: 5))
         app.buttons["action.context.deleteRecord"].tap()
         XCTAssertTrue(app.buttons["action.confirmDeleteRecord"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-confirm")
         app.buttons["action.confirmDeleteRecord"].tap()
 
         XCTAssertFalse(savedRecord.waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["action.undoDeleteRecord"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-undo")
         app.buttons["action.undoDeleteRecord"].tap()
 
         XCTAssertSavedFoodExpenseExists(in: app)
@@ -287,6 +649,7 @@ final class NumiUITests: XCTestCase {
         app.buttons["action.editRecord"].tap()
 
         XCTAssertTrue(app.buttons["picker.editRecordCategory"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-edit")
         app.buttons["picker.editRecordCategory"].tap()
         XCTAssertTrue(categoryButton("交通", in: app).waitForExistence(timeout: 5))
         categoryButton("交通", in: app).tap()
@@ -370,6 +733,10 @@ final class NumiUITests: XCTestCase {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
         tabButton("我的", in: app).tap()
+        let testPro = app.buttons["settings.debugProToggle"]
+        XCTAssertTrue(testPro.waitForExistence(timeout: 5))
+        testPro.tap()
+        XCTAssertTrue(testPro.label.contains("关闭测试 Pro 会员"))
         openAppearanceSettings(in: app)
         let themeEntry = app.descendants(matching: .any)["settings.theme"]
         XCTAssertTrue(themeEntry.waitForExistence(timeout: 5))
@@ -378,13 +745,17 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["scroll.themeSelection"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["theme.brandWarm"].waitForExistence(timeout: 5))
         app.buttons["theme.brandWarm"].tap()
-        XCTAssertEqual(app.buttons["theme.brandWarm"].value as? String, "selected")
+        XCTAssertTrue(app.buttons["theme.brandWarm"].isSelected)
     }
 
     func testThemeSelectionImmediatelyAppliesThemeAcrossApp() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
         tabButton("我的", in: app).tap()
+        let testPro = app.buttons["settings.debugProToggle"]
+        XCTAssertTrue(testPro.waitForExistence(timeout: 5))
+        testPro.tap()
+        XCTAssertTrue(testPro.label.contains("关闭测试 Pro 会员"))
         openAppearanceSettings(in: app)
         let themeEntry = app.descendants(matching: .any)["settings.theme"]
         XCTAssertTrue(themeEntry.waitForExistence(timeout: 5))
@@ -402,6 +773,10 @@ final class NumiUITests: XCTestCase {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
         tabButton("我的", in: app).tap()
+        let testPro = app.buttons["settings.debugProToggle"]
+        XCTAssertTrue(testPro.waitForExistence(timeout: 5))
+        testPro.tap()
+        XCTAssertTrue(testPro.label.contains("关闭测试 Pro 会员"))
         openAppearanceSettings(in: app)
         let themeEntry = app.descendants(matching: .any)["settings.theme"]
         XCTAssertTrue(themeEntry.waitForExistence(timeout: 5))
@@ -409,6 +784,9 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["theme.brandWarm"].waitForExistence(timeout: 5))
         app.buttons["theme.brandWarm"].tap()
 
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         tapAddRecord(in: app)
 
@@ -436,16 +814,21 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["action.openTransactionFilters"].waitForExistence(timeout: 5))
         app.buttons["action.openTransactionFilters"].tap()
 
-        XCTAssertTrue(app.otherElements["picker.transactionFilterType"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.otherElements["picker.transactionFilterCategory"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.otherElements["picker.transactionFilterAccount"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["picker.transactionFilterType"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["picker.transactionFilterCategory"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["picker.transactionFilterAccount"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["toggle.transactionFilterDate"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["input.transactionFilterMinimum"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["input.transactionFilterMaximum"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["action.resetTransactionFilters"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["action.applyTransactionFilters"].waitForExistence(timeout: 5))
 
+        let dateToggle = app.switches["toggle.transactionFilterDate"]
+        dateToggle.tap()
+        saveScreenshot(named: "picnic-filter")
+        XCTAssertEqual(dateToggle.value as? String, "1")
         app.buttons["action.resetTransactionFilters"].tap()
+        XCTAssertEqual(dateToggle.value as? String, "0")
         app.buttons["action.applyTransactionFilters"].tap()
         XCTAssertTrue(app.buttons["action.openTransactionFilters"].waitForExistence(timeout: 5))
     }
@@ -742,7 +1125,8 @@ final class NumiUITests: XCTestCase {
             hideAmountsToggle.tap()
         }
 
-        settingsScroll.swipeDown()
+        app.navigationBars.buttons.firstMatch.tap()
+        assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         let homeExpense = app.staticTexts["summary.home.expense.value"]
         XCTAssertTrue(homeExpense.waitForExistence(timeout: 5))
@@ -754,12 +1138,15 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["page.recordDetail"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["detail.amount"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["detail.amount"].label, "••••")
+        saveScreenshot(named: "picnic-hidden")
 
         app.buttons["action.closeRecordDetail"].tap()
         tabButton("我的", in: app).tap()
+        openSecuritySettings(in: app)
         XCTAssertTrue(hideAmountsToggle.waitForExistence(timeout: 5))
         hideAmountsToggle.tap()
-        settingsScroll.swipeDown()
+        app.navigationBars.buttons.firstMatch.tap()
+        assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         XCTAssertNotEqual(homeExpense.label, "••••")
     }
@@ -859,7 +1246,9 @@ final class NumiUITests: XCTestCase {
         foodToggle.tap()
         XCTAssertEqual(foodToggle.value as? String, "0")
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         tapAddRecord(in: app)
 
@@ -877,14 +1266,18 @@ final class NumiUITests: XCTestCase {
 
         XCTAssertTrue(app.scrollViews["scroll.accountManagement"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["¥0.00"].waitForExistence(timeout: 5))
-        let cardToggle = accountToggle("银行卡", in: app)
-        XCTAssertTrue(cardToggle.waitForExistence(timeout: 5))
-        cardToggle.tap()
-        XCTAssertEqual(cardToggle.value as? String, "0")
+        app.staticTexts["银行卡"].press(forDuration: 0.8)
+        let hide = app.buttons["action.visibilityAccount"]
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        hide.tap()
+        XCTAssertTrue(app.staticTexts["已隐藏"].waitForExistence(timeout: 5))
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         tapAddRecord(in: app)
+        categoryButton("餐饮", in: app).tap()
         XCTAssertTrue(app.buttons["picker.inlineRecordAccount"].waitForExistence(timeout: 5))
         app.buttons["picker.inlineRecordAccount"].tap()
 
@@ -913,6 +1306,7 @@ final class NumiUITests: XCTestCase {
         balanceField.tap()
         balanceField.clearText()
         balanceField.typeText("1288.66")
+        saveScreenshot(named: "picnic-account")
 
         let includedSwitch = app.descendants(matching: .any)["toggle.accountIncludedInAssets"]
         XCTAssertTrue(includedSwitch.waitForExistence(timeout: 5))
@@ -925,7 +1319,8 @@ final class NumiUITests: XCTestCase {
         XCTAssertEqual(includedStatus.value as? String, "excluded")
         XCTAssertTrue(app.staticTexts["¥1,288.66"].waitForExistence(timeout: 5))
 
-        let editAccountButton = editAccountButton("支付宝", in: app)
+        app.staticTexts["支付宝"].press(forDuration: 0.8)
+        let editAccountButton = app.buttons["action.editAccount"]
         XCTAssertTrue(editAccountButton.waitForExistence(timeout: 5))
         editAccountButton.tap()
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
@@ -982,6 +1377,7 @@ final class NumiUITests: XCTestCase {
         amountField.tap()
         amountField.clearText()
         amountField.typeText("500")
+        saveScreenshot(named: "picnic-budget")
         app.buttons["action.saveBudget"].tap()
 
         XCTAssertTrue(app.staticTexts["budget.week.remaining"].waitForExistence(timeout: 5))
@@ -1080,8 +1476,9 @@ final class NumiUITests: XCTestCase {
     }
 
     func testCaptureScreenshotShowcaseGallery() throws {
-        let app = launchApp(seedProfile: "screenshot_showcase")
+        let app = launchApp(seedProfile: "screenshot_showcase", theme: "default", mode: "light")
 
+        XCTAssertTrue(app.staticTexts["summary.home.expense.value"].waitForExistence(timeout: 5))
         saveScreenshot(named: "01-transactions-home")
 
         app.buttons["action.openTransactionSearch"].tap()
@@ -1095,7 +1492,10 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["page.recordDetail"].waitForExistence(timeout: 5))
         saveScreenshot(named: "03-record-detail")
         app.buttons["action.closeRecordDetail"].tap()
-
+        let home = app.scrollViews["scroll.transactionsHome"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        if !tabButton("洞悉", in: app).isHittable { home.swipeDown() }
+        assertBottomBarVisible(in: app)
         tabButton("洞悉", in: app).tap()
         XCTAssertTrue(app.staticTexts["¥3,066.50"].waitForExistence(timeout: 5))
         saveScreenshot(named: "04-insights")
@@ -1123,7 +1523,9 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(incomeButton.waitForExistence(timeout: 5))
         incomeButton.tap()
         saveScreenshot(named: "09-categories-income")
-
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        assertBottomBarVisible(in: app)
         tabButton("明细", in: app).tap()
         tapAddRecord(in: app)
         XCTAssertTrue(categoryButton("餐饮", in: app).waitForExistence(timeout: 5))
@@ -1152,7 +1554,7 @@ final class NumiUITests: XCTestCase {
         debugToggle.tap()
 
         XCTAssertTrue(debugToggle.label.contains("关闭测试 Pro 会员"))
-        XCTAssertTrue(app.staticTexts["Pro 已激活"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settings.membership"].label.contains("Pro 已激活"))
     }
 
     func testMembershipBenefitsDisplaysDetails() {
@@ -1187,8 +1589,17 @@ final class NumiUITests: XCTestCase {
         return app
     }
 
-    private func launchApp(seedProfile: String? = nil, languageCode: String? = "zh-Hans") -> XCUIApplication {
+    private func launchApp(
+        seedProfile: String? = nil,
+        languageCode: String? = "zh-Hans",
+        theme: String? = nil,
+        mode: String? = nil,
+        arguments: [String] = []
+    ) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += arguments
+        app.launchEnvironment["NUMI_UI_TEST_THEME"] = theme
+        app.launchEnvironment["NUMI_UI_TEST_MODE"] = mode
         app.launchEnvironment["NUMI_UI_TEST_STORE_ID"] = uiTestStoreID
         if let languageCode {
             app.launchEnvironment["NUMI_UI_TEST_APP_LANGUAGE"] = languageCode
@@ -1224,6 +1635,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(categoryButton(categoryName, in: app).waitForExistence(timeout: 5))
 
         categoryButton(categoryName, in: app).tap()
+        XCTAssertTrue(app.buttons["keypad.0"].waitForExistence(timeout: 5))
         for digit in amountDigits {
             app.buttons["keypad.\(digit)"].tap()
         }
@@ -1270,35 +1682,14 @@ final class NumiUITests: XCTestCase {
 
     private func applyDateShortcut(_ title: String, in app: XCUIApplication) {
         let shortcut = app.buttons["keypad.openDatePicker"]
-        let expectedKey: String?
-        switch title {
-        case "今天", "Today":
-            expectedKey = "today"
-        case "昨天", "Yesterday":
-            expectedKey = "yesterday"
-        case "前天", "Day Before Yesterday":
-            expectedKey = "dayBeforeYesterday"
-        default:
-            expectedKey = nil
-        }
-        for _ in 0..<3 {
-            XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
-            if let expectedKey,
-               let value = shortcut.value as? String,
-               value.contains("shortcut.\(expectedKey)") {
-                return
-            }
-            if shortcut.label == title {
-                return
-            }
-            shortcut.tap()
-        }
-        if let expectedKey,
-           let value = shortcut.value as? String {
-            XCTAssertTrue(value.contains("shortcut.\(expectedKey)"))
-        } else {
-            XCTAssertEqual(shortcut.label, title)
-        }
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
+        shortcut.tap()
+        let day = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dateShortcut.' AND label == %@", title)).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.tap()
+        XCTAssertTrue(day.isSelected)
+        app.buttons["sheet.datePicker.confirm"].tap()
+        waitForLabel(title, on: shortcut)
     }
 
     private func tabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
@@ -1309,9 +1700,18 @@ final class NumiUITests: XCTestCase {
         return app.buttons["tab.\(tabIdentifier(for: title))"]
     }
 
+    private func revealSettingsEntry(_ entry: XCUIElement, in app: XCUIApplication) {
+        let rail = app.buttons["button.addRecord"]
+        if !entry.isHittable || (rail.exists && entry.frame.maxY > rail.frame.minY - 8) {
+            app.scrollViews["scroll.settingsHome"].swipeUp()
+        }
+        XCTAssertTrue(entry.isHittable)
+    }
+
     private func openDataManagement(in app: XCUIApplication) {
         let entry = app.buttons["settings.category.dataManagement"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        revealSettingsEntry(entry, in: app)
         entry.tap()
         XCTAssertTrue(app.scrollViews["scroll.settingsCategory.dataManagement"].waitForExistence(timeout: 5))
     }
@@ -1319,6 +1719,7 @@ final class NumiUITests: XCTestCase {
     private func openAppearanceSettings(in app: XCUIApplication) {
         let entry = app.buttons["settings.category.appearance"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        revealSettingsEntry(entry, in: app)
         entry.tap()
         XCTAssertTrue(app.scrollViews["scroll.settingsCategory.appearance"].waitForExistence(timeout: 5))
     }
@@ -1326,6 +1727,7 @@ final class NumiUITests: XCTestCase {
     private func openSecuritySettings(in app: XCUIApplication) {
         let entry = app.buttons["settings.category.security"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        revealSettingsEntry(entry, in: app)
         entry.tap()
         XCTAssertTrue(app.scrollViews["scroll.settingsCategory.security"].waitForExistence(timeout: 5))
     }
@@ -1404,14 +1806,6 @@ final class NumiUITests: XCTestCase {
         return app.switches.matching(NSPredicate(format: "label == %@", name)).firstMatch
     }
 
-    private func accountToggle(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        let direct = app.descendants(matching: .any)["toggle.account.\(name)"]
-        if direct.exists {
-            return direct
-        }
-        return app.switches.matching(NSPredicate(format: "label == %@", name)).firstMatch
-    }
-
     private func accountIncludedStatus(_ name: String, in app: XCUIApplication) -> XCUIElement {
         let direct = app.descendants(matching: .any)["account.includedStatus.\(name)"]
         if direct.exists {
@@ -1420,14 +1814,6 @@ final class NumiUITests: XCTestCase {
         return app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", name))
             .firstMatch
-    }
-
-    private func editAccountButton(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        let direct = app.buttons["action.editAccount.\(name)"]
-        if direct.exists {
-            return direct
-        }
-        return app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "action.editAccount.")).firstMatch
     }
 
     private func tabIdentifier(for title: String) -> String {

@@ -157,6 +157,11 @@ public struct PlansView: View {
                     ) {
                         editingDraft = BudgetDraft(model: monthlyBudget)
                     }
+                } else {
+                    NumiPicnicHeader(scene: .savings) {
+                        Text(NumiLocalized.string("budget.title")).font(NumiFont.title)
+                            .foregroundStyle(NumiColor.textPrimary)
+                    }
                 }
                 budgetOverviewSection
                 cashflowForecastSection
@@ -227,13 +232,14 @@ public struct PlansView: View {
                         Label(NumiLocalized.string("installment.add"), systemImage: "creditcard")
                     }
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(NumiColor.accentDeep)
+                    NumiSymbol(systemName: "plus", size: 23)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                .accessibilityLabel(NumiLocalized.string("common.add"))
+                .accessibilityIdentifier("action.addPlan")
             }
         }
-        .sheet(item: $editingDraft) { draft in
+        .numiSheet(item: $editingDraft) { draft in
             BudgetFormView(
                 draft: draft,
                 categories: categories,
@@ -264,23 +270,21 @@ public struct PlansView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showAddSubscription) {
+        .numiSheet(isPresented: $showAddSubscription) {
             SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode) { sub in
                 onAddSubscription(sub)
                 showAddSubscription = false
             }
             .presentationDetents([.large])
-            .presentationCornerRadius(28)
         }
-        .sheet(isPresented: $showAddInstallment) {
+        .numiSheet(isPresented: $showAddInstallment) {
             InstallmentFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode) { plan in
                 onAddInstallmentPlan(plan)
                 showAddInstallment = false
             }
             .presentationDetents([.large])
-            .presentationCornerRadius(28)
         }
-        .sheet(item: $editingSubscription) { sub in
+        .numiSheet(item: $editingSubscription) { sub in
             SubscriptionFormView(
                 categories: categories,
                 accounts: accounts,
@@ -291,9 +295,8 @@ public struct PlansView: View {
                 editingSubscription = nil
             }
             .presentationDetents([.large])
-            .presentationCornerRadius(28)
         }
-        .sheet(item: $editingInstallment) { plan in
+        .numiSheet(item: $editingInstallment) { plan in
             InstallmentFormView(
                 categories: categories,
                 accounts: accounts,
@@ -304,7 +307,6 @@ public struct PlansView: View {
                 editingInstallment = nil
             }
             .presentationDetents([.large])
-            .presentationCornerRadius(28)
         }
         .membershipPaywall(context: $membershipPaywallContext)
     }
@@ -378,8 +380,8 @@ public struct PlansView: View {
                     } else {
                         ForEach(forecast.items.prefix(3)) { item in
                             HStack(spacing: NumiSpacing.s2) {
-                                Image(systemName: item.kind == .subscription ? "repeat" : "creditcard")
-                                    .font(.system(size: 13, weight: .semibold))
+                                NumiSymbol(systemName: item.kind == .subscription ? "repeat" : "creditcard", size: 22)
+                                    .font(NumiFont.rounded(size: 13, weight: .semibold))
                                     .foregroundStyle(NumiColor.accentDeep)
                                     .frame(width: 22)
                                 Text(item.title)
@@ -411,9 +413,7 @@ public struct PlansView: View {
                     }
                 }
                 .padding(NumiSpacing.s4)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+                .numiCard()
             case .blocked(let context):
                 Button {
                     membershipPaywallContext = context
@@ -429,15 +429,14 @@ public struct PlansView: View {
                                 .foregroundStyle(NumiColor.textSecondary)
                         }
                         Spacer()
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                        NumiSymbol(systemName: "lock.fill", size: 22)
+                            .font(NumiFont.rounded(size: 13, weight: .semibold))
                             .foregroundStyle(NumiColor.textTertiary)
                     }
                     .padding(NumiSpacing.s4)
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                    .numiCard()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
                 .accessibilityLabel("\(NumiLocalized.string("plans.forecast.locked")). \(NumiLocalized.string("plans.forecast.detail"))")
                 .accessibilityHint(NumiLocalized.string("theme.requires.pro.hint"))
             }
@@ -515,11 +514,10 @@ public struct PlansView: View {
                 }
             }
             .padding(NumiSpacing.s4)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+            .numiCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
+        .accessibilityIdentifier("plans.subscription.\(sub.id.uuidString)")
         .contextMenu {
             Button {
                 selectedSubscription = sub
@@ -582,42 +580,26 @@ public struct PlansView: View {
                 Label(NumiLocalized.string("common.delete"), systemImage: "trash")
             }
         }
-        .confirmationDialog(
+        .numiPrompt(
             NumiLocalized.string("subscription.delete.confirm", sub.name),
             isPresented: Binding(
                 get: { pendingDeleteSubscription?.id == sub.id },
                 set: { if !$0 { pendingDeleteSubscription = nil } }
             ),
-            titleVisibility: .visible
-        ) {
-            Button(NumiLocalized.string("subscription.delete.title"), role: .destructive) {
-                onDeleteSubscription(sub.id)
-                pendingDeleteSubscription = nil
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {
-                pendingDeleteSubscription = nil
-            }
-        } message: {
-            Text(NumiLocalized.string("subscription.delete.msg"))
-        }
-        .confirmationDialog(
+            message: NumiLocalized.string("subscription.delete.msg"),
+            confirm: NumiLocalized.string("subscription.delete.title"), destructive: true,
+            action: { onDeleteSubscription(sub.id) }
+        )
+        .numiPrompt(
             NumiLocalized.string("subscription.skip.confirm", sub.name),
             isPresented: Binding(
                 get: { pendingSkipSubscription?.id == sub.id },
                 set: { if !$0 { pendingSkipSubscription = nil } }
             ),
-            titleVisibility: .visible
-        ) {
-            Button(NumiLocalized.string("subscription.skip.next")) {
-                onSkipSubscriptionBilling(sub.id)
-                pendingSkipSubscription = nil
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {
-                pendingSkipSubscription = nil
-            }
-        } message: {
-            Text(NumiLocalized.string("subscription.skip.msg"))
-        }
+            message: NumiLocalized.string("subscription.skip.msg"),
+            confirm: NumiLocalized.string("subscription.skip.next"), destructive: false,
+            action: { onSkipSubscriptionBilling(sub.id) }
+        )
     }
 
     private var installmentsSection: some View {
@@ -685,22 +667,12 @@ public struct PlansView: View {
                 }
 
                 // Progress bar
-                GeometryReader { proxy in
-                    Capsule()
-                        .fill(NumiColor.surfaceCardSubtle)
-                    Capsule()
-                        .fill(NumiColor.accentPrimary)
-                        .frame(width: max(6, proxy.size.width * progress))
-                        .animation(.easeInOut(duration: 0.3), value: progress)
-                }
-                .frame(height: 6)
+                NumiBudgetTrack(progress: progress, color: NumiColor.accentPrimary, showMarker: false)
             }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
+        .numiCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .contextMenu {
             Button {
                 selectedInstallmentPlan = plan
@@ -738,24 +710,16 @@ public struct PlansView: View {
                 Label(NumiLocalized.string("common.delete"), systemImage: "trash")
             }
         }
-        .confirmationDialog(
+        .numiPrompt(
             NumiLocalized.string("installment.delete.confirm", plan.name),
             isPresented: Binding(
                 get: { pendingDeleteInstallment?.id == plan.id },
                 set: { if !$0 { pendingDeleteInstallment = nil } }
             ),
-            titleVisibility: .visible
-        ) {
-            Button(NumiLocalized.string("installment.delete.title"), role: .destructive) {
-                onDeleteInstallmentPlan(plan.id)
-                pendingDeleteInstallment = nil
-            }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {
-                pendingDeleteInstallment = nil
-            }
-        } message: {
-            Text(NumiLocalized.string("installment.delete.msg"))
-        }
+            message: NumiLocalized.string("installment.delete.msg"),
+            confirm: NumiLocalized.string("installment.delete.title"), destructive: true,
+            action: { onDeleteInstallmentPlan(plan.id) }
+        )
     }
 
     private func startAddingSubscription() {
@@ -863,8 +827,8 @@ private struct PlanSymbolBadge: View {
     var size: CGFloat = 36
 
     var body: some View {
-        Image(systemName: iconName)
-            .font(.system(size: 16, weight: .semibold))
+        NumiSymbol(systemName: iconName, size: size * 0.8)
+            .font(NumiFont.rounded(size: 16, weight: .semibold))
             .foregroundStyle(tint)
             .symbolRenderingMode(.monochrome)
             .frame(width: size, height: size)
@@ -879,6 +843,7 @@ private enum BudgetCardStyle {
 }
 
 private struct BudgetProgressCard: View {
+    @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     let model: BudgetCardModel
     let style: BudgetCardStyle
@@ -886,17 +851,25 @@ private struct BudgetProgressCard: View {
     let onEdit: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: style == .hero ? NumiSpacing.s5 : NumiSpacing.s3) {
+        VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             topRow
+            if style == .hero {
+                NumiPicnicHeader(scene: .savings) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(remainingLabel).font(NumiFont.bodySmall)
+                        Text(privacyAmountDisplayPolicy.display(model.status.remaining))
+                            .font(NumiFont.amountLarge).lineLimit(1).minimumScaleFactor(0.48)
+                            .foregroundStyle(remainingColor)
+                            .accessibilityIdentifier("budget.\(model.period.rawValue).remaining")
+                    }
+                }
+            }
             amountBlock
             progressBlock
         }
-        .padding(style == .hero ? NumiSpacing.s5 : NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(borderColor, lineWidth: 1)
+        .padding(style == .hero ? 0 : NumiSpacing.s4)
+        .background {
+            if style == .regular { NumiPaper(radius: 18) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityIdentifier ?? "budget.card.\(model.period.rawValue)")
@@ -930,14 +903,13 @@ private struct BudgetProgressCard: View {
             Button {
                 onEdit()
             } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 15, weight: .semibold))
+                NumiSymbol(systemName: "slider.horizontal.3", size: 23)
+                    .font(NumiFont.rounded(size: 15, weight: .semibold))
                     .foregroundStyle(NumiColor.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(NumiColor.surfaceCardSubtle.opacity(style == .hero ? 0.7 : 1))
-                    .clipShape(Circle())
+                    .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: NumiRadius.rail))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NumiPressStyle())
             .accessibilityLabel(NumiLocalized.string( "common.edit") + title)
             .accessibilityIdentifier("action.editBudget.\(model.period.rawValue)")
         }
@@ -948,7 +920,7 @@ private struct BudgetProgressCard: View {
             VStack(alignment: .leading, spacing: NumiSpacing.s1) {
                 HStack(alignment: .firstTextBaseline, spacing: NumiSpacing.s2) {
                     Text(privacyAmountDisplayPolicy.display(model.spent))
-                        .font(style == .hero ? NumiFont.amountLarge : NumiFont.amount)
+                        .font(style == .hero ? NumiFont.bodyStrong : NumiFont.amount)
                         .foregroundStyle(primaryAmountColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.76)
@@ -987,33 +959,28 @@ private struct BudgetProgressCard: View {
                     .accessibilityIdentifier("budget.\(model.period.rawValue).rollover")
                 }
             }
-            Spacer(minLength: NumiSpacing.s3)
-            VStack(alignment: .trailing, spacing: NumiSpacing.s1) {
-                Text(privacyAmountDisplayPolicy.display(model.status.remaining))
-                    .font(style == .hero ? NumiFont.bodyStrong.monospacedDigit() : NumiFont.bodySmall.monospacedDigit())
-                    .foregroundStyle(remainingColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
-                    .accessibilityIdentifier("budget.\(model.period.rawValue).remaining")
-                Text(remainingLabel)
-                    .font(NumiFont.footnote)
-                    .foregroundStyle(NumiColor.textTertiary)
+            if style == .regular {
+                Spacer(minLength: NumiSpacing.s3)
+                VStack(alignment: .trailing, spacing: NumiSpacing.s1) {
+                    Text(privacyAmountDisplayPolicy.display(model.status.remaining))
+                        .font(style == .hero ? NumiFont.bodyStrong.monospacedDigit() : NumiFont.bodySmall.monospacedDigit())
+                        .foregroundStyle(remainingColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                        .accessibilityIdentifier("budget.\(model.period.rawValue).remaining")
+                    Text(remainingLabel)
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textTertiary)
+                }
             }
         }
     }
 
     private var progressBlock: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(NumiColor.surfaceCardSubtle)
-                    Capsule()
-                        .fill(progressColor)
-                        .frame(width: max(10, proxy.size.width * progress))
-                }
+            if !privacyAmountDisplayPolicy.isHidden {
+                NumiBudgetTrack(progress: progress, color: progressColor, showMarker: style == .hero)
             }
-            .frame(height: style == .hero ? 10 : 8)
 
             HStack {
                 Text(progressSummary)
@@ -1188,12 +1155,7 @@ private struct PlanEmptyStateCard: View {
             Spacer(minLength: NumiSpacing.s3)
         }
         .padding(NumiSpacing.s4)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous)
-                .stroke(NumiColor.textPrimary.opacity(0.04), lineWidth: 1)
-        }
+        .numiCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityIdentifier)
     }
@@ -1313,7 +1275,7 @@ private struct BudgetFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 Section {
                     TextField(NumiLocalized.string("budget.amount"), text: $draft.amountText)
                         #if os(iOS)
@@ -1334,12 +1296,12 @@ private struct BudgetFormView: View {
                             }
                             Spacer()
                             Toggle(NumiLocalized.string( "budget.enable"), isOn: $draft.isEnabled)
-                                .labelsHidden()
+                                .toggleStyle(NumiSwitchStyle(showsLabel: false))
                                 .allowsHitTesting(false)
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityIdentifier("toggle.budgetEnabled")
 
                     Toggle(isOn: Binding(
@@ -1372,7 +1334,7 @@ private struct BudgetFormView: View {
                     .disabled(!draft.isEnabled)
                     .accessibilityIdentifier("toggle.budgetRollover")
                 } header: {
-                    Text(title)
+                    Text(title).numiSectionHeading()
                 } footer: {
                     Text(NumiLocalized.string("budget.local.desc"))
                 }
@@ -1414,22 +1376,16 @@ private struct BudgetFormView: View {
                 }
             }
         }
-        .alert(NumiLocalized.string("budget.scope.conflict.title"), isPresented: $showsScopeConflict) {
-            Button(NumiLocalized.string("common.ok"), role: .cancel) {}
-        } message: {
-            Text(NumiLocalized.string("budget.scope.conflict.message"))
-        }
-        .alert(NumiLocalized.string("budget.rollover.disable.title"), isPresented: $showsRolloverDisableConfirmation) {
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-            Button(NumiLocalized.string("budget.rollover.disable.confirm"), role: .destructive) {
-                draft.isRolloverEnabled = false
-            }
-        } message: {
-            Text(NumiLocalized.string(
-                "budget.rollover.disable.message",
-                draft.carriedOverAmount.formatted()
-            ))
-        }
+        .numiPrompt(
+            NumiLocalized.string("budget.scope.conflict.title"), isPresented: $showsScopeConflict,
+            message: NumiLocalized.string("budget.scope.conflict.message")
+        )
+        .numiPrompt(
+            NumiLocalized.string("budget.rollover.disable.title"), isPresented: $showsRolloverDisableConfirmation,
+            message: NumiLocalized.string("budget.rollover.disable.message", draft.carriedOverAmount.formatted()),
+            confirm: NumiLocalized.string("budget.rollover.disable.confirm"), destructive: true,
+            action: { draft.isRolloverEnabled = false }
+        )
         .membershipPaywall(context: $membershipPaywallContext)
     }
 
@@ -1542,18 +1498,18 @@ private struct SubscriptionFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 Section {
-                    TextField("subscription.name", text: $name)
+                    TextField(NumiLocalized.string("subscription.name"), text: $name)
                         .accessibilityIdentifier("input.subscriptionName")
-                    TextField("subscription.amount", text: $amountText)
+                    TextField(NumiLocalized.string("subscription.amount"), text: $amountText)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
                         .monospacedDigit()
                         .accessibilityIdentifier("input.subscriptionAmount")
                 } header: {
-                    Text(NumiLocalized.string("subscription.info"))
+                    Text(NumiLocalized.string("subscription.info")).numiSectionHeading()
                 }
 
                 Section {
@@ -1565,7 +1521,7 @@ private struct SubscriptionFormView: View {
                     .accessibilityIdentifier("picker.subscriptionCycle")
 
                     if cycle == .custom {
-                        TextField("subscription.interval.value", text: $customIntervalValueText)
+                        TextField(NumiLocalized.string("subscription.interval.value"), text: $customIntervalValueText)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
@@ -1590,7 +1546,7 @@ private struct SubscriptionFormView: View {
                     DatePicker("subscription.next.billing", selection: $nextBillingDate, displayedComponents: .date)
                         .accessibilityIdentifier("picker.subscriptionNextDate")
                 } header: {
-                    Text(NumiLocalized.string("subscription.billing.setting"))
+                    Text(NumiLocalized.string("subscription.billing.setting")).numiSectionHeading()
                 } footer: {
                     Text(NumiLocalized.string("subscription.local.desc"))
                 }
@@ -1599,6 +1555,7 @@ private struct SubscriptionFormView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(NumiLocalized.string("common.cancel")) { dismiss() }
+                        .accessibilityIdentifier("action.cancelSubscription")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(existing == nil ? NumiLocalized.string( "common.add") : NumiLocalized.string( "common.save")) {
@@ -1716,29 +1673,29 @@ private struct InstallmentFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 Section {
-                    TextField("installment.name", text: $name)
+                    TextField(NumiLocalized.string("installment.name"), text: $name)
                         .accessibilityIdentifier("input.installmentName")
-                    TextField("installment.total", text: $totalAmountText)
+                    TextField(NumiLocalized.string("installment.total"), text: $totalAmountText)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
                         .monospacedDigit()
                         .accessibilityIdentifier("input.installmentTotal")
-                    TextField("record.note", text: $note)
+                    TextField(NumiLocalized.string("record.note"), text: $note)
                         .accessibilityIdentifier("input.installmentNote")
                 } header: {
-                    Text(NumiLocalized.string("installment.info"))
+                    Text(NumiLocalized.string("installment.info")).numiSectionHeading()
                 }
 
                 Section {
-                    TextField("installment.periods", text: $periodCountText)
+                    TextField(NumiLocalized.string("installment.periods"), text: $periodCountText)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
                         .accessibilityIdentifier("input.installmentPeriods")
-                    TextField("installment.fee", text: $feePerPeriodText)
+                    TextField(NumiLocalized.string("installment.fee"), text: $feePerPeriodText)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
@@ -1753,7 +1710,7 @@ private struct InstallmentFormView: View {
                     DatePicker("installment.first.date", selection: $firstPaymentDate, displayedComponents: .date)
                         .accessibilityIdentifier("picker.installmentFirstDate")
                 } header: {
-                    Text(NumiLocalized.string("installment.setting"))
+                    Text(NumiLocalized.string("installment.setting")).numiSectionHeading()
                 } footer: {
                     Text(NumiLocalized.string("installment.calc.desc"))
                 }
@@ -1832,7 +1789,7 @@ private struct InstallmentPeriodDateEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 DatePicker("installment.adjust.date", selection: $dueDate, displayedComponents: .date)
             }
             .navigationTitle(NumiLocalized.string("installment.adjust.date"))
@@ -1865,7 +1822,7 @@ private struct InstallmentPaymentDateEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            NumiForm {
                 DatePicker("record.date", selection: $occurredAt, displayedComponents: .date)
                     .accessibilityIdentifier("picker.installmentPaymentDate")
             }
@@ -1938,9 +1895,7 @@ private struct SubscriptionDetailView: View {
                     }
                 }
                 .padding(NumiSpacing.s5)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                .numiCard()
 
                 // Delete button
                 Button {
@@ -1954,10 +1909,9 @@ private struct SubscriptionDetailView: View {
                         Spacer()
                     }
                     .padding(.vertical, 14)
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                    .numiCard()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 120)
@@ -1966,12 +1920,13 @@ private struct SubscriptionDetailView: View {
         .accessibilityIdentifier("scroll.subscriptionDetail")
         .background(NumiColor.surfacePage)
         .navigationTitle(NumiLocalized.string("subscription.detail"))
-        .confirmationDialog(NumiLocalized.string("subscription.delete.confirm", subscription.name), isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button(NumiLocalized.string("subscription.delete.title"), role: .destructive) { onDelete() }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(NumiLocalized.string("subscription.delete.msg"))
-        }
+        .numiPrompt(
+            NumiLocalized.string("subscription.delete.confirm", subscription.name),
+            isPresented: $showDeleteConfirm,
+            message: NumiLocalized.string("subscription.delete.msg"),
+            confirm: NumiLocalized.string("subscription.delete.title"), destructive: true,
+            action: onDelete
+        )
         .modifier(LargeTitleNavigationChrome())
         .toolbar {
             ToolbarItem(placement: .trailingBar) {
@@ -1979,16 +1934,21 @@ private struct SubscriptionDetailView: View {
                     Button {
                         onEdit()
                     } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 15, weight: .semibold))
+                        NumiSymbol(systemName: "square.and.pencil", size: 22)
+                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
+                    .accessibilityLabel(NumiLocalized.string("common.edit"))
+                    .accessibilityIdentifier("action.editSubscription")
 
                     ShareLink(item: shareText) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 15, weight: .semibold))
+                        NumiSymbol(systemName: "square.and.arrow.up", size: 22)
+                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
+                    .accessibilityLabel(NumiLocalized.string("common.share"))
                 }
             }
         }
@@ -2090,20 +2050,11 @@ private struct InstallmentDetailView: View {
                         Text(NumiLocalized.string("installment.progress"))
                             .font(NumiFont.bodySmall)
                             .foregroundStyle(NumiColor.textSecondary)
-                        GeometryReader { proxy in
-                            Capsule()
-                                .fill(NumiColor.surfaceCardSubtle)
-                            Capsule()
-                                .fill(NumiColor.accentPrimary)
-                                .frame(width: max(6, proxy.size.width * progress))
-                        }
-                        .frame(height: 8)
+                        NumiBudgetTrack(progress: progress, color: NumiColor.accentPrimary, showMarker: false)
                     }
                 }
                 .padding(NumiSpacing.s5)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                .numiCard()
 
                 // Periods list
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
@@ -2145,19 +2096,19 @@ private struct InstallmentDetailView: View {
                                             .clipShape(Capsule())
                                     }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(NumiPressStyle())
                                 .accessibilityIdentifier("installment.period.\(period.periodIndex).toggle")
 
                                 if !period.isPaid && !period.isSkipped && period.transactionID == nil {
                                     Button {
                                         editingPeriod = period
                                     } label: {
-                                        Image(systemName: "calendar.badge.clock")
-                                            .font(.system(size: 17, weight: .semibold))
+                                        NumiSymbol(systemName: "calendar.badge.clock", size: 22)
+                                            .font(NumiFont.rounded(size: 17, weight: .semibold))
                                             .foregroundStyle(NumiColor.textSecondary)
                                             .frame(width: 44, height: 44)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(NumiPressStyle())
                                     .accessibilityLabel(NumiLocalized.string("installment.adjust.date"))
                                     .accessibilityIdentifier("installment.period.\(period.periodIndex).adjustDate")
 
@@ -2165,11 +2116,11 @@ private struct InstallmentDetailView: View {
                                         recordingPeriod = period
                                     } label: {
                                         Image(systemName: "checkmark.circle")
-                                            .font(.system(size: 18, weight: .semibold))
+                                            .font(NumiFont.rounded(size: 18, weight: .semibold))
                                             .foregroundStyle(NumiColor.accentDeep)
                                             .frame(width: 44, height: 44)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(NumiPressStyle())
                                     .accessibilityLabel(NumiLocalized.string("installment.record.payment"))
                                     .accessibilityIdentifier("installment.period.\(period.periodIndex).record")
 
@@ -2177,11 +2128,11 @@ private struct InstallmentDetailView: View {
                                         onSkipPeriod(period)
                                     } label: {
                                         Image(systemName: "minus.circle")
-                                            .font(.system(size: 18, weight: .semibold))
+                                            .font(NumiFont.rounded(size: 18, weight: .semibold))
                                             .foregroundStyle(NumiColor.textSecondary)
                                             .frame(width: 44, height: 44)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(NumiPressStyle())
                                     .accessibilityLabel(NumiLocalized.string("installment.skip"))
                                     .accessibilityIdentifier("installment.period.\(period.periodIndex).skip")
                                 }
@@ -2194,9 +2145,7 @@ private struct InstallmentDetailView: View {
                             }
                         }
                     }
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    .numiCard()
                 }
 
                 if paidCount < plan.periodCount {
@@ -2212,10 +2161,9 @@ private struct InstallmentDetailView: View {
                         .foregroundStyle(NumiColor.accentDeep)
                         .padding(.vertical, 14)
                         .padding(.horizontal, NumiSpacing.s4)
-                        .background(NumiColor.surfaceCard)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                        .numiCard()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NumiPressStyle())
                     .accessibilityIdentifier("action.settleInstallment")
                 }
 
@@ -2231,10 +2179,9 @@ private struct InstallmentDetailView: View {
                         Spacer()
                     }
                     .padding(.vertical, 14)
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                    .numiCard()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NumiPressStyle())
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 120)
@@ -2244,7 +2191,7 @@ private struct InstallmentDetailView: View {
         .background(NumiColor.surfacePage)
         .navigationTitle(NumiLocalized.string("installment.detail"))
         .modifier(LargeTitleNavigationChrome())
-        .sheet(item: $editingPeriod) { period in
+        .numiSheet(item: $editingPeriod) { period in
             InstallmentPeriodDateEditor(period: period) { updatedDate in
                 var updated = period
                 updated.dueDate = updatedDate
@@ -2252,36 +2199,39 @@ private struct InstallmentDetailView: View {
                 editingPeriod = nil
             }
         }
-        .sheet(item: $recordingPeriod) { period in
+        .numiSheet(item: $recordingPeriod) { period in
             InstallmentPaymentDateEditor(period: period) { occurredAt in
                 onRecordPayment(period, occurredAt)
                 recordingPeriod = nil
             }
         }
-        .confirmationDialog(NumiLocalized.string("installment.delete.confirm", plan.name), isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button(NumiLocalized.string("installment.delete.title"), role: .destructive) { onDelete() }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(NumiLocalized.string("installment.delete.msg"))
-        }
-        .confirmationDialog(NumiLocalized.string("installment.settle.confirm", plan.name), isPresented: $showSettleConfirm, titleVisibility: .visible) {
-            Button(NumiLocalized.string("installment.settle")) { onSettlePlan(plan) }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        }
+        .numiPrompt(
+            NumiLocalized.string("installment.delete.confirm", plan.name),
+            isPresented: $showDeleteConfirm,
+            message: NumiLocalized.string("installment.delete.msg"),
+            confirm: NumiLocalized.string("installment.delete.title"), destructive: true,
+            action: onDelete
+        )
+        .numiPrompt(
+            NumiLocalized.string("installment.settle.confirm", plan.name),
+            isPresented: $showSettleConfirm,
+            confirm: NumiLocalized.string("installment.settle"),
+            action: { onSettlePlan(plan) }
+        )
         .toolbar {
             ToolbarItem(placement: .trailingBar) {
                 HStack(spacing: NumiSpacing.s3) {
                     Button {
                         onEdit()
                     } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 15, weight: .semibold))
+                        NumiSymbol(systemName: "square.and.pencil", size: 22)
+                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                     }
 
                     ShareLink(item: shareText) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 15, weight: .semibold))
+                        NumiSymbol(systemName: "square.and.arrow.up", size: 22)
+                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                     }
                 }

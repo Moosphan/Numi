@@ -95,20 +95,20 @@ public struct NumiTheme: AppTheme {
             id: "default",
             displayName: NumiLocalized.string( "theme.default"),
             light: ThemePalette(
-                primary: "#79D983",
-                background: "#FBF9F3",
-                accent: "#296956",
-                positive: "#93C9A1",
+                primary: "#FF992F",
+                background: "#FFFDF6",
+                accent: "#A44F16",
+                positive: "#318060",
                 warning: "#D38A63",
-                textPrimary: "#1E211F"
+                textPrimary: "#503525"
             ),
             dark: ThemePalette(
-                primary: "#5CB86A",
-                background: "#1A1D1B",
-                accent: "#3D8B72",
-                positive: "#6BAF7A",
+                primary: "#FFAA50",
+                background: "#322C2B",
+                accent: "#FFBB79",
+                positive: "#98DCA8",
                 warning: "#D4956E",
-                textPrimary: "#E8E8E8"
+                textPrimary: "#FFEFDC"
             )
         )
     }

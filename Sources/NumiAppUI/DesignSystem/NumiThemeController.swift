@@ -1,11 +1,39 @@
 import SwiftUI
+import Observation
 import NumiCore
+
+/// UI tests seed a writable preference once per isolated store. Command-line
+/// defaults would take priority over every subsequent tap in Appearance.
+public enum NumiAppearancePreferences {
+    public static let themeKey = "app.theme.id"
+    public static let modeKey = "app.colorSchemeMode"
+
+    public static let store: UserDefaults = {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if let id = environment["NUMI_UI_TEST_STORE_ID"], !id.isEmpty,
+           let defaults = UserDefaults(suiteName: "Numi.UITests.Appearance." + id) {
+            if defaults.object(forKey: themeKey) == nil, let theme = environment["NUMI_UI_TEST_THEME"] {
+                defaults.set(theme, forKey: themeKey)
+            }
+            if defaults.object(forKey: modeKey) == nil, let mode = environment["NUMI_UI_TEST_MODE"] {
+                defaults.set(mode, forKey: modeKey)
+            }
+            return defaults
+        }
+        #endif
+        return .standard
+    }()
+}
 
 // MARK: - Theme Controller
 
-public final class NumiThemeController: ObservableObject {
+public final class NumiThemeController: ObservableObject, Observable {
     public static let shared = NumiThemeController()
 
+    // Keep the existing Combine publishers. Views reading NumiColor directly
+    // also need a dependency even when SwiftUI reuses the same row or sheet.
+    private let observation = ObservationRegistrar()
     @Published public private(set) var theme: NumiTheme
     @Published public private(set) var colorScheme: ColorScheme = .light
 
@@ -15,17 +43,22 @@ public final class NumiThemeController: ObservableObject {
 
     public func apply(theme: NumiTheme) {
         guard self.theme != theme else { return }
-        self.theme = theme
+        observation.withMutation(of: self, keyPath: \.currentPalette) {
+            self.theme = theme
+        }
     }
 
     public func updateColorScheme(_ scheme: ColorScheme) {
         guard self.colorScheme != scheme else { return }
-        self.colorScheme = scheme
+        observation.withMutation(of: self, keyPath: \.currentPalette) {
+            self.colorScheme = scheme
+        }
     }
 
     /// 当前生效的 palette
     public var currentPalette: ThemePalette {
-        theme.palette(for: colorScheme)
+        observation.access(self, keyPath: \.currentPalette)
+        return theme.palette(for: colorScheme)
     }
 }
 
@@ -33,7 +66,7 @@ public final class NumiThemeController: ObservableObject {
 
 public struct NumiThemeScope<Content: View>: View {
     @ObservedObject private var controller = NumiThemeController.shared
-    @AppStorage("app.colorSchemeMode") private var colorSchemeMode: ColorSchemeMode = .system
+    @AppStorage(NumiAppearancePreferences.modeKey, store: NumiAppearancePreferences.store) private var colorSchemeMode: ColorSchemeMode = .system
     @Environment(\.colorScheme) private var systemColorScheme
 
     private let theme: NumiTheme
@@ -50,12 +83,21 @@ public struct NumiThemeScope<Content: View>: View {
         content()
             .environmentObject(controller)
             .tint(NumiColor.accentDeep)
+            .toggleStyle(NumiSwitchStyle())
+            .font(NumiFont.body)
+            .foregroundStyle(NumiColor.textPrimary)
+            #if DEBUG
             .overlay(alignment: .topLeading) {
-                Text(controller.theme.id)
-                    .font(.caption2)
-                    .foregroundStyle(.clear)
-                    .accessibilityIdentifier("app.theme.active")
+                if ProcessInfo.processInfo.environment["NUMI_UI_TEST_STORE_ID"] != nil {
+                    Text(controller.theme.id)
+                        .font(NumiFont.caption)
+                        .foregroundStyle(.clear)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("app.theme.active")
+                        .accessibilityValue(systemColorScheme == .dark ? "dark" : "light")
+                }
             }
+            #endif
             .onAppear {
                 controller.apply(theme: theme)
                 controller.updateColorScheme(resolvedScheme)

@@ -1,10 +1,39 @@
 import XCTest
+import Observation
 import SwiftUI
 import NumiCore
 @testable import NumiAppUI
 
 @MainActor
 final class NumiThemeControllerTests: XCTestCase {
+    func testDirectColorReadsInvalidateWhenPaletteChanges() {
+        let controller = NumiThemeController.shared
+        let originalTheme = controller.theme
+        let originalMode = controller.colorScheme
+        defer {
+            controller.apply(theme: originalTheme)
+            controller.updateColorScheme(originalMode)
+        }
+
+        controller.apply(theme: .default)
+        controller.updateColorScheme(.light)
+        let changedTheme = expectation(description: "Selected marker follows theme")
+        withObservationTracking {
+            _ = NumiColor.tabMark
+        } onChange: {
+            changedTheme.fulfill()
+        }
+        controller.apply(theme: .ocean)
+        let changedMode = expectation(description: "Row background follows system appearance")
+        withObservationTracking {
+            _ = NumiColor.surfaceCard
+        } onChange: {
+            changedMode.fulfill()
+        }
+        controller.updateColorScheme(.dark)
+        wait(for: [changedTheme, changedMode], timeout: 1)
+    }
+
     func testThemeControllerPublishesWhenApplyingTheme() {
         let controller = NumiThemeController.shared
         let originalTheme = controller.theme

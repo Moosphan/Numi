@@ -55,38 +55,33 @@ public struct SettingsCategoryCard: View {
 
     public var body: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: category.iconName)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(NumiColor.accentPrimary)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
+            NumiSymbol(systemName: category.iconName, size: 36)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(NumiLocalized.string(category.titleKey))
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(NumiFont.rounded(size: 16, weight: .semibold))
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Text(NumiLocalized.string(category.summaryKey))
-                    .font(NumiFont.caption)
-                    .foregroundStyle(NumiColor.textTertiary)
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
 
             Spacer(minLength: NumiSpacing.s3)
 
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+            NumiSymbol(systemName: "chevron.right", size: 16)
+                .font(NumiFont.rounded(size: 13, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .padding(.horizontal, NumiSpacing.s4)
-        .padding(.vertical, NumiSpacing.s2)
-        .background(NumiColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .padding(.horizontal, 5)
+        .overlay(alignment: .bottom) {
+            if category != .aiLab { NumiInsetDivider(leadingInset: 52, trailingInset: 4) }
+        }
         .contentShape(Rectangle())
     }
 }
@@ -105,14 +100,11 @@ public struct SettingsCategoryPage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                 Text(NumiLocalized.string(category.summaryKey))
-                    .font(NumiFont.bodySmall)
-                    .foregroundStyle(NumiColor.textSecondary)
+                    .numiSectionHeading()
                     .padding(.horizontal, NumiSpacing.s1)
 
                 VStack(spacing: 0) { content }
-                    .background(NumiColor.surfaceCard)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+                    .numiCard()
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 120)
@@ -141,13 +133,9 @@ public struct PlanSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                 settingGroup(title: NumiLocalized.string("setting.category.planSettings.preview")) {
-                    Picker(NumiLocalized.string("plans.forecast.horizon"), selection: $forecastHorizonDays) {
-                        ForEach(PlanForecastHorizon.allCases) { horizon in
-                            Text(NumiLocalized.string("plans.forecast.horizon.\(horizon.rawValue)"))
-                                .tag(horizon.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    NumiTabs(selection: $forecastHorizonDays, values: PlanForecastHorizon.allCases.map(\.rawValue), prefix: "forecast.") {
+                        NumiLocalized.string("plans.forecast.horizon." + String($0))
+                    }.accessibilityElement(children: .contain)
                     .accessibilityIdentifier("settings.planSettings.forecastHorizon")
                 }
 
@@ -180,12 +168,10 @@ public struct PlanSettingsView: View {
     private func settingGroup<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(title)
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
+                .numiSectionHeading()
             VStack { content() }
                 .padding(NumiSpacing.s4)
-                .background(NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                .numiCard()
         }
     }
 }

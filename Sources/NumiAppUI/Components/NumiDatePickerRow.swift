@@ -46,7 +46,7 @@ public struct NumiDatePickerRow: View {
         } label: {
             HStack(spacing: NumiSpacing.s3) {
                 Image(systemName: "calendar")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(NumiFont.rounded(size: 16, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
                     .frame(width: 24)
                 Text(title ?? NumiLocalized.string("record.date"))
@@ -57,18 +57,17 @@ public struct NumiDatePickerRow: View {
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
+                NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
+                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
             .frame(minHeight: 44)
-            .background(NumiColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+            .numiCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
-        .sheet(isPresented: $isCustomDatePresented) {
+        .numiSheet(isPresented: $isCustomDatePresented) {
             NavigationStack {
                 DatePicker("record.date", selection: $selectedDate, displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
@@ -125,5 +124,37 @@ public struct NumiDatePickerRow: View {
 
     private func date(dayOffset: Int) -> Date {
         calendar.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
+    }
+}
+
+struct NumiRecordCalendar: View {
+    @Binding var date: Date
+    private let calendar = Calendar.current
+
+    private var dayOffset: Binding<Int> {
+        Binding(
+            get: {
+                calendar.dateComponents([.day], from: calendar.startOfDay(for: Date()),
+                                        to: calendar.startOfDay(for: date)).day ?? 1
+            },
+            set: { offset in
+                if let day = calendar.date(byAdding: .day, value: offset, to: Date()) {
+                    date = day
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            NumiTabs(selection: dayOffset, values: [0, -1, -2], prefix: "dateShortcut.") { offset in
+                NumiDatePickerRow.displayText(for: calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date())
+            }
+            DatePicker("record.date", selection: $date, displayedComponents: [.date])
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+        }
+        .padding(.horizontal, NumiSpacing.s3)
+        .padding(.bottom, NumiSpacing.s3)
     }
 }
