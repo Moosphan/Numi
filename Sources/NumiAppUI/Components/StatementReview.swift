@@ -1,0 +1,227 @@
+import SwiftUI
+import NumiCore
+
+struct StatementPreview: Sendable {
+    struct Input: Equatable, Sendable {
+        let mapping: CSVImportMapping
+        let accounts: [String: UUID]
+        let rules: [String: UUID]
+    }
+
+    enum Skipped: Sendable {
+        case match(CSVReviewMatch)
+        case invalid(CSVImportError)
+
+        var line: Int {
+            switch self {
+            case .match(let match): match.line
+            case .invalid(let error): error.lineNumber
+            }
+        }
+
+        func message(privacy: PrivacyAmountDisplayPolicy) -> String {
+            switch self {
+            case .match(let match):
+                let key = match.kind == .duplicate ? "nm.duplicate" : "nm.conflict"
+                let tx = match.transaction
+                return [NumiLocalized.string(key), tx.note, privacy.display(tx.amount)]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
+            case .invalid(let error):
+                switch error.code {
+                case .walletReview(let reason):
+                    return NumiLocalized.string("statement.skip." + reason.rawValue) +
+                        (error.message.isEmpty ? "" : " · " + error.message)
+                case .accountCurrencyMismatch:
+                    return NumiLocalized.string("io.import.csv.error.account.currency.mismatch")
+                case .convertedAmountCurrencyMismatch:
+                    return NumiLocalized.string("io.import.csv.error.converted.amount.currency.mismatch")
+                case nil:
+                    return privacy.isHidden ? NumiLocalized.string("statement.invalid") : error.message
+                }
+            }
+        }
+    }
+
+    let input: Input
+    let candidates: [CSVImportCandidate]
+    let skipped: [Skipped]
+    let merchants: [String]
+    let showRowAccount: Bool
+    let accountCurrencies: [String]
+
+    init(input: Input, document: CSVImportDocument, context: CSVImportContext, existing: [NumiCore.Transaction]) {
+        self.input = input
+        showRowAccount = !document.wallet
+        let preview = NumiCSVImporter.preview(document: document, mapping: input.mapping, context: context,
+                                              existing: existing, merchantRules: input.rules, fallbackAccounts: input.accounts)
+        accountCurrencies = preview.accountCurrencies.sorted()
+        candidates = preview.candidates
+        let matches = preview.matches.filter { $0.kind != .similar }.map(Skipped.match)
+        skipped = (matches + preview.errors.map(Skipped.invalid)).sorted { $0.line < $1.line }
+        if document.wallet {
+            let names = document.rows.lazy.filter { $0.values[1] == "支出" }.map { $0.values[5] }
+            merchants = Set(names).union(input.rules.keys).filter { !$0.isEmpty }.sorted()
+        } else {
+            merchants = []
+        }
+    }
+}
+
+private extension TransactionType {
+    var statementColor: Color {
+        switch self {
+        case .income: NumiColor.incomeText
+        case .expense: NumiColor.expenseText
+        case .transfer: NumiColor.accentDeep
+        }
+    }
+
+    var statementLabel: String { NumiLocalized.string("record." + rawValue) }
+}
+
+struct StatementTotals: View {
+    let ledger: Ledger
+    let summary: StatementSelection.Summary
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+            HStack {
+                NumiSymbol(systemName: "book", size: 24)
+                Text(ledger.localizedDisplayName).font(NumiFont.bodyStrong)
+                Spacer()
+                if !summary.overflow {
+                    Text(NumiLocalized.string("statement.selected", summary.transactions.count))
+                        .numiBadge()
+                        .accessibilityIdentifier("statement.selected")
+                }
+            }
+            NumiInsetDivider(leadingInset: 0)
+            if summary.overflow {
+                Text(NumiLocalized.string("statement.overflow")).foregroundStyle(NumiColor.negativeText)
+            } else if summary.totals.isEmpty {
+                Text(NumiLocalized.string("statement.none")).foregroundStyle(NumiColor.textSecondary)
+            } else {
+                ForEach(summary.totals.indices, id: \.self) { index in
+                    let total = summary.totals[index]
+                    let code = total.amount.currencyCode
+                    HStack(spacing: NumiSpacing.s2) {
+                        Text(total.type.statementLabel).font(NumiFont.bodySmall)
+                        Text(code).font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
+                        Spacer(minLength: 0)
+                        Text(privacy.display(total.amount))
+                            .font(NumiFont.rounded(size: 20, weight: .bold))
+                            .foregroundStyle(total.type.statementColor)
+                            .accessibilityIdentifier("statement.total." + code + "." + total.type.rawValue)
+                    }
+                }
+            }
+        }
+        .font(NumiFont.bodySmall)
+        .foregroundStyle(NumiColor.textPrimary)
+        .padding(NumiSpacing.s4)
+        .numiCard()
+    }
+}
+
+enum StatementTab { case available, skipped }
+
+struct StatementRows: View {
+    let preview: StatementPreview
+    @Binding var selection: StatementSelection
+    @Binding var tab: StatementTab
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
+
+    var body: some View {
+        VStack(spacing: NumiSpacing.s2) {
+            if !preview.skipped.isEmpty {
+                NumiTabs(selection: $tab, values: [.available, .skipped], prefix: "statement.tab.") {
+                    $0 == .available ? NumiLocalized.string("statement.available", preview.candidates.count)
+                        : NumiLocalized.string("statement.skipped", preview.skipped.count)
+                }
+            }
+            if tab == .skipped && !preview.skipped.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(preview.skipped, id: \.line) { row in
+                        if row.line != preview.skipped.first?.line { NumiInsetDivider(leadingInset: 16) }
+                        HStack(alignment: .top, spacing: NumiSpacing.s2) {
+                            Text("#" + String(row.line)).numiBadge()
+                            Text(row.message(privacy: privacy))
+                                .font(NumiFont.bodySmall)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(NumiSpacing.s3)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("statement.skip." + String(row.line))
+                    }
+                }
+                .numiCard()
+            } else if preview.candidates.isEmpty {
+                Text(NumiLocalized.string("statement.empty")).font(NumiFont.bodySmall)
+            } else {
+                HStack {
+                    Button { selection.reset() } label: {
+                        Text(NumiLocalized.string("statement.reset")).frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("statement.reset")
+                    Spacer()
+                    Button { selection.clear() } label: {
+                        Text(NumiLocalized.string("common.clear")).frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("statement.clear")
+                }
+                .font(NumiFont.bodySmall)
+                .buttonStyle(NumiPressStyle())
+                .foregroundStyle(NumiColor.accentDeep)
+                .frame(minHeight: 44)
+                LazyVStack(spacing: 0) {
+                    ForEach(preview.candidates, id: \.line) { row in
+                        if row.line != preview.candidates.first?.line { NumiInsetDivider(leadingInset: 48) }
+                        candidate(row)
+                    }
+                }
+                .numiCard()
+            }
+        }
+        .foregroundStyle(NumiColor.textPrimary)
+    }
+
+    private func candidate(_ row: CSVImportCandidate) -> some View {
+        let tx = row.transaction
+        let selected = selection.includes(row)
+        return Button {
+            selection.toggle(row)
+        } label: {
+            HStack(spacing: NumiSpacing.s3) {
+                NumiCheck(selected: selected)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(tx.note.isEmpty ? tx.type.statementLabel : tx.note)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Text(privacy.display(tx.amount)).foregroundStyle(tx.type.statementColor)
+                            .layoutPriority(1)
+                    }
+                    .font(NumiFont.bodyStrong)
+                    Text(["#" + String(row.line), tx.type.statementLabel,
+                          tx.occurredAt.numiFormatted(.dateTime.year().month().day().hour().minute())].joined(separator: " · "))
+                        .foregroundStyle(NumiColor.textSecondary)
+                    if preview.showRowAccount && tx.accountID == nil {
+                        Text(NumiLocalized.string("statement.needsAccount", tx.amount.currencyCode))
+                            .foregroundStyle(NumiColor.negativeText)
+                    }
+                    if row.similar {
+                        Text(NumiLocalized.string("statement.similar")).foregroundStyle(NumiColor.negativeText)
+                    }
+                }
+                .font(NumiFont.footnote)
+                .multilineTextAlignment(.leading)
+            }
+            .padding(NumiSpacing.s3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NumiPressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("statement.row." + String(row.line))
+    }
+}

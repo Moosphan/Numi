@@ -85,4 +85,108 @@ final class StatementSelectionTests: XCTestCase {
         XCTAssertEqual(result.matches.map(\.line), [5])
         XCTAssertTrue(try preview(text, existing: result.transactions).candidates.isEmpty)
     }
+
+    func testSkippedReasonsAndSelectionLabelsInAllFourLanguages() {
+        NumiAppUILocalization.registerBundle()
+        for code in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            let locale = Locale(identifier: code)
+            for reason in WalletReviewReason.allCases {
+                let key = "statement.skip." + reason.rawValue
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            for field in ["title", "account", "choose", "unassigned", "reset", "none", "empty", "overflow", "similar", "invalid"] {
+                let key = "statement." + field
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            for field in ["import", "selected", "available", "skipped"] {
+                let label = NumiLocalized.format("statement." + field, arguments: [37], locale: locale)
+                XCTAssertTrue(label.contains("37"))
+            }
+        }
+    }
+
+    func testPreviewPartitionsEveryLineAndHidesSkippedAmounts() throws {
+        let doc = try CSVImportDocument(csv: """
+        交易时间,交易对方,交易分类,收/支,金额,交易状态,交易订单号
+        2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10001
+        2026-12-01 12:00:00,Cafe,消费,支出,13.50,已退款￥13.50,A10002
+        2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10001
+        2026-12-01 12:00:00,Cafe,消费,支出,15.50,交易成功,A10001
+        2026-12-01 12:00:00,Shop,消费,支出,15.50,交易成功,A10003
+        """)
+        let input = StatementPreview.Input(mapping: CSVImportMapping(headers: doc.headers), accounts: [:], rules: ["Shop": UUID()])
+        let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [], accounts: [])
+        let preview = StatementPreview(input: input, document: doc, context: context, existing: [])
+        XCTAssertEqual(preview.candidates.map(\.line), [2])
+        XCTAssertEqual(preview.skipped.map(\.line), [3, 4, 5, 6])
+        XCTAssertEqual(preview.merchants, ["Cafe", "Shop"])
+        for row in preview.skipped {
+            let text = row.message(privacy: PrivacyAmountDisplayPolicy(isHidden: true))
+            XCTAssertFalse(text.contains("13.50") || text.contains("15.50") || text.contains("A100"))
+        }
+    }
+
+    func testOnlyFillMissingAccountsInTheirOwnCurrencyAndNeverForTransfers() throws {
+        let bank = Account(name: "Bank", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let local = Account(name: "Notes", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let dollar = Account(name: "USD", type: .cash, balance: .zero(currencyCode: "USD"))
+        let hidden = Account(name: "Old", type: .cash, balance: .zero(currencyCode: "USD"), isHidden: true)
+        let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [],
+                                       accounts: [bank, local, dollar, hidden])
+        let doc = try CSVImportDocument(csv: """
+        type,amount,currency,account,targetAccount
+        income,9.50,CNY,Bank,
+        expense,12,CNY,,
+        expense,7,USD,,
+        transfer,7,CNY,,Bank
+        transfer,7,CNY,Bank,Notes
+        expense,20,CNY,Unknown,
+        """)
+        func prepare(_ accounts: [String: UUID]) -> StatementPreview {
+            let input = StatementPreview.Input(mapping: CSVImportMapping(headers: doc.headers), accounts: accounts, rules: [:])
+            return StatementPreview(input: input, document: doc, context: context, existing: [])
+        }
+        var selection = StatementSelection()
+        let first = prepare([:])
+        XCTAssertEqual(first.accountCurrencies, ["CNY", "USD"])
+        XCTAssertEqual(first.skipped.map(\.line), [5, 7])
+        XCTAssertFalse(selection.summary(for: first.candidates).canImport)
+        for invalid in [local.id, hidden.id, UUID()] {
+            let partial = prepare(["CNY": local.id, "USD": invalid])
+            XCTAssertFalse(selection.summary(for: partial.candidates).canImport)
+        }
+        let partial = prepare(["CNY": local.id])
+        selection.toggle(partial.candidates[2])
+        XCTAssertTrue(selection.summary(for: partial.candidates).canImport)
+        let ready = prepare(["CNY": local.id, "USD": dollar.id])
+        XCTAssertEqual(ready.candidates.map(\.transaction.accountID), [bank.id, local.id, dollar.id, bank.id])
+        XCTAssertEqual(ready.candidates.last?.transaction.targetAccountID, local.id)
+        XCTAssertEqual(selection.summary(for: ready.candidates).transactions.count, 3)
+        selection.reset()
+        XCTAssertTrue(selection.summary(for: ready.candidates).canImport)
+        XCTAssertEqual(selection.summary(for: ready.candidates).totals.last?.amount.currencyCode, "USD")
+        XCTAssertEqual(ready.skipped.map(\.line), [5, 7])
+    }
+
+    func testAssigningAnAccountRechecksExistingRecordsBeforeEnablingImport() throws {
+        let cash = Account(name: "Cash", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let context = CSVImportContext(ledger: Ledger(name: "Daily", currencyCode: "CNY"), categories: [], accounts: [cash])
+        let doc = try CSVImportDocument(csv: "type,amount,date,note\nexpense,8,2026-01-01,Cafe")
+        let mapping = CSVImportMapping(headers: doc.headers)
+        let existing = NumiCSVImporter.preview(document: doc, mapping: mapping, context: context,
+                                               fallbackAccounts: ["CNY": cash.id]).transactions
+        let input = StatementPreview.Input(mapping: mapping, accounts: ["CNY": cash.id], rules: [:])
+        let preview = StatementPreview(input: input, document: doc, context: context, existing: existing)
+        XCTAssertEqual(preview.candidates.first?.similar, true)
+        XCTAssertFalse(StatementSelection().summary(for: preview.candidates).canImport)
+        let before = NumiCSVImporter.preview(document: doc, mapping: mapping, context: context, existing: existing)
+        let ordinary = try XCTUnwrap(before.candidates.first)
+        XCTAssertFalse(ordinary.similar)
+        var selection = StatementSelection()
+        selection.clear()
+        selection.toggle(ordinary)
+        XCTAssertFalse(selection.summary(for: preview.candidates).canImport)
+        selection.toggle(try XCTUnwrap(preview.candidates.first))
+        XCTAssertTrue(selection.summary(for: preview.candidates).canImport)
+    }
 }

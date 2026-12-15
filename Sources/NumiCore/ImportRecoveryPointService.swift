@@ -60,6 +60,11 @@ public final class ImportRecoveryPointService: Sendable {
     }
 
     private static let defaultDirectory: URL = {
+        #if DEBUG
+        if let id = ProcessInfo.processInfo.environment["NUMI_UI_TEST_STORE_ID"], UUID(uuidString: id) != nil {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(id, isDirectory: true)
+        }
+        #endif
         let applicationSupport = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask

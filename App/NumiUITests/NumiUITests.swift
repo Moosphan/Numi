@@ -2765,6 +2765,121 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(restoreButton.isEnabled)
     }
 
+    private func statementApp(csv: String, english: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["NUMI_UI_TEST_STORE_ID"] = uiTestStoreID
+        app.launchEnvironment["NUMI_UI_TEST_STATEMENT"] = csv
+        app.launchEnvironment["NUMI_UI_TEST_APP_LANGUAGE"] = english ? "en" : "zh-Hans"
+        app.launchEnvironment["NUMI_UI_TEST_MODE"] = english ? "dark" : "light"
+        app.launchArguments = ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", english ? "YES" : "NO"]
+        app.launch()
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.importExport"].tap()
+        app.buttons["io.import.csv"].tap()
+        XCTAssertTrue(app.staticTexts["statement.selected"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    private let walletCSV = """
+    交易明细
+    交易时间,交易对方,交易类型,收/支,金额(元),当前状态,交易单号
+    2026-12-08 09:20:00,街角咖啡,餐饮,支出,18.50,支付成功,100001
+    2026-12-08 10:05:00,春日书店,购物,支出,35.90,支付成功,100002
+    2026-12-08 11:20:00,手作集市,收款,收入,128.00,收款成功,100003
+    2026-12-08 09:20:00,街角咖啡,餐饮,支出,18.50,支付成功,100001
+    2026-12-09 09:15:00,春日书店,退款,收入,35.90,已退款￥35.90,100004
+    2026-12-09 10:00:00,水果店,消费,支出,"1,25",支付成功,100005
+    """
+
+    private func chooseCash(in app: XCUIApplication) {
+        let confirm = app.buttons["io.import.csv.confirm"]
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["statement.account.CNY"].tap()
+        app.buttons["现金"].firstMatch.tap()
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: confirm)
+        wait(for: [ready], timeout: 6)
+    }
+
+    func testStatementWalletSelectionImportAndUndo() {
+        let app = statementApp(csv: walletCSV)
+        let confirm = app.buttons["io.import.csv.confirm"]
+        let total = app.staticTexts["statement.total.CNY.expense"]
+        XCTAssertTrue(total.label.contains("54.40"))
+        XCTAssertTrue(app.staticTexts["statement.total.CNY.income"].label.contains("128.00"))
+        chooseCash(in: app)
+        saveScreenshot(named: "statement-review")
+        app.buttons["statement.row.3"].tap()
+        XCTAssertTrue(total.label.contains("35.90"))
+        XCTAssertEqual(confirm.label, "导入 2 笔")
+        app.buttons["statement.clear"].tap()
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["statement.reset"].tap()
+        XCTAssertEqual(confirm.label, "导入 3 笔")
+        app.buttons["statement.row.4"].tap()
+        XCTAssertTrue(total.label.contains("18.50"))
+        confirm.tap()
+        let restore = app.buttons["io.import.restorePrevious"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        XCTAssertTrue(restore.isEnabled)
+        app.buttons["io.import.csv"].tap()
+        XCTAssertTrue(app.buttons["statement.row.4"].waitForExistence(timeout: 5))
+        chooseCash(in: app)
+        XCTAssertEqual(confirm.label, "导入 1 笔")
+        XCTAssertTrue(total.label.contains("35.90"))
+        app.buttons["statement.cancel"].tap()
+        restore.tap()
+        let replace = app.buttons["restore.review.replace"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 5))
+        replace.tap()
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        XCTAssertFalse(restore.isEnabled)
+        app.buttons["io.import.csv"].tap()
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(confirm.label, "导入 3 笔")
+        XCTAssertTrue(total.label.contains("54.40"))
+    }
+
+    func testStatementPrivacyAndSkipExplanationsInEnglish() {
+        let app = statementApp(csv: walletCSV, english: true)
+        XCTAssertEqual(app.staticTexts["statement.total.CNY.expense"].label, "••••")
+        XCTAssertTrue(app.buttons["statement.row.3"].label.contains("••••"))
+        app.buttons["statement.tab.skipped"].tap()
+        let skipped = app.descendants(matching: .any)
+        XCTAssertTrue(skipped["statement.skip.6"].waitForExistence(timeout: 4))
+        XCTAssertTrue(skipped["statement.skip.6"].label.contains("Duplicate"))
+        XCTAssertFalse(skipped["statement.skip.6"].label.contains("18.50"))
+        XCTAssertTrue(skipped["statement.skip.7"].label.contains("Refund"))
+        XCTAssertFalse(skipped["statement.skip.7"].label.contains("35.90"))
+        XCTAssertTrue(skipped["statement.skip.8"].label.contains("amount"))
+        saveScreenshot(named: "statement-skipped-en")
+        app.buttons["statement.cancel"].tap()
+        XCTAssertFalse(app.buttons["io.import.restorePrevious"].isEnabled)
+    }
+
+    func testStatementSelectBeyondTwentyAndExplicitSimilar() {
+        let csv = "type,amount,note\nexpense,8,Coffee\nexpense,8,Coffee\n" +
+            (1...22).map { "expense,\($0),Book \($0)" }.joined(separator: "\n")
+        let app = statementApp(csv: csv)
+        let confirm = app.buttons["io.import.csv.confirm"]
+        chooseCash(in: app)
+        XCTAssertEqual(confirm.label, "导入 23 笔")
+        let similar = app.buttons["statement.row.3"]
+        XCTAssertFalse(similar.isSelected)
+        similar.tap()
+        XCTAssertEqual(confirm.label, "导入 24 笔")
+        app.buttons["statement.clear"].tap()
+        let last = app.buttons["statement.row.25"]
+        for _ in 0..<6 where !last.isHittable { app.scrollViews["scroll.csvImportReview"].swipeUp() }
+        XCTAssertTrue(last.isHittable)
+        last.tap()
+        XCTAssertTrue(last.isSelected)
+        XCTAssertEqual(confirm.label, "导入 1 笔")
+        saveScreenshot(named: "statement-last")
+        app.buttons["statement.cancel"].tap()
+        XCTAssertFalse(app.buttons["io.import.restorePrevious"].isEnabled)
+    }
+
     func testCSVImportEntryIsReachable() {
         let app = launchApp()
         tabButton("我的", in: app).tap()

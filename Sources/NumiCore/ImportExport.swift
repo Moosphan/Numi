@@ -155,6 +155,7 @@ public struct CSVImportCandidate: Equatable, Sendable {
 }
 
 public struct CSVImportResult: Equatable, Sendable {
+    public fileprivate(set) var accountCurrencies: Set<String> = []
     public fileprivate(set) var candidates: [CSVImportCandidate] = []
     public let transactions: [Transaction]
     public var matches: [CSVReviewMatch] = []
@@ -390,7 +391,8 @@ public enum NumiCSVImporter {
         existing: [Transaction] = [],
         keepLines: Set<Int> = [],
         walletAccount: UUID? = nil,
-        merchantRules: [String: UUID] = [:]
+        merchantRules: [String: UUID] = [:],
+        fallbackAccounts: [String: UUID] = [:]
     ) -> CSVImportResult {
         var seen = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var fingerprints = Set(existing.map(CSVFingerprint.init))
@@ -401,6 +403,7 @@ public enum NumiCSVImporter {
         var transactions: [Transaction] = []
         var errors = document.skipped
         var candidates: [CSVImportCandidate] = []
+        var accountCurrencies = Set<String>()
         let iso = ISO8601DateFormatter()
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
@@ -427,10 +430,19 @@ public enum NumiCSVImporter {
                     type: type,
                     categories: context.categories
                 )
-                let accountID = document.wallet ? walletAccount : try resolvedAccountID(
+                let suppliedAccount = document.wallet ? walletAccount : try resolvedAccountID(
                     from: value(for: .account, in: values, mapping: mapping),
                     accounts: context.accounts
                 )
+                // A transfer always requires both explicit endpoints. Never remap a supplied account.
+                var accountID = suppliedAccount
+                if accountID == nil && type != .transfer {
+                    accountCurrencies.insert(money.currencyCode)
+                    if let fallback = fallbackAccounts[money.currencyCode],
+                       context.accounts.contains(where: { $0.id == fallback && !$0.isHidden && $0.balance.currencyCode == money.currencyCode }) {
+                        accountID = fallback
+                    }
+                }
                 let targetAccountID = try resolvedAccountID(
                     from: value(for: .targetAccount, in: values, mapping: mapping),
                     accounts: context.accounts
@@ -506,6 +518,7 @@ public enum NumiCSVImporter {
         }
 
         var result = CSVImportResult(transactions: transactions, errors: errors)
+        result.accountCurrencies = accountCurrencies
         result.candidates = candidates
         result.matches = matches
         return result

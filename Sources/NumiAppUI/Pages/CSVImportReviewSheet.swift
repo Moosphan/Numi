@@ -3,13 +3,16 @@ import NumiCore
 
 public struct CSVImportReviewSheet: View {
     @ObservedObject private var themeController = NumiThemeController.shared
-    @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @AppStorage(LedgerBackup.rulesKey) private var rulesData = Data()
-    @State private var account: UUID?
+    @State private var accounts: [String: UUID] = [:]
     private var rules: [String: UUID] {
         (try? JSONDecoder().decode([String: UUID].self, from: rulesData)) ?? [:]
     }
-    @State private var keepLines = Set<Int>()
+    @State private var selection = StatementSelection()
+    @State private var prepared: StatementPreview?
+    @State private var tab = StatementTab.available
+    @State private var showMapping = false
+    @State private var submitted = false
     private let existing: [NumiCore.Transaction]
     private let document: CSVImportDocument
     private let context: CSVImportContext
@@ -45,41 +48,72 @@ public struct CSVImportReviewSheet: View {
     }
 
     public var body: some View {
-        let result = preview
+        let input = StatementPreview.Input(mapping: mapping, accounts: accounts, rules: document.wallet ? rules : [:])
+        let preview = prepared?.input == input ? prepared : nil
+        let summary = preview.map { selection.summary(for: $0.candidates) }
+        let transactions = summary?.transactions ?? []
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                    VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                        Text(context.ledger.localizedDisplayName).font(NumiFont.bodyStrong)
-                        Text(NumiLocalized.string("nm.import.totals", result.transactions.count, result.matches.count, result.errors.count))
-                            .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    if document.wallet { walletSettings } else { mappingSection }
-                    reviewMatches(result)
-                    previewSection(result)
-                    errorsSection(result)
+                VStack(alignment: .leading, spacing: NumiSpacing.s4) {
+                    if let summary {
+                        StatementTotals(ledger: context.ledger, summary: summary)
+                    }
+                    if let preview = preview ?? prepared, document.wallet || !preview.accountCurrencies.isEmpty {
+                        accountSettings(preview)
+                    }
+                    if !document.wallet {
+                        DisclosureGroup(NumiLocalized.string("io.import.csv.mapping"), isExpanded: $showMapping) {
+                            mappingSection
+                        }
+                        .font(NumiFont.bodyStrong)
+                        .padding(NumiSpacing.s3)
+                        .numiCard()
+                    }
+                    if let preview {
+                        if summary?.totals.contains(where: { $0.amount.currencyCode != context.ledger.currencyCode.uppercased() }) == true {
+                            currencyWarning
+                        }
+                        StatementRows(preview: preview, selection: $selection, tab: $tab)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
                 }
-                .padding(NumiSpacing.s5)
-                .padding(.bottom, NumiSpacing.s5)
+                .padding(NumiSpacing.s4)
             }
             .accessibilityIdentifier("scroll.csvImportReview")
             .background(NumiColor.surfacePage)
-            .navigationTitle(NumiLocalized.string("io.import.csv"))
+            .navigationTitle(NumiLocalized.string("statement.title"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(NumiLocalized.string("common.cancel")) {
-                        dismiss()
-                    }
+                    Button(NumiLocalized.string("common.cancel")) { dismiss() }
+                        .accessibilityIdentifier("statement.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("io.import.csv.confirm")) {
-                        onImport(result.transactions)
+                    Button(NumiLocalized.string("statement.import", transactions.count)) {
+                        guard !submitted, summary?.canImport == true else { return }
+                        submitted = true
+                        onImport(transactions)
                         dismiss()
                     }
-                    .disabled(result.transactions.isEmpty)
+                    .disabled(submitted || summary?.canImport != true)
                     .accessibilityIdentifier("io.import.csv.confirm")
                 }
             }
+        }
+        .tint(NumiColor.accentDeep)
+        .task(id: input) {
+            let worker = Task.detached(priority: .userInitiated) { [document, context, existing] in
+                StatementPreview(input: input, document: document, context: context, existing: existing)
+            }
+            let output = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
+            guard !Task.isCancelled else { return }
+            if prepared == nil && !document.wallet && output.candidates.isEmpty { showMapping = true }
+            if output.candidates.isEmpty { tab = .skipped }
+            else if output.skipped.isEmpty || prepared?.candidates.isEmpty == true { tab = .available }
+            prepared = output
         }
         .numiSheet(isPresented: $showsTemplateNameEditor) {
             NumiBottomSheet(
@@ -101,41 +135,62 @@ public struct CSVImportReviewSheet: View {
             }
             .presentationDetents([.height(240), .large])
         }
-        .onChange(of: mapping) { _, _ in keepLines.removeAll() }
+        .onChange(of: mapping) { _, _ in selection.reset() }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
     }
 
-    private var preview: CSVImportResult {
-        NumiCSVImporter.preview(document: document, mapping: mapping, context: context, existing: existing, keepLines: keepLines, walletAccount: account, merchantRules: rules)
-    }
-
-    private var walletSettings: some View {
-        let merchants = Set(document.rows.filter { $0.values[1] == "支出" }.map { $0.values[5] })
+    private func accountSettings(_ preview: StatementPreview) -> some View {
         let options = context.categories.filter { !$0.isHidden && $0.kind == .expense }
+        let assignments = preview.input.rules
         return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            Text(NumiLocalized.string("nm.wallet")).numiSectionHeading()
-            Picker(NumiLocalized.string("account.title"), selection: $account) {
-                Text("—").tag(UUID?.none)
-                ForEach(context.accounts.filter { !$0.isHidden && $0.balance.currencyCode == "CNY" }) {
-                    Text($0.localizedDisplayName).tag(Optional($0.id))
+            ForEach(preview.accountCurrencies, id: \.self) { code in
+                let choices = context.accounts.filter { !$0.isHidden && $0.balance.currencyCode == code }
+                let chosen = choices.first { $0.id == accounts[code] }
+                HStack {
+                    Label(NumiLocalized.string("statement.account"), picnicSymbol: "creditcard")
+                        .font(NumiFont.bodyStrong)
+                    Text(code).font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
+                    Spacer(minLength: 0)
+                    if !choices.isEmpty {
+                        Menu {
+                            ForEach(choices) { choice in
+                                Button(choice.localizedDisplayName) { accounts[code] = choice.id }
+                            }
+                        } label: {
+                            HStack(spacing: NumiSpacing.s1) {
+                                Text(chosen?.localizedDisplayName ?? NumiLocalized.string("statement.choose"))
+                                NumiSymbol(systemName: "chevron.down", size: 14)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("statement.account." + code)
+                    }
+                }
+                if choices.isEmpty {
+                    Text(NumiLocalized.string("statement.missing", code)).foregroundStyle(NumiColor.negativeText)
+                } else if !document.wallet {
+                    Text(NumiLocalized.string("statement.unassigned")).foregroundStyle(NumiColor.textSecondary)
                 }
             }
-            DisclosureGroup(NumiLocalized.string("nm.rules")) {
-                LazyVStack(alignment: .leading) {
-                    ForEach(merchants.union(rules.keys).filter { !$0.isEmpty }.sorted(), id: \.self) { merchant in
-                        HStack {
-                            Text(merchant).lineLimit(2)
-                            Spacer()
-                            Menu {
-                                Button(NumiLocalized.string("common.delete")) { setRule(merchant, nil) }
-                                ForEach(options) { category in
-                                    Button(category.localizedDisplayName) { setRule(merchant, category.id) }
+            if document.wallet {
+                if !preview.accountCurrencies.isEmpty { NumiInsetDivider(leadingInset: 0) }
+                DisclosureGroup(NumiLocalized.string("nm.rules")) {
+                    LazyVStack(alignment: .leading) {
+                        ForEach(preview.merchants, id: \.self) { merchant in
+                            HStack {
+                                Text(merchant).lineLimit(2)
+                                Spacer()
+                                Menu {
+                                    Button(NumiLocalized.string("common.delete")) { setRule(merchant, nil) }
+                                    ForEach(options) { category in
+                                        Button(category.localizedDisplayName) { setRule(merchant, category.id) }
+                                    }
+                                } label: {
+                                    Text(options.first { $0.id == assignments[merchant] }?.localizedDisplayName ??
+                                         (assignments[merchant] == nil ? "＋" : NumiLocalized.string("nm.invalidRule")))
+                                        .frame(minWidth: 44, minHeight: 44)
                                 }
-                            } label: {
-                                Text(options.first { $0.id == rules[merchant] }?.localizedDisplayName ??
-                                     (rules[merchant] == nil ? "＋" : NumiLocalized.string("nm.invalidRule")))
-                                    .frame(minWidth: 44, minHeight: 44)
                             }
                         }
                     }
@@ -152,13 +207,7 @@ public struct CSVImportReviewSheet: View {
 
     private var mappingSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            HStack {
-                Text(NumiLocalized.string("io.import.csv.mapping"))
-                    .font(NumiFont.bodySmall)
-                    .foregroundStyle(NumiColor.textSecondary)
-                Spacer()
-                mappingTemplateMenu
-            }
+            mappingTemplateMenu
 
             VStack(spacing: 0) {
                 ForEach(document.headers, id: \.self) { header in
@@ -213,106 +262,25 @@ public struct CSVImportReviewSheet: View {
         .accessibilityIdentifier("menu.csvImportMappingTemplate")
     }
 
-    @ViewBuilder
-    private func reviewMatches(_ result: CSVImportResult) -> some View {
-        if !result.matches.isEmpty {
-            LazyVStack(alignment: .leading, spacing: NumiSpacing.s3) {
-                ForEach(result.matches, id: \.line) { match in
-                    let row = match.transaction
-                    let key = match.kind == .similar ? "nm.keep" : (match.kind == .duplicate ? "nm.duplicate" : "nm.conflict")
-                    let title = "#\(match.line) · \(row.note) · \(privacy.display(row.amount))"
-                    if match.kind == .similar {
-                        Toggle(isOn: Binding(get: { keepLines.contains(match.line) }, set: {
-                            if $0 { keepLines.insert(match.line) } else { keepLines.remove(match.line) }
-                        })) { Text(title + "\n" + NumiLocalized.string(key)) }.toggleStyle(NumiSwitchStyle())
-                    } else {
-                        Text(title + "\n" + NumiLocalized.string(key))
-                    }
-                }
-            }.font(NumiFont.bodySmall).padding(NumiSpacing.s3).numiCard()
-        }
-    }
+    private var currencyWarning: some View {
+        HStack(alignment: .top, spacing: NumiSpacing.s3) {
+            NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
+                .foregroundStyle(NumiColor.expenseText)
 
-    private func previewSection(_ preview: CSVImportResult) -> some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            Text(NumiLocalized.string("io.import.csv.valid.count", preview.transactions.count))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
-
-            if preview.containsForeignCurrency(comparedTo: context.ledger.currencyCode) {
-                HStack(alignment: .top, spacing: NumiSpacing.s3) {
-                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
-                        .foregroundStyle(NumiColor.expenseText)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(NumiLocalized.string("io.import.csv.currency.warning.title"))
-                            .font(NumiFont.bodyStrong)
-                            .foregroundStyle(NumiColor.textPrimary)
-                        Text(NumiLocalized.string("io.import.csv.currency.warning.message"))
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(NumiSpacing.s3)
-                .background(NumiPaper(fill: NumiColor.expenseBackground))
-                .accessibilityIdentifier("io.import.csv.currency.warning")
-            }
-
-            VStack(spacing: 0) {
-                ForEach(Array(preview.transactions.prefix(20).enumerated()), id: \.element.id) { index, transaction in
-                    HStack(spacing: NumiSpacing.s3) {
-                        Text("\(index + 1)")
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.textTertiary)
-                            .frame(width: 20, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(transaction.note.isEmpty ? "—" : transaction.note)
-                                .font(NumiFont.body)
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .lineLimit(1)
-                            Text(transaction.occurredAt.formatted(date: .abbreviated, time: .omitted))
-                                .font(NumiFont.footnote)
-                                .foregroundStyle(NumiColor.textTertiary)
-                        }
-                        Spacer()
-                        Text(privacy.display(transaction.amount))
-                            .font(NumiFont.body)
-                            .foregroundStyle(NumiColor.textPrimary)
-                    }
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.vertical, NumiSpacing.s3)
-
-                    if index < min(preview.transactions.count, 20) - 1 {
-                        NumiInsetDivider(leadingInset: NumiSpacing.s4)
-                    }
-                }
-            }
-            .numiCard()
-        }
-    }
-
-    @ViewBuilder
-    private func errorsSection(_ preview: CSVImportResult) -> some View {
-        if !preview.errors.isEmpty {
-            VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-                Text(NumiLocalized.string("io.import.csv.errors"))
-                    .font(NumiFont.bodySmall)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(NumiLocalized.string("io.import.csv.currency.warning.title"))
+                    .font(NumiFont.bodyStrong)
+                    .foregroundStyle(NumiColor.textPrimary)
+                Text(NumiLocalized.string("io.import.csv.currency.warning.message"))
+                    .font(NumiFont.footnote)
                     .foregroundStyle(NumiColor.textSecondary)
-
-                LazyVStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                    ForEach(Array(preview.errors.enumerated()), id: \.offset) { _, error in
-                        Text("#\(error.lineNumber) · \(localizedMessage(for: error))")
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.negativeText)
-                    }
-                }
-                .padding(NumiSpacing.s4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .numiCard()
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(NumiSpacing.s3)
+        .background(NumiPaper(fill: NumiColor.expenseBackground))
+        .accessibilityIdentifier("io.import.csv.currency.warning")
     }
 
     private func mappingBinding(for header: String) -> Binding<CSVImportField> {
@@ -342,18 +310,5 @@ public struct CSVImportReviewSheet: View {
     private func deleteTemplate(_ template: CSVImportMappingTemplate) {
         templateStore.delete(id: template.id)
         templates = templateStore.templates
-    }
-
-    private func localizedMessage(for error: CSVImportError) -> String {
-        switch error.code {
-        case .walletReview(let reason):
-            NumiLocalized.string("statement.skip." + reason.rawValue) + (error.message.isEmpty ? "" : " · " + error.message)
-        case .accountCurrencyMismatch:
-            NumiLocalized.string("io.import.csv.error.account.currency.mismatch")
-        case .convertedAmountCurrencyMismatch:
-            NumiLocalized.string("io.import.csv.error.converted.amount.currency.mismatch")
-        case nil:
-            error.message
-        }
     }
 }

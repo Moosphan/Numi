@@ -179,6 +179,18 @@ public struct DataManagementView: View {
                 NumiInsetDivider(leadingInset: 48)
 
                 Button {
+                    #if DEBUG
+                    let env = ProcessInfo.processInfo.environment
+                    if let id = env["NUMI_UI_TEST_STORE_ID"], UUID(uuidString: id) != nil,
+                       let csv = env["NUMI_UI_TEST_STATEMENT"] {
+                        let url = FileManager.default.temporaryDirectory.appendingPathComponent(id + ".csv")
+                        do {
+                            try csv.write(to: url, atomically: true, encoding: .utf8)
+                            handleCSVImport(.success(url))
+                        } catch { handleCSVImport(.failure(error)) }
+                        return
+                    }
+                    #endif
                     showImportCSV = true
                 } label: {
                     exportRow(
