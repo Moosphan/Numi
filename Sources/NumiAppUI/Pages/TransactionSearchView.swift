@@ -9,6 +9,7 @@ public struct TransactionSearchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     private let currency: String?
+    private let history: ExchangeRateHistory
     private let loading: Bool
     private let rows: [TransactionSearchRow]
     private let categories: [NumiCore.Category]
@@ -16,6 +17,7 @@ public struct TransactionSearchView: View {
     private let onSelect: (NumiCore.Transaction) -> Void
 
     @State private var completed: TransactionSearchRequest?
+    @State private var summary: TransactionSearchRequest.Summary = .hidden
     @State private var filtered: [TransactionSearchRow] = []
     @State private var visibleCount = 60
     @State private var query = ""
@@ -28,10 +30,12 @@ public struct TransactionSearchView: View {
         categories: [NumiCore.Category] = [],
         accounts: [Account] = [],
         currency: String? = nil,
+        history: ExchangeRateHistory = .init(),
         loading: Bool = false,
         onSelect: @escaping (NumiCore.Transaction) -> Void = { _ in }
     ) {
         self.rows = rows
+        self.history = history
         self.loading = loading
         self.currency = currency
         self.categories = categories
@@ -90,6 +94,12 @@ public struct TransactionSearchView: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } else {
+                    if active && !pending && !privacy.isHidden && summary != .hidden {
+                        SearchSummaryCard(summary: summary)
+                            .listRowInsets(EdgeInsets(top: 0, leading: NumiSpacing.s5, bottom: NumiSpacing.s3, trailing: NumiSpacing.s5))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
                     ForEach(matches.prefix(visibleCount)) { row in
                         Button {
                             isSearchFocused = false
@@ -138,6 +148,7 @@ public struct TransactionSearchView: View {
         .task(id: request) {
             visibleCount = 60
             guard active else {
+                summary = .hidden
                 filtered = []
                 completed = nil
                 return
@@ -146,9 +157,10 @@ public struct TransactionSearchView: View {
                 if !request.filter.query.isEmpty && rows.count > 300 {
                     try await Task.sleep(for: .milliseconds(140))
                 }
-                let result = try await request.results()
+                let result = try await request.resultsWithSummary()
                 try Task.checkCancellation()
-                filtered = result
+                filtered = result.matches
+                summary = result.summary
                 completed = request
             } catch { /* Superseded by a newer search or dismissed. */ }
         }
@@ -243,7 +255,7 @@ public struct TransactionSearchView: View {
             criteria.maximumAmount = nil
         }
         return TransactionSearchRequest(rows: rows, filter: criteria, accounts: accounts, categories: categories,
-                                        hideAmounts: privacy.isHidden, locale: locale)
+                                        hideAmounts: privacy.isHidden, locale: locale, currency: currency, history: history)
     }
 
     private func resolvedCategoryName(for row: TransactionSearchRow) -> String {
@@ -288,5 +300,45 @@ public struct TransactionSearchView: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.empty")
+    }
+}
+
+private struct SearchSummaryCard: View {
+    let summary: TransactionSearchRequest.Summary
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        Group {
+            switch summary {
+            case .hidden: EmptyView()
+            case .excluded, .unavailable:
+                Text(NumiLocalized.string(summary == .excluded ? "search.excluded" : "search.noTotals"))
+                    .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+            case .totals(let totals):
+                let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
+                layout {
+                    metric("search.netExpense", "expense", totals.expense, NumiColor.expenseText)
+                    metric("insight.income", "income", totals.income, NumiColor.incomeText)
+                    metric("insight.balance", "balance", totals.balance, NumiColor.textPrimary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(NumiSpacing.s3)
+        .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: NumiRadius.card))
+        .animation(NumiMotion.feedback(reduce: reduce), value: summary)
+    }
+
+    private func metric(_ title: String, _ id: String, _ value: Money, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(NumiLocalized.string(title)).foregroundStyle(NumiColor.textSecondary).font(NumiFont.caption)
+            Text(value.formatted(locale: locale))
+                .foregroundStyle(color).font(NumiFont.rounded(size: 16, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.55)
+                .contentTransition(reduce ? .identity : .numericText())
+                .accessibilityIdentifier("search.total." + id)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

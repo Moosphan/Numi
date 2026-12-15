@@ -1012,8 +1012,11 @@ final class NumiUITests: XCTestCase {
 
         XCTAssertTrue(searchRecordElement("交通", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 2))
+        let expense = app.staticTexts["search.total.expense"]
+        XCTAssertEqual(expense.label, "¥34.00")
 
         searchField.clearText()
+        XCTAssertFalse(expense.exists)
         XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(searchRecordElement("交通", in: app).waitForExistence(timeout: 5))
     }

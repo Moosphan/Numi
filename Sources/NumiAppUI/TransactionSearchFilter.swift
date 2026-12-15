@@ -120,11 +120,31 @@ public struct TransactionSearchFilter: Equatable, Sendable {
 /// A pass owns its formatters and dictionaries. SwiftUI cancels the pass as soon as a newer request arrives.
 struct TransactionSearchRequest: Equatable, Sendable {
     let rows: [TransactionSearchRow]
-    let filter: TransactionSearchFilter
+    var filter: TransactionSearchFilter
     let accounts: [Account]
     let categories: [NumiCore.Category]
-    let hideAmounts: Bool
+    var hideAmounts: Bool
     let locale: Locale
+    var currency: String? = nil
+    var history: ExchangeRateHistory = .init()
+
+    enum Summary: Equatable, Sendable {
+        case hidden, excluded, unavailable
+        case totals(TransactionSummary)
+    }
+
+    /// Aggregate all matches off the main actor, before the list is paginated.
+    func resultsWithSummary() async throws -> (matches: [TransactionSearchRow], summary: Summary) {
+        let matches = try await results()
+        guard !hideAmounts, filter.hasActiveCriteria, let currency, !matches.isEmpty else { return (matches, .hidden) }
+        guard matches.contains(where: { [.expense, .income].contains($0.transaction.reportingType) }) else {
+            return (matches, .excluded)
+        }
+        try Task.checkCancellation()
+        let total = try? TransactionSummary.monthly(transactions: matches.map(\.transaction),
+                                                   currencyCode: currency, exchangeRateHistory: history)
+        return (matches, total.map(Summary.totals) ?? .unavailable)
+    }
 
     func results() async throws -> [TransactionSearchRow] {
         try Task.checkCancellation()

@@ -154,7 +154,7 @@ public struct BatchTransactionCategoryChange: Equatable, Sendable {
     }
 }
 
-public struct TransactionSummary: Equatable {
+public struct TransactionSummary: Equatable, Sendable {
     public let expense: Money
     public let income: Money
     public let balance: Money

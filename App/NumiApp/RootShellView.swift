@@ -466,7 +466,7 @@ struct RootShellView: View {
         }
         .fullScreenCover(isPresented: $isTransactionSearchPresented) {
             NavigationStack {
-                LedgerSearchPage(store: store, ledger: currentLedger, saveEdit: saveEdit)
+                LedgerSearchPage(store: store, ledger: currentLedger, history: rateService.history, saveEdit: saveEdit)
             }
             .numiProtectPresentation()
         }
@@ -2061,6 +2061,7 @@ private struct RecordPanel: View {
 private struct LedgerSearchPage: View {
     @ObservedObject var store: SwiftDataBookkeepingStore
     let ledger: Ledger?
+    let history: ExchangeRateHistory
     let saveEdit: (NumiCore.Transaction) -> EditRecordView.SaveAction
     @State private var recordRoute: RecordRoute?
     @Environment(\.locale) private var locale
@@ -2089,7 +2090,7 @@ private struct LedgerSearchPage: View {
         let accounts = store.accounts
         let load = Load(ledgerID: ledger?.id, revision: store.changeRevision, locale: locale, retry: retry)
         TransactionSearchView(rows: rows, categories: categories, accounts: accounts,
-                              currency: ledger?.currencyCode, loading: loading) { transaction in
+                              currency: ledger?.currencyCode, history: history, loading: loading) { transaction in
             recordRoute = RecordRoute(transaction: transaction)
         }
         .numiSheet(item: $recordRoute) { route in

@@ -172,3 +172,48 @@ extension TransactionSearchFilterTests {
         XCTAssertEqual(matches.first?.id, records[49_990].id)
     }
 }
+
+extension TransactionSearchFilterTests {
+    func testSearchTotalsUseAllMatchingRowsAndReportingCurrency() async throws {
+        let unit = Money(minorUnits: 100, currencyCode: "CNY")
+        var entries = (0..<65).map { _ in Transaction(type: .expense, amount: unit) }
+        entries += [
+            Transaction(type: .income, amount: unit, refundOfTransactionID: entries[0].id),
+            Transaction(type: .expense, amount: unit, reimbursementID: UUID()),
+            Transaction(type: .transfer, amount: unit),
+            Transaction(type: .income, amount: Money(minorUnits: 100, currencyCode: "USD"),
+                        convertedAmountAtRecord: Money(minorUnits: 710, currencyCode: "CNY"))
+        ]
+        var request = searchTotalsRequest(entries)
+        let result = try await request.resultsWithSummary()
+        XCTAssertEqual(result.matches.count, 69)
+        guard case .totals(let totals) = result.summary else { return XCTFail("Expected amounts") }
+        XCTAssertEqual(totals.expense.minorUnits, 6400)
+        XCTAssertEqual(totals.income.minorUnits, 710)
+        XCTAssertEqual(totals.balance.minorUnits, -5690)
+        request.filter.type = .transfer
+        let transfers = try await request.resultsWithSummary()
+        XCTAssertEqual(transfers.summary, .excluded)
+    }
+
+    func testSummarySuppressesHiddenEmptyAndIncompleteAmounts() async throws {
+        var request = searchTotalsRequest([Transaction(type: .expense, amount: Money(minorUnits: 1, currencyCode: "EUR"))])
+        let missing = try await request.resultsWithSummary()
+        XCTAssertEqual(missing.summary, .unavailable)
+        request.hideAmounts = true
+        let hidden = try await request.resultsWithSummary()
+        XCTAssertEqual(hidden.summary, .hidden)
+        request.hideAmounts = false
+        request.filter.query = "Nonexistent"
+        let empty = try await request.resultsWithSummary()
+        XCTAssertEqual(empty.summary, .hidden)
+    }
+
+    private func searchTotalsRequest(_ entries: [Transaction]) -> TransactionSearchRequest {
+        let rows = entries.map {
+            TransactionSearchRow(transaction: $0, fallbackCategoryName: "Food", fallbackIconName: "fork", fallbackSubtitle: nil)
+        }
+        return TransactionSearchRequest(rows: rows, filter: .init(query: "Food"), accounts: [], categories: [],
+                                        hideAmounts: false, locale: Locale(identifier: "en"), currency: "CNY")
+    }
+}
