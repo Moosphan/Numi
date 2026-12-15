@@ -2,8 +2,22 @@ import Foundation
 
 /// This file also builds in the extension. Never pass transaction notes or entire ledgers to WidgetKit.
 public struct WidgetSnapshot: Codable, Equatable, Sendable {
-    public static let key = "widget.snapshot.v2"
     public static let group = "group.com.numi.shared"
+    public static var file: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appendingPathComponent("WidgetSummary.json")
+    }
+
+    /// A widget process can read defaults before they have propagated. Publish the file before reloading.
+    public func publish(to url: URL) throws -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(self)
+        guard data != (try? Data(contentsOf: url)) else { return false }
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        return true
+    }
+
     public let day: Date
     public let locale: String
     public let metrics: Metrics?

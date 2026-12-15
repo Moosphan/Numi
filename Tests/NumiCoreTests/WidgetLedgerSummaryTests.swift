@@ -49,6 +49,20 @@ final class WidgetLedgerSummaryTests: XCTestCase {
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(hidden), as: UTF8.self).contains("Music"))
     }
 
+    func testPublishMakesLatestSnapshotReadableBeforeRefreshAndRedactsOnLock() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let first = summary([])
+        XCTAssertTrue(try first.publish(to: url))
+        XCTAssertFalse(try first.publish(to: url))
+        let second = summary([Transaction(type: .expense, amount: cash(1200), occurredAt: now, ledgerID: ledger.id)])
+        XCTAssertTrue(try second.publish(to: url))
+        XCTAssertEqual(try JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: url)), second)
+        let hidden = WidgetSnapshot(day: first.day, locale: first.locale, metrics: nil)
+        XCTAssertTrue(try hidden.publish(to: url))
+        XCTAssertNil(try JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: url)).metrics)
+    }
+
     func testMissingRateDoesNotPretendForeignSpendingIsZero() throws {
         let row = Transaction(type: .expense, amount: Money(minorUnits: 100, currencyCode: "USD"),
                               occurredAt: now, ledgerID: ledger.id)

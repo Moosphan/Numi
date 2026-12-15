@@ -27,8 +27,7 @@ private struct Provider: TimelineProvider {
     }
 
     private func entry(at now: Date) -> Entry {
-        let defaults = UserDefaults(suiteName: WidgetSnapshot.group)
-        guard let data = defaults?.data(forKey: WidgetSnapshot.key),
+        guard let file = WidgetSnapshot.file, let data = try? Data(contentsOf: file),
               let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else {
             return Entry(date: now, locale: .autoupdatingCurrent, stale: true)
         }

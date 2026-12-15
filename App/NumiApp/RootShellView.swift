@@ -1449,7 +1449,7 @@ struct RootShellView: View {
     }
 
     private func refreshWidget() {
-        guard let shared = UserDefaults(suiteName: WidgetSnapshot.group) else { return }
+        guard let url = WidgetSnapshot.file else { return }
         let now = Date(), locale = NumiLocalized.currentLocale
         let day = calendar.startOfDay(for: now)
         var snapshot = WidgetSnapshot(day: day, locale: locale.identifier, metrics: nil)
@@ -1468,13 +1468,15 @@ struct RootShellView: View {
                 rates: rateService.history, now: now, calendar: calendar, locale: locale)
         }
         snapshot.protected = isLockEnabled || isAmountDisplayHidden
-        shared.removeObject(forKey: "widget.info")
-        shared.removeObject(forKey: "widget.day")
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let data = try? encoder.encode(snapshot)
-        guard data != shared.data(forKey: WidgetSnapshot.key) else { return }
-        shared.set(data, forKey: WidgetSnapshot.key)
+        let legacy = UserDefaults(suiteName: WidgetSnapshot.group)
+        for key in ["widget.info", "widget.day", "widget.snapshot.v2"] where legacy?.object(forKey: key) != nil {
+            legacy?.removeObject(forKey: key)
+        }
+        do {
+            guard try snapshot.publish(to: url) else { return }
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+        }
         WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
     }
 
