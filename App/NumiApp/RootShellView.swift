@@ -157,7 +157,7 @@ struct RootShellView: View {
         }
     }
 
-    var body: some View {
+    private var pagesWithNavigation: some View {
         ZStack(alignment: .bottom) {
             if let initializationError {
                 VStack(spacing: NumiSpacing.s3) {
@@ -283,6 +283,10 @@ struct RootShellView: View {
                 daysBefore: installmentReminderDaysBefore
             )
         }
+    }
+
+    private var pagesWithLifecycle: some View {
+        pagesWithNavigation
         .onChange(of: installmentReminderDaysBefore) { _, _ in
             Task {
                 await InstallmentReminderScheduler.schedule(
@@ -370,6 +374,10 @@ struct RootShellView: View {
             }
             backgroundTime = nil
         }
+    }
+
+    private var pagesWithEntry: some View {
+        pagesWithLifecycle
         .numiSheet(isPresented: $isAddingRecord, onDismiss: {
             entryDraft = nil
             if let justSaved {
@@ -441,6 +449,10 @@ struct RootShellView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+    }
+
+    var body: some View {
+        pagesWithEntry
         .numiSheet(item: selectedTransactionBinding) { transaction in
             let category = category(for: transaction)
             RecordDetailView(
