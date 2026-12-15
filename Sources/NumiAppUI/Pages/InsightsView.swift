@@ -196,7 +196,7 @@ public struct InsightsView: View {
                     activeAccountFilterChip
                 }
 
-                NumiCashflowHeader(summary: summary, analysis: true)
+                NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: hasUnavailableHistoricalRate)
 
                 if customRange != nil, let previousPeriodSummary {
                     periodComparisonSection(previousPeriodSummary)

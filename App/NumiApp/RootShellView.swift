@@ -1098,7 +1098,9 @@ struct RootShellView: View {
     }
 
     private func searchRows() -> [TransactionSearchRow] {
-        store.visibleTransactions
+        let ledgerID = currentLedger?.id
+        return store.visibleTransactions
+            .filter { ledgerID == nil || $0.ledgerID == ledgerID }
             .sorted { $0.occurredAt > $1.occurredAt }
             .map { transaction in
                 let category = store.categories.first { $0.id == transaction.categoryID }
@@ -1142,7 +1144,7 @@ struct RootShellView: View {
         }
         switch insightsDimension {
         case .day:
-            return DateInterval(start: cal.startOfDay(for: insightsAnchorDate), duration: 86400)
+            return cal.dateInterval(of: .day, for: insightsAnchorDate) ?? DateInterval(start: cal.startOfDay(for: insightsAnchorDate), duration: 86400)
         case .week:
             return cal.dateInterval(of: .weekOfYear, for: insightsAnchorDate) ?? DateInterval(start: insightsAnchorDate, duration: 86400)
         case .month:
@@ -1484,7 +1486,7 @@ struct RootShellView: View {
         let interval = homeDateInterval
         let ledgerID = currentLedger?.id
         return store.visibleTransactions.filter { transaction in
-            interval.contains(transaction.occurredAt)
+            InsightsCustomRangePolicy.contains(transaction.occurredAt, in: interval)
                 && (ledgerID == nil || transaction.ledgerID == ledgerID)
         }
     }

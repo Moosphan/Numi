@@ -50,6 +50,7 @@ struct NumiPicnicHeader<Content: View>: View {
 struct NumiCashflowHeader: View {
     let summary: TransactionSummary
     let analysis: Bool
+    var amountsUnavailable = false
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @AppStorage("app.privacy.hideAmounts") private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -99,7 +100,7 @@ struct NumiCashflowHeader: View {
     }
 
     private func value(_ amount: String, _ key: String, large: Bool = false) -> some View {
-        Text(amount)
+        Text(amountsUnavailable && key != "recordCount" && !privacy.isHidden ? "—" : amount)
             .font(NumiFont.rounded(size: large ? 35 : 18, weight: .bold).monospacedDigit())
             .lineLimit(1).minimumScaleFactor(0.42)
             .contentTransition(.numericText())

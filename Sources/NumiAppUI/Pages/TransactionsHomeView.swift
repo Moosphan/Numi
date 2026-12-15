@@ -261,7 +261,7 @@ public struct TransactionsHomeView: View {
     }
 
     private var summaryGrid: some View {
-        NumiCashflowHeader(summary: summary, analysis: false)
+        NumiCashflowHeader(summary: summary, analysis: false, amountsUnavailable: hasUnavailableHistoricalRate)
     }
 
     @ViewBuilder
