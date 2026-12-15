@@ -411,7 +411,14 @@ public struct SettingsView: View {
             Button { showAIKeySheet = true } label: { settingsRow(title, icon: "brain", trailingText: currentProviderDisplayName) }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.ai")
         case .siri:
-            NavigationLink { SiriShortcutsGuideView(isAIConfigured: hasAPIKey) } label: { settingsRow(title, icon: "mic.and.signal.meter", trailingText: NumiLocalized.string(hasAPIKey ? "siri.shortcuts.status.ready" : "siri.shortcuts.status.setup")) }
+            NavigationLink {
+                SiriShortcutsGuideView(
+                    ledger: CurrentLedgerSelectionPolicy.resolve(currentLedgerID: currentLedgerID, from: ledgers),
+                    categories: categories, accounts: accounts
+                )
+            } label: {
+                settingsRow(title, icon: "mic.and.signal.meter", trailingText: NumiLocalized.string("siri.try.local"))
+            }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.siriShortcuts")
         }
     }
@@ -899,15 +906,6 @@ public struct SettingsView: View {
 
     private var currentProviderDisplayName: String {
         Self.providerDisplayName(for: aiProvider)
-    }
-
-    private var hasAPIKey: Bool {
-        switch aiProvider {
-        case "claude": return !claudeAPIKey.isEmpty
-        case "qwen": return !qwenAPIKey.isEmpty
-        case "deepseek": return !deepseekAPIKey.isEmpty
-        default: return false
-        }
     }
 
     // MARK: - AI Config Sheet

@@ -1,26 +1,70 @@
 import SwiftUI
 import NumiCore
 
-/// A compact in-app guide for the free Siri and App Shortcuts bookkeeping flow.
+/// Read-only rehearsal. This view has no write callback or network dependency.
 public struct SiriShortcutsGuideView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
-    private let isAIConfigured: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focused: Bool
+    @State private var sampleKey: String? = "lunch"
+    @State private var typedText = ""
+    @State private var submitted = true
 
-    public init(isAIConfigured: Bool) {
-        self.isAIConfigured = isAIConfigured
+    private var text: String {
+        sampleKey.map { NumiLocalized.string("siri.try." + $0) } ?? typedText
+    }
+
+    private let ledger: Ledger?
+    private let categories: [NumiCore.Category]
+    private let accounts: [Account]
+
+    public init(ledger: Ledger?, categories: [NumiCore.Category], accounts: [Account]) {
+        self.ledger = ledger
+        self.categories = categories
+        self.accounts = accounts
     }
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                hero
-                setupStatus
-                steps
-                example
+            VStack(alignment: .leading, spacing: NumiSpacing.s4) {
+                VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: NumiSpacing.s1) {
+                            Text(NumiLocalized.string("siri.try.title")).font(NumiFont.title)
+                            Text(NumiLocalized.string("siri.try.privacy"))
+                                .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                        NumiCompanion(.searching, size: 72)
+                    }
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                    layout {
+                        sample("lunch", icon: "cup", title: "shortcut.expense")
+                        sample("salary", icon: "cash", title: "shortcut.income")
+                        sample("transfer", icon: "transfer", title: "shortcut.transfer")
+                    }
+                    input
+                    Button(NumiLocalized.string("siri.try.preview")) { preview() }
+                        .buttonStyle(NumiActionStyle(icon: "search"))
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("shortcut.preview")
+                }
+                .padding(NumiSpacing.s4)
+                .numiCard()
+                if submitted {
+                    result(for: text)
+                        .id(text)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+                }
+                instructions
             }
-            .padding(NumiSpacing.s5)
+            .foregroundStyle(NumiColor.textPrimary)
+            .padding(NumiSpacing.s4)
             .padding(.bottom, 120)
         }
+        .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("scroll.siriShortcutsGuide")
         .background(NumiColor.surfacePage)
@@ -28,83 +72,121 @@ public struct SiriShortcutsGuideView: View {
         .modifier(LargeTitleNavigationChrome())
     }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            NumiSymbol(systemName: "mic.and.signal.meter", size: 36)
-                .numiIconTile(size: 64)
-
-            Text(NumiLocalized.string("siri.shortcuts.title"))
-                .font(NumiFont.title)
-                .foregroundStyle(NumiColor.textPrimary)
-
-            Text(NumiLocalized.string("siri.shortcuts.summary"))
-                .font(NumiFont.body)
-                .foregroundStyle(NumiColor.textSecondary)
+    private func sample(_ key: String, icon: String, title: String) -> some View {
+        let selected = sampleKey == key
+        return Button { preview(sample: key) } label: {
+            HStack(spacing: NumiSpacing.s1) {
+                PicnicIcon(name: icon, size: 20)
+                Text(NumiLocalized.string(title)).font(NumiFont.bodySmall).minimumScaleFactor(0.86)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(NumiPaper(fill: selected ? NumiColor.iconBackground : NumiColor.surfaceCard, strong: selected))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(NumiSpacing.s5)
-        .numiCard()
+        .buttonStyle(NumiPressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("shortcut.sample." + key)
     }
 
-    private var setupStatus: some View {
-        HStack(spacing: NumiSpacing.s3) {
-            NumiSymbol(systemName: isAIConfigured ? "checkmark.circle.fill" : "exclamationmark.circle.fill", size: 23)
-                .foregroundStyle(isAIConfigured ? NumiColor.positiveText : NumiColor.textTertiary)
-
-            Text(NumiLocalized.string(
-                isAIConfigured ? "siri.shortcuts.status.ready" : "siri.shortcuts.status.setup"
-            ))
-            .font(NumiFont.bodyStrong)
-            .foregroundStyle(NumiColor.textPrimary)
-
-            Spacer()
+    private var input: some View {
+        let binding = Binding(get: { text }, set: {
+            guard text != $0 else { return }
+            sampleKey = nil
+            typedText = $0
+            submitted = false
+        })
+        let hint = NumiLocalized.string("siri.try.input")
+        return HStack(spacing: NumiSpacing.s2) {
+            Group {
+                if privacy.isHidden {
+                    SecureField(hint, text: binding)
+                } else {
+                    TextField(hint, text: binding)
+                }
+            }
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .submitLabel(.go)
+            .onSubmit { preview() }
+            .accessibilityIdentifier("shortcut.input")
+            if !text.isEmpty { NumiClearFieldButton(text: binding) }
         }
+        .padding(.horizontal, NumiSpacing.s3)
+        .numiField(active: focused)
+    }
+
+    private func preview(sample: String? = nil) {
+        focused = false
+        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+            if let sample {
+                sampleKey = sample
+                typedText = ""
+            }
+            submitted = true
+        }
+    }
+
+    private func result(for phrase: String) -> some View {
+        let draft: ShortcutDraft?
+        let message: String
+        do {
+            if let ledger, let parsed = try ShortcutRequest(phrase, currencyCode: ledger.currencyCode, categories: categories).local {
+                draft = try ShortcutDraft(parsed: parsed, ledger: ledger, categories: categories, accounts: accounts)
+                message = ""
+            } else {
+                draft = nil
+                message = NumiLocalized.string(ledger == nil ? "error.transaction.no.ledger" : "shortcut.unknown")
+            }
+        } catch {
+            draft = nil
+            message = ShortcutRequest.feedback(for: error)
+        }
+        return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+            if let draft {
+                HStack {
+                    Text(draft.kindName).font(NumiFont.bodyStrong)
+                    Spacer()
+                    Text(privacy.display(draft.amount)).font(NumiFont.amount)
+                        .foregroundStyle(NumiColor.accentDeep)
+                        .accessibilityIdentifier("shortcut.amount")
+                }
+                Divider()
+                detail("siri.try.ledger", draft.ledgerName)
+                if let category = draft.categoryName { detail("siri.try.category", category) }
+                detail(draft.targetName == nil ? "siri.try.account" : "siri.try.from", draft.accountName)
+                if let target = draft.targetName { detail("siri.try.to", target) }
+            } else {
+                HStack {
+                    PicnicIcon(name: "info", size: 22)
+                    Text(message).font(NumiFont.body).accessibilityIdentifier("shortcut.feedback")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(NumiSpacing.s4)
         .numiCard()
     }
 
-    private var steps: some View {
+    private func detail(_ key: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(NumiLocalized.string(key)).foregroundStyle(NumiColor.textSecondary)
+            Spacer(minLength: NumiSpacing.s3)
+            Text(value).multilineTextAlignment(.trailing).accessibilityIdentifier(key)
+        }.font(NumiFont.body)
+    }
+
+    private var instructions: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            guideStep(number: 1, textKey: "siri.shortcuts.step.setup")
-            guideStep(number: 2, textKey: "siri.shortcuts.step.open")
-            guideStep(number: 3, textKey: "siri.shortcuts.step.record")
+            HStack {
+                PicnicIcon(name: "mic", size: 24)
+                Text(NumiLocalized.string("siri.try.how")).font(NumiFont.bodyStrong)
+            }
+            Text(NumiLocalized.string("siri.shortcuts.step.open"))
+            Text(NumiLocalized.string("siri.shortcuts.step.record"))
+            Text(NumiLocalized.string("siri.shortcuts.step.setup")).foregroundStyle(NumiColor.textSecondary)
         }
-    }
-
-    private var example: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-            Text(NumiLocalized.string("siri.shortcuts.example.label"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textSecondary)
-
-            Text(NumiLocalized.string("siri.shortcuts.example"))
-                .font(NumiFont.bodyStrong)
-                .foregroundStyle(NumiColor.accentDeep)
-                .textSelection(.enabled)
-        }
-        .padding(NumiSpacing.s4)
+        .font(NumiFont.bodySmall)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NumiPaper(fill: NumiColor.iconBackground))
-    }
-
-    private func guideStep(number: Int, textKey: String) -> some View {
-        HStack(alignment: .top, spacing: NumiSpacing.s3) {
-            Text("\(number)")
-                .font(NumiFont.caption.weight(.bold))
-                .foregroundStyle(NumiColor.onControlFillStrong)
-                .frame(width: 24, height: 24)
-                .background(NumiColor.controlFillStrong)
-                .clipShape(Circle())
-
-            Text(NumiLocalized.string(textKey))
-                .font(NumiFont.body)
-                .foregroundStyle(NumiColor.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
-        }
         .padding(NumiSpacing.s4)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .numiCard()
     }
 }

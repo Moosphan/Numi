@@ -16,7 +16,7 @@ DEFAULT_CATALOGS = [
     Path("App/NumiApp/Localizable.xcstrings"),
     Path("Sources/NumiAppUI/Localizable.xcstrings"),
     Path("Sources/NumiCore/Localizable.xcstrings"),
-    Path("NumiIntents/Localizable.xcstrings"),
+    Path("NumiIntents/AppShortcuts.xcstrings"),
 ]
 DEFAULT_LOCALES = ["zh-Hans", "en", "zh-Hant", "ja"]
 DEFAULT_SOURCE_ROOTS = [Path("App"), Path("Sources"), Path("NumiIntents")]

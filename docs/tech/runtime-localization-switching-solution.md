@@ -30,7 +30,7 @@ Numi 需要支持用户在应用内切换显示语言，不依赖退出应用或
 
 当前工作区已经具备以下基础：
 
-- 已新增 `App/NumiApp/Localizable.xcstrings`、`Sources/NumiAppUI/Localizable.xcstrings`、`Sources/NumiCore/Localizable.xcstrings`、`NumiIntents/Localizable.xcstrings`。
+- 已新增 `App/NumiApp/Localizable.xcstrings`、`Sources/NumiAppUI/Localizable.xcstrings`、`Sources/NumiCore/Localizable.xcstrings`、`NumiIntents/AppShortcuts.xcstrings`。
 - 当前 catalog key 数量为：App `21`、AppUI `479`、Core `93`、Intents `9`，均包含 `zh-Hans`、`en`、`zh-Hant`、`ja`。
 - `App/NumiApp/NumiApp.swift` 已使用 `@AppStorage("app.language")`，并向根视图注入 `.environment(\.locale, resolvedLocale)`。
 - Settings 页面已加入语言选择入口，使用同一个 `app.language` 存储 key。
@@ -84,7 +84,7 @@ Numi 需要支持用户在应用内切换显示语言，不依赖退出应用或
 - App target：`App/NumiApp/Localizable.xcstrings`，用于主应用壳、RootShell、App target 专属字符串。
 - AppUI package：`Sources/NumiAppUI/Localizable.xcstrings`，用于页面、组件、设置项、业务 UI。
 - Core package：`Sources/NumiCore/Localizable.xcstrings`，用于货币、主题、枚举显示名、错误等非 UI 但用户可见的文案。
-- Intents extension：`NumiIntents/Localizable.xcstrings`，用于 Siri/App Shortcuts 独立进程文案。
+- Siri 唤起短语来自 `NumiIntents/AppShortcuts.xcstrings`。操作标题、说明、参数和初始化提示随主应用的 `App/NumiApp/Localizable.xcstrings` 打包。
 
 ### 4.3 统一动态 lookup
 
@@ -306,7 +306,7 @@ Text(title ?? NumiLocalized.string("record.date"))
 - `RuntimeLocalizationTests.testLookupFallsBackFromUnderscoreLocaleIdentifierToLanguageCode`、`testLookupFallsBackFromScriptRegionLocaleIdentifierToScriptLanguageCode` 与 `testLookupInfersChineseScriptFromRegionWhenSystemLocaleOmitsScript` 已补，覆盖 `en_US -> en`、`zh_CN -> zh-Hans`、`zh_TW -> zh-Hant`、`zh-Hans-CN -> zh-Hans`、`zh_Hant_TW -> zh-Hant` 的 system-locale 回退语义。
 - `AppUILocalizationBundleTests.testRuntimeDisplayPrefersCurrentLocalizedCategoryAndAccountNamesOverStaleFallbackStrings` 与 `testRuntimeDisplayFallsBackWhenCurrentCategorySourceIsUnavailable` 已补，覆盖详情页/洞悉明细页运行时显示名解析的优先级：优先实时数据源，其次 fallback 字符串。
 - `ParsedTransactionTests` 与 `ClaudeTransactionParserTests.testParseTransfer` 已补充 `targetAccountName` 验证，覆盖 transfer 场景下 source/target 双账户字段的 Codable / DTO 映射。
-- `Numi.xcodeproj/project.pbxproj` 已把 `NumiIntents/Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 接入 `Numi` target 的 Sources，并把 `NumiIntents/Localizable.xcstrings` 接入 `Numi` target 的 Resources；当前 App Intents 不再停留在“目录存在但未参与构建”的状态。
+- `Numi.xcodeproj/project.pbxproj` 已把 `NumiIntents/Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 接入 `Numi` target 的 Sources，并把 `NumiIntents/AppShortcuts.xcstrings` 接入 `Numi` target 的 Resources；当前 App Intents 不再停留在“目录存在但未参与构建”的状态。
 - `CategoryIconPreview.swift` 与 `UsageExample.swift` 的用户可见文案已改为 catalog key 或现有运行时图标文案；当前残留中文仅在注释与 `#Preview` 标签中，不进入运行时界面。
 - `LLMErrorTests.testErrorsTrackRuntimeLanguage` 覆盖 AI 错误文案随应用内语言切换。
 - `SwiftDataBookkeepingStoreTests.testShowcaseSeedProfileUsesBuiltInDefaultsAcrossLanguages` 覆盖英文语言下 demo showcase seed 仍能命中内置默认账户/分类。
@@ -395,7 +395,7 @@ xcodebuild -scheme Numi \
 - 为降低同类问题回流，`scripts/check_localization.py` 已新增静态守卫：如果生产代码再次出现 `== NumiLocalized.string(...)` 或 `NumiLocalized.string(...) == ...` 这类“用本地化显示文案驱动行为逻辑”的模式，检查会直接失败。
 - 同一脚本现也会拦截 `case failure(String)`：如果共享服务/结果类型重新开始直接携带最终错误文案，而不是语义错误状态 + 运行时 `displayMessage`，检查会直接失败。对应脚本测试目前已扩展到 `8` 条通过用例。
 - 脚本还会拦截把 `NumiLocalized.string(...)` 直接捕获进 `private let` / `static let` / `@State`：这类代码即使一开始显示正确，也容易在运行时切语言后继续持有旧语言字符串。对应脚本测试目前已扩展到 `9` 条通过用例。
-- 当前工程里的 App Intents 先编进主 app target：`NumiIntents/Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 与 `NumiIntents/Localizable.xcstrings` 已接入 `Numi` target，避免“源码存在但未参与构建”。如果后续再拆成独立 Intents extension，则需要重新确认资源 bundle、Info.plist 与 entitlements 的归属。
+- 当前工程里的 App Intents 先编进主 app target：`NumiIntents/Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 与 `NumiIntents/AppShortcuts.xcstrings` 已接入 `Numi` target，避免“源码存在但未参与构建”。如果后续再拆成独立 Intents extension，则需要重新确认资源 bundle、Info.plist 与 entitlements 的归属。
 - 如果后续支持更多 Swift Package 或插件模块，每个模块都要注册自己的资源 bundle，或将用户可见文案集中到一个共享 localization package。
 
 ## 8. 推荐落地顺序

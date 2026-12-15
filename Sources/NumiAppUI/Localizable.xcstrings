@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "siri.shortcuts.step.setup": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "常用短句无需密钥。已配置 AI 时，本机无法识别的短句会先征求同意，再将原文和可见分类名称发给服务商。"}}, "en": {"stringUnit": {"state": "translated", "value": "Common phrases need no API key. For unfamiliar phrases, Numi asks before sending text and visible category names to a configured AI provider."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "常用短句無需金鑰。已設定 AI 時，本機無法辨識的短句會先徵求同意，再將原文和可見分類名稱傳給服務商。"}}, "ja": {"stringUnit": {"state": "translated", "value": "日常の入力にAPIキーは不要です。認識できない場合は、同意後に入力文と表示中のカテゴリ名を設定済みのAIサービスに送信します。"}}}},
+    "siri.shortcuts.step.record": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "说出一笔账，核对账本、账户和金额后确认。开启隐私锁时请在应用内记账。"}}, "en": {"stringUnit": {"state": "translated", "value": "Say one transaction and review it before saving. With privacy lock on, record in the app."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "說出一筆帳，核對帳本、帳戶和金額後確認。開啟隱私鎖時請在應用程式內記帳。"}}, "ja": {"stringUnit": {"state": "translated", "value": "取引を1件話し、内容を確認して保存します。ロック中はアプリで記録してください。"}}}},
+    "siri.shortcuts.step.open": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "对 Siri 说「用 Numi 记账」，也可以在快捷指令中添加「快速记账」。"}}, "en": {"stringUnit": {"state": "translated", "value": "Say “Record with Numi” to Siri or add Quick Record in Shortcuts."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "對 Siri 說「用 Numi 記帳」，也可以在捷徑中加入「快速記帳」。"}}, "ja": {"stringUnit": {"state": "translated", "value": "Siriに「Numiで記帳する」と話すか、ショートカットで「クイック記録」を追加します。"}}}},
+    "siri.try.how": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "如何用 Siri 记账"}}, "en": {"stringUnit": {"state": "translated", "value": "Using Siri"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "如何用 Siri 記帳"}}, "ja": {"stringUnit": {"state": "translated", "value": "Siriで記録するには"}}}},
+    "siri.try.to": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "转入账户"}}, "en": {"stringUnit": {"state": "translated", "value": "To"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "轉入帳戶"}}, "ja": {"stringUnit": {"state": "translated", "value": "入金先"}}}},
+    "siri.try.from": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "转出账户"}}, "en": {"stringUnit": {"state": "translated", "value": "From"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "轉出帳戶"}}, "ja": {"stringUnit": {"state": "translated", "value": "出金元"}}}},
+    "siri.try.account": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账户"}}, "en": {"stringUnit": {"state": "translated", "value": "Account"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳戶"}}, "ja": {"stringUnit": {"state": "translated", "value": "口座"}}}},
+    "siri.try.category": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "分类"}}, "en": {"stringUnit": {"state": "translated", "value": "Category"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "分類"}}, "ja": {"stringUnit": {"state": "translated", "value": "カテゴリ"}}}},
+    "siri.try.ledger": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账本"}}, "en": {"stringUnit": {"state": "translated", "value": "Ledger"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳本"}}, "ja": {"stringUnit": {"state": "translated", "value": "帳簿"}}}},
+    "siri.try.transfer": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "现金转到银行卡 100"}}, "en": {"stringUnit": {"state": "translated", "value": "Cash to Bank Card 100"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "現金轉到銀行卡 100"}}, "ja": {"stringUnit": {"state": "translated", "value": "現金から銀行カードへ100"}}}},
+    "siri.try.salary": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "工资 8000"}}, "en": {"stringUnit": {"state": "translated", "value": "Salary 8000"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "薪資 8000"}}, "ja": {"stringUnit": {"state": "translated", "value": "給料 8000"}}}},
+    "siri.try.lunch": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "午餐 28"}}, "en": {"stringUnit": {"state": "translated", "value": "Lunch for 28"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "午餐 28"}}, "ja": {"stringUnit": {"state": "translated", "value": "ランチ 28"}}}},
+    "siri.try.preview": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "预览结果"}}, "en": {"stringUnit": {"state": "translated", "value": "Preview"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "預覽結果"}}, "ja": {"stringUnit": {"state": "translated", "value": "プレビュー"}}}},
+    "siri.try.input": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "输入一笔账"}}, "en": {"stringUnit": {"state": "translated", "value": "Enter a transaction"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "輸入一筆帳"}}, "ja": {"stringUnit": {"state": "translated", "value": "取引を入力"}}}},
+    "siri.try.privacy": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "仅在本机预览，不联网、不保存"}}, "en": {"stringUnit": {"state": "translated", "value": "Offline preview. Nothing is saved."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "僅在本機預覽，不連網、不儲存"}}, "ja": {"stringUnit": {"state": "translated", "value": "端末内でプレビュー。通信も保存もしません。"}}}},
+    "siri.try.title": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "试着记一笔"}}, "en": {"stringUnit": {"state": "translated", "value": "Try a phrase"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "試著記一筆"}}, "ja": {"stringUnit": {"state": "translated", "value": "入力してみる"}}}},
+    "siri.try.local": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本机识别"}}, "en": {"stringUnit": {"state": "translated", "value": "On device"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本機辨識"}}, "ja": {"stringUnit": {"state": "translated", "value": "端末内"}}}},
     "search.refunded": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "退款抵扣"}}, "en": {"stringUnit": {"state": "translated", "value": "Refunds"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "退款抵扣"}}, "ja": {"stringUnit": {"state": "translated", "value": "返金額"}}}},
     "search.largest": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "单笔最高"}}, "en": {"stringUnit": {"state": "translated", "value": "Largest expense"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "單筆最高"}}, "ja": {"stringUnit": {"state": "translated", "value": "最高支出額"}}}},
     "search.netMode": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "按净支出统计，扣除退款并排除报销和未来账单"}}, "en": {"stringUnit": {"state": "translated", "value": "Net spending excludes reimbursements and future entries, and deducts refunds"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "依淨支出統計，扣除退款並排除報銷和未來帳單"}}, "ja": {"stringUnit": {"state": "translated", "value": "返金を差し引き、立替精算と未来の取引を除く"}}}},
@@ -8959,51 +8976,6 @@
         "en": { "stringUnit": { "state": "translated", "value": "Try saying" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "試著這樣說" } },
         "ja": { "stringUnit": { "state": "translated", "value": "このように話しかけてみましょう" } }
-      }
-    },
-    "siri.shortcuts.status.ready": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 服务已配置" } },
-        "en": { "stringUnit": { "state": "translated", "value": "AI service configured" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 服務已設定" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "AIサービスを設定済み" } }
-      }
-    },
-    "siri.shortcuts.status.setup": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "先配置 AI 服务" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Set up an AI service first" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請先設定 AI 服務" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "先にAIサービスを設定" } }
-      }
-    },
-    "siri.shortcuts.step.open": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在“快捷指令”中搜索“Numi”，添加“记录交易”操作。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "In Shortcuts, search for Numi and add the Record Transaction action." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在「捷徑」中搜尋「Numi」，加入「記錄交易」操作。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "ショートカットで「Numi」を検索し、「取引を記録」アクションを追加します。" } }
-      }
-    },
-    "siri.shortcuts.step.record": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "运行快捷指令，输入或说出一笔账；Numi 会先解析再保存。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Run the shortcut and type or speak a transaction. Numi parses it before saving." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "執行捷徑，輸入或說出一筆帳；Numi 會先解析再儲存。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "ショートカットを実行して取引を入力または話します。Numiが解析してから保存します。" } }
-      }
-    },
-    "siri.shortcuts.step.setup": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "先在“AI 服务配置”中保存并测试可用的 API Key。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "First save and test a working API key in AI Service Configuration." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "先在「AI 服務設定」中儲存並測試可用的 API Key。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "まず「AIサービス設定」で利用可能なAPIキーを保存してテストします。" } }
       }
     },
     "siri.shortcuts.summary": {

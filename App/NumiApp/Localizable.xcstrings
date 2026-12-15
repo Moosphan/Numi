@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "intent.shortTitle": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "快速记账"}}, "en": {"stringUnit": {"state": "translated", "value": "Quick Record"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "快速記帳"}}, "ja": {"stringUnit": {"state": "translated", "value": "クイック記録"}}}},
+    "intent.error.icloud.preparing": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "iCloud 数据正在准备中，请稍后再试"}}, "en": {"stringUnit": {"state": "translated", "value": "iCloud data is still preparing. Please try again shortly"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "iCloud 資料正在準備中，請稍後再試"}}, "ja": {"stringUnit": {"state": "translated", "value": "iCloudデータを準備しています。しばらくしてからもう一度お試しください"}}}},
+    "intent.error.no.categories": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请先在应用中设置分类"}}, "en": {"stringUnit": {"state": "translated", "value": "Please set up categories in the app first"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請先在應用中設定分類"}}, "ja": {"stringUnit": {"state": "translated", "value": "まずアプリでカテゴリを設定してください"}}}},
+    "intent.param.content": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账单内容"}}, "en": {"stringUnit": {"state": "translated", "value": "Transaction content"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳單內容"}}, "ja": {"stringUnit": {"state": "translated", "value": "取引内容"}}}},
+    "intent.record.description": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "通过语音快速记录一笔账单"}}, "en": {"stringUnit": {"state": "translated", "value": "Quickly record a transaction via voice"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "透過語音快速記錄一筆帳單"}}, "ja": {"stringUnit": {"state": "translated", "value": "音声で取引をすばやく記録"}}}},
+    "intent.record.title": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "快速记账"}}, "en": {"stringUnit": {"state": "translated", "value": "Quick Record"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "快速記帳"}}, "ja": {"stringUnit": {"state": "translated", "value": "クイック記録"}}}},
     "tab.plans": {
       "extractionState": "manual",
       "localizations": {

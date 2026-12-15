@@ -107,7 +107,7 @@
 
 ## P2 - Siri / App Intents
 
-- [x] `NumiIntents` 目录下的 `Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 与 `NumiIntents/Localizable.xcstrings` 已接入主 app target；当前工程虽然没有独立 Intents extension target，但 App Intents 代码不再处于“存在于目录、未参与构建”的悬空状态。
+- [x] `NumiIntents` 目录下的 `Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 与 `NumiIntents/AppShortcuts.xcstrings` 已接入主 app target；当前工程虽然没有独立 Intents extension target，但 App Intents 代码不再处于“存在于目录、未参与构建”的悬空状态。
 - [x] Intents 文案已接入本地化 key，覆盖标题、描述、参数、快捷短语、shortTitle、成功/失败 dialog；当前实现以主 app target 为承载，而不是单独 extension。
 - [ ] 验证 Siri/App Shortcuts 在系统语言下使用对应语言；应用内语言偏好不强制影响系统级 Siri 语言。
 
@@ -141,7 +141,7 @@
 - [x] `NumiAmountKeypadStyleTests` 已补充稳定 shortcut key 断言，覆盖“具名日期快捷键显示日历图标 / 自定义具体日期不显示图标 / custom key 不依赖本地化文案推断”的行为。
 - [x] `ParsedTransactionTests` / `ClaudeTransactionParserTests` 已补充 `targetAccountName` 字段验证，覆盖 transfer JSON 中 source/target 双账户解析与 Codable 往返。
 - [x] `RuntimeLocalizationTests` 已补充 transfer 账户回退语义断言：覆盖显式 source/target、旧模型仅返回 `account` 时把该账户视为 target 并回退 source、以及仅有单账户时应明确失败。
-- [x] `Numi.xcodeproj/project.pbxproj` 已补主 app target 接线：`Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 已进入 `Numi` 的 Sources，`NumiIntents/Localizable.xcstrings` 已进入 `Numi` 的 Resources。
+- [x] `Numi.xcodeproj/project.pbxproj` 已补主 app target 接线：`Config.swift`、`RecordTransactionIntent.swift`、`NumiShortcutsProvider.swift` 已进入 `Numi` 的 Sources，`NumiIntents/AppShortcuts.xcstrings` 已进入 `Numi` 的 Resources。
 - [x] 重复 key 归属报告已验证可用：首轮分布为 `405` 个 `App + AppUI`，`71` 个 `App + Core`，`15` 个 `App + AppUI + Core`。
 - [x] 当前重复 key warning 已从 `491` 条降到 `0` 条。
 - [x] 错误插值扫描无命中：`rg -n 'NumiLocalized\.string\(\s*"[^"]*\\\(' App Sources Tests -g '*.swift'`。

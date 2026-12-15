@@ -483,6 +483,50 @@ final class NumiUITests: XCTestCase {
         XCTAssertSavedFoodExpenseExists(in: app)
     }
 
+    func testShortcutGuidePreviewsLocallyAcrossLanguages() {
+        for (language, dining, card, mode, hidden) in [
+            ("zh-Hans", "餐饮", "银行卡", "light", false), ("en", "Dining", "Bank Card", "dark", false),
+            ("zh-Hant", "餐飲", "銀行卡", "light", true), ("ja", "食事", "銀行カード", "dark", false)
+        ] {
+            uiTestStoreID = UUID().uuidString
+            let app = launchApp(languageCode: language, theme: "default", mode: mode,
+                                arguments: ["-app.privacy.hideAmounts", hidden ? "YES" : "NO"])
+            app.buttons["tab.settings"].tap()
+            let lab = app.buttons["settings.category.aiLab"]
+            XCTAssertTrue(lab.waitForExistence(timeout: 5))
+            revealSettingsEntry(lab, in: app)
+            lab.tap()
+            app.buttons["settings.siriShortcuts"].tap()
+            let amount = app.staticTexts["shortcut.amount"]
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            waitForLabel(dining, on: app.staticTexts["siri.try.category"])
+            if hidden {
+                XCTAssertEqual(amount.label, "••••")
+                XCTAssertTrue(app.secureTextFields["shortcut.input"].exists)
+                XCTAssertFalse(app.debugDescription.contains("午餐 28"))
+            } else {
+                XCTAssertTrue(amount.label.contains("28"))
+            }
+            saveScreenshot(named: "shortcut-" + language)
+            app.buttons["shortcut.sample.salary"].tap()
+            if !hidden { XCTAssertTrue(amount.label.replacingOccurrences(of: ",", with: "").contains("8000")) }
+            app.buttons["shortcut.sample.transfer"].tap()
+            waitForLabel(card, on: app.staticTexts["siri.try.to"])
+            XCTAssertFalse(app.staticTexts["siri.try.category"].exists)
+            saveScreenshot(named: "transfer-" + language)
+            if language == "en" {
+                let input = app.textFields["shortcut.input"]
+                input.tap()
+                input.typeText(" 3")
+                XCTAssertFalse(amount.exists)
+                app.buttons["shortcut.preview"].tap()
+                XCTAssertTrue(app.staticTexts["shortcut.feedback"].waitForExistence(timeout: 5))
+                XCTAssertFalse(amount.exists)
+            }
+            app.terminate()
+        }
+    }
+
     func testPicnicAIConfigurationCancelsProviderChange() {
         let app = launchApp()
         app.buttons["tab.settings"].tap()

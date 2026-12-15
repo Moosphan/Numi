@@ -305,3 +305,24 @@ def test_cli_fails_on_runtime_localization_risks(tmp_path: Path):
     assert result.returncode == 1
     assert "localized interpolation literal for key 'setting.ai.enter.key'" in result.stderr
     assert "stores LocalizedStringKey/LocalizedStringResource" in result.stderr
+
+
+def test_shortcut_metadata_keys_are_in_the_host_app_catalog():
+    # AppIntents resolves these via Bundle.main, even if the Swift sources
+    # live in NumiIntents and use a separate table for invocation phrases.
+    root = Path(__file__).resolve().parents[2]
+    catalog = json.loads((root / "App/NumiApp/Localizable.xcstrings").read_text())["strings"]
+    module = load_check_localization_module()
+    keys = {
+        key
+        for source in (root / "NumiIntents").glob("*.swift")
+        for key in module.LOCALIZATION_KEY_PATTERN.findall(source.read_text())
+        if key.startswith("intent.")
+    }
+    assert "intent.record.title" in keys
+    assert keys <= catalog.keys()
+    phrases = json.loads((root / "NumiIntents/AppShortcuts.xcstrings").read_text())["strings"]
+    assert phrases
+    for entry in phrases.values():
+        for locale in module.DEFAULT_LOCALES:
+            assert module.localized_value(entry, locale).count("${applicationName}") == 1

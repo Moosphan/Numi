@@ -2,7 +2,6 @@ import XCTest
 import NumiCore
 import NumiPersistence
 
-@MainActor
 final class ShortcutRecordingTests: XCTestCase {
     private actor Parser: TransactionLLMService {
         private(set) var calls = 0
@@ -15,13 +14,13 @@ final class ShortcutRecordingTests: XCTestCase {
         }
     }
 
-    private func fixture() throws -> (SwiftDataBookkeepingStore, TransactionService) {
+    @MainActor private func fixture() throws -> (SwiftDataBookkeepingStore, TransactionService) {
         let store = try SwiftDataBookkeepingStore(inMemory: true)
         try store.seedDefaultsIfNeeded()
         return (store, TransactionService(store: store, storageMode: .sharedAppGroup) { nil })
     }
 
-    func testLocalOnlyAndPrivacy() async throws {
+    @MainActor func testLocalOnlyAndPrivacy() async throws {
         let (store, service) = try fixture()
         var count = 0
         let result = try await service.recordShortcut("午餐 867", external: {
@@ -37,7 +36,7 @@ final class ShortcutRecordingTests: XCTestCase {
         XCTAssertEqual(store.visibleTransactions.first?.amount.minorUnits, 86700)
     }
 
-    func testExternalConsentAndSaveAreSeparate() async throws {
+    @MainActor func testExternalConsentAndSaveAreSeparate() async throws {
         for cancelAt in [1, 2, 3] {
             let (store, service) = try fixture()
             let parser = Parser()
@@ -62,7 +61,7 @@ final class ShortcutRecordingTests: XCTestCase {
         }
     }
 
-    func testLockBeforeOrDuringConfirmationStopsRecording() async throws {
+    @MainActor func testLockBeforeOrDuringConfirmationStopsRecording() async throws {
         let (store, service) = try fixture()
         var locked = false
         var prompts = 0

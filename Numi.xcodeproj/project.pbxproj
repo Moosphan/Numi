@@ -24,7 +24,6 @@
 		87C213B1B8C04D7485816B8E /* NumiShortcutsProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F8420EE5204E38AA8A9797 /* NumiShortcutsProvider.swift */; };
 		8B70F184CF5A4023B5A549B9 /* RecordTransactionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B1F0F9A4D44B72B84C905E /* RecordTransactionIntent.swift */; };
 		96A68CD207C6DF8407342605 /* picnic-scene2.png in Resources */ = {isa = PBXBuildFile; fileRef = 215D4DD8308CBFCBF2A76BFA /* picnic-scene2.png */; };
-		9BC08E082F0E4F20B704F9AD /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B94ABB53823A46139605FC7F /* Localizable.xcstrings */; };
 		9FC80F4F5BB340124E710FD3 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6D85D69083D3A97AEEAE5322 /* AppShortcuts.xcstrings */; };
 		A73C0C994933EE5D719910E9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1227B66AB8213F9E77215410 /* Assets.xcassets */; };
 		AB8DC7AC0621848479703A77 /* NumiWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C4F0183C86EA56C377ABD0A /* NumiWidget.swift */; };
@@ -86,7 +85,6 @@
 		A504F8C55D8B28221D2C85D1 /* NumiPro.storekit */ = {isa = PBXFileReference; includeInIndex = 1; name = NumiPro.storekit; path = App/NumiApp/NumiPro.storekit; sourceTree = "<group>"; };
 		B51BDF25B0BB1A9618B7F3C6 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; name = Localizable.xcstrings; path = App/NumiWidget/Localizable.xcstrings; sourceTree = "<group>"; };
 		B853F1FB74B42C4714511279 /* NumiPersistence.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = NumiPersistence.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		B94ABB53823A46139605FC7F /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = NumiIntents/Localizable.xcstrings; sourceTree = "<group>"; };
 		C7448CB3DFF39CEB06D3352C /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		CEE1A4D743673AF16C3808D3 /* picnic-scene0.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = "picnic-scene0.png"; path = "Sources/NumiAppUI/Assets/Picnic/picnic-scene0.png"; sourceTree = "<group>"; };
 		DC39486A436D62F9731704D6 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = App/NumiApp/Info.plist; sourceTree = "<group>"; };
@@ -177,7 +175,6 @@
 				8C696D8AA2A244D8A76179DA /* Config.swift */,
 				94F8420EE5204E38AA8A9797 /* NumiShortcutsProvider.swift */,
 				E5B1F0F9A4D44B72B84C905E /* RecordTransactionIntent.swift */,
-				B94ABB53823A46139605FC7F /* Localizable.xcstrings */,
 			);
 			name = NumiIntents;
 			sourceTree = "<group>";
@@ -354,7 +351,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9BC08E082F0E4F20B704F9AD /* Localizable.xcstrings in Resources */,
 				F5C07109FA40FF116CFA7B31 /* NumiPro.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

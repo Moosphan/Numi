@@ -2,9 +2,8 @@ import XCTest
 import NumiCore
 @testable import NumiPersistence
 
-@MainActor
 final class ShortcutSafetyTests: XCTestCase {
-    private func withStore(_ body: (SwiftDataBookkeepingStore, URL) throws -> Void) throws {
+    @MainActor private func withStore(_ body: (SwiftDataBookkeepingStore, URL) throws -> Void) throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -14,7 +13,7 @@ final class ShortcutSafetyTests: XCTestCase {
         try body(store, url)
     }
 
-    func testUnresolvedOrAmbiguousAccountNeverChangesBalance() throws {
+    @MainActor func testUnresolvedOrAmbiguousAccountNeverChangesBalance() throws {
         try withStore { store, url in
             for _ in 0..<2 {
                 _ = try store.createAccount(name: "Daily", type: .other, balance: .zero(currencyCode: "CNY"))
@@ -30,7 +29,7 @@ final class ShortcutSafetyTests: XCTestCase {
         }
     }
 
-    func testInvalidAmountsAndIncompleteTransfersAreNotWritten() throws {
+    @MainActor func testInvalidAmountsAndIncompleteTransfersAreNotWritten() throws {
         try withStore { store, url in
             let service = TransactionService(storeURL: url)
             for amount: Decimal in [0, -2] {
@@ -43,7 +42,7 @@ final class ShortcutSafetyTests: XCTestCase {
         }
     }
 
-    func testTransferChangesBothBalancesOnce() throws {
+    @MainActor func testTransferChangesBothBalancesOnce() throws {
         try withStore { store, url in
             let service = TransactionService(storeURL: url)
             let draft = try service.preview(.init(type: .transfer, amount: 20, categoryName: "", accountName: "Cash", targetAccountName: "银行卡"))
@@ -57,7 +56,7 @@ final class ShortcutSafetyTests: XCTestCase {
         }
     }
 
-    func testRecheckSelectionAccountAndCategoryAtConfirmation() throws {
+    @MainActor func testRecheckSelectionAccountAndCategoryAtConfirmation() throws {
         try withStore { store, _ in
             let original = try XCTUnwrap(store.ledgers.first)
             let other = try store.createLedger(name: "Other", currencyCode: "CNY")
@@ -76,7 +75,7 @@ final class ShortcutSafetyTests: XCTestCase {
         }
     }
 
-    func testTargetOverflowRollsBackEntireTransfer() throws {
+    @MainActor func testTargetOverflowRollsBackEntireTransfer() throws {
         try withStore { store, url in
             _ = try store.createAccount(name: "Full", type: .other, balance: Money(minorUnits: .max, currencyCode: "CNY"))
             let service = TransactionService(storeURL: url)
