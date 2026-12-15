@@ -78,6 +78,9 @@ public struct PlansView: View {
     @State private var pendingDeleteInstallment: InstallmentPlan?
     @State private var membershipPaywallContext: MembershipPaywallContext?
 
+    private let ledger: Ledger?
+    private let unassignedSubscriptions: [Subscription]
+    private let unassignedPlans: [InstallmentPlan]
     private let budgets: [BudgetCardModel]
     private let subscriptions: [Subscription]
     private let installmentPlans: [InstallmentPlan]
@@ -103,6 +106,7 @@ public struct PlansView: View {
 
     public init(
         budgets: [BudgetCardModel],
+        ledger: Ledger? = nil, ledgers: [Ledger] = [],
         subscriptions: [Subscription] = [],
         installmentPlans: [InstallmentPlan] = [],
         installmentPeriods: [InstallmentPeriod] = [],
@@ -126,8 +130,16 @@ public struct PlansView: View {
         onSkipInstallmentPeriod: @escaping (InstallmentPeriod) -> Void = { _ in }
     ) {
         self.budgets = budgets
-        self.subscriptions = subscriptions
-        self.installmentPlans = installmentPlans
+        self.ledger = ledger
+        let valid = Set(ledgers.map(\.id))
+        func unassigned(_ id: UUID?) -> Bool {
+            guard ledger != nil else { return false }
+            return id.map { !valid.contains($0) } ?? (valid.count > 1)
+        }
+        self.unassignedSubscriptions = subscriptions.filter { unassigned($0.ledgerID) }
+        self.unassignedPlans = installmentPlans.filter { unassigned($0.ledgerID) }
+        self.subscriptions = subscriptions.filter { !unassigned($0.ledgerID) && ($0.ledgerID ?? ledger?.id) == ledger?.id }
+        self.installmentPlans = installmentPlans.filter { !unassigned($0.ledgerID) && ($0.ledgerID ?? ledger?.id) == ledger?.id }
         self.installmentPeriods = installmentPeriods
         self.categories = categories
         self.accounts = accounts
@@ -164,6 +176,22 @@ public struct PlansView: View {
                     NumiPicnicHeader(scene: .savings) {
                         Text(NumiLocalized.string("budget.title")).font(NumiFont.title)
                             .foregroundStyle(NumiColor.textPrimary)
+                    }
+                }
+                if let ledger {
+                    ForEach(unassignedSubscriptions) { sub in
+                        assignButton(sub.name, ledger: ledger, currency: sub.amount.currencyCode) {
+                            var copy = sub
+                            copy.ledgerID = ledger.id
+                            onUpdateSubscription(copy)
+                        }
+                    }
+                    ForEach(unassignedPlans) { plan in
+                        assignButton(plan.name, ledger: ledger, currency: plan.totalAmount.currencyCode) {
+                            var copy = plan
+                            copy.ledgerID = ledger.id
+                            onUpdateInstallmentPlan(copy)
+                        }
                     }
                 }
                 budgetOverviewSection
@@ -275,14 +303,18 @@ public struct PlansView: View {
         }
         .numiSheet(isPresented: $showAddSubscription) {
             SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode) { sub in
-                onAddSubscription(sub)
+                var copy = sub
+                copy.ledgerID = ledger?.id
+                onAddSubscription(copy)
                 showAddSubscription = false
             }
             .presentationDetents([.large])
         }
         .numiSheet(isPresented: $showAddInstallment) {
             InstallmentFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode) { plan in
-                onAddInstallmentPlan(plan)
+                var copy = plan
+                copy.ledgerID = ledger?.id
+                onAddInstallmentPlan(copy)
                 showAddInstallment = false
             }
             .presentationDetents([.large])
@@ -312,6 +344,22 @@ public struct PlansView: View {
             .presentationDetents([.large])
         }
         .membershipPaywall(context: $membershipPaywallContext)
+    }
+
+    private func assignButton(_ name: String, ledger: Ledger, currency: String,
+                              action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: NumiSpacing.s2) {
+            Text(name + " · " + currency).font(NumiFont.bodyStrong)
+            Button(NumiLocalized.string("nm.claim", ledger.name), action: action)
+                .disabled(currency != ledger.currencyCode)
+        }.padding(NumiSpacing.s3).numiCard()
+    }
+
+    private func paymentSource(_ accountID: UUID?) -> some View {
+        let account = accounts.first { $0.id == accountID } ?? (accountID == nil ? accounts.first : nil)
+        return Text([ledger?.name, account?.localizedDisplayName ?? NumiLocalized.string("nm.unavailable")]
+            .compactMap { $0 }.joined(separator: " · "))
+            .font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
     }
 
     private var budgetOverviewSection: some View {
@@ -499,6 +547,7 @@ public struct PlansView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
+                    paymentSource(sub.accountID)
                     Text(sub.name)
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(sub.isEnabled ? NumiColor.textPrimary : NumiColor.textTertiary)
@@ -654,7 +703,8 @@ public struct PlansView: View {
                         Text(plan.name)
                             .font(NumiFont.bodyStrong)
                             .foregroundStyle(NumiColor.textPrimary)
-                        Text(NumiLocalized.string("installment.per.period", privacyAmountDisplayPolicy.display(plan.amountPerPeriod)))
+                        paymentSource(plan.accountID)
+                        Text(NumiLocalized.string("nm.payment", privacyAmountDisplayPolicy.display(plan.nextAmount(in: periods))))
                             .font(NumiFont.bodySmall)
                             .foregroundStyle(NumiColor.textSecondary)
                     }
@@ -771,7 +821,7 @@ public struct PlansView: View {
         return """
         \(NumiLocalized.string( "share.note"))【\(NumiLocalized.string( "installment.title"))】\(plan.name)
         \(NumiLocalized.string( "installment.total"))：\(privacyAmountDisplayPolicy.display(plan.totalAmount))
-        \(NumiLocalized.string("installment.per.period", privacyAmountDisplayPolicy.display(plan.amountPerPeriod)))
+        \(NumiLocalized.string("nm.payment", privacyAmountDisplayPolicy.display(plan.nextAmount(in: periods))))
         \(NumiLocalized.string("installment.progress.n", paid, plan.periodCount))
         """
     }
@@ -2029,7 +2079,7 @@ private struct InstallmentDetailView: View {
                     NumiInsetDivider(leadingInset: 0, trailingInset: 0)
 
                     detailRow(NumiLocalized.string( "installment.total"), value: privacyAmountDisplayPolicy.display(plan.totalAmount))
-                    detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(plan.amountPerPeriod))
+                    detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(plan.nextAmount(in: periods)))
                     detailRow(NumiLocalized.string("installment.periods"), value: NumiLocalized.string("installment.progress.n", plan.periodCount, plan.periodCount))
                     if plan.feePerPeriod.minorUnits > 0 {
                         detailRow(NumiLocalized.string( "installment.fee"), value: privacyAmountDisplayPolicy.display(plan.feePerPeriod))
@@ -2236,7 +2286,7 @@ private struct InstallmentDetailView: View {
         """
         【\(NumiLocalized.string( "installment.title"))】\(plan.name)
         \(NumiLocalized.string( "installment.total"))：\(plan.totalAmount.formatted())
-        \(NumiLocalized.string("installment.per.period", plan.amountPerPeriod.formatted()))
+        \(NumiLocalized.string("nm.payment", plan.nextAmount(in: periods).formatted()))
         \(NumiLocalized.string("installment.progress.n", paidCount, plan.periodCount))
         """
     }

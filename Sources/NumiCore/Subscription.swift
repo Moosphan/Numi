@@ -59,6 +59,7 @@ public struct SubscriptionInterval: Codable, Equatable, Hashable, Sendable {
 
 public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable {
     public let id: UUID
+    public var ledgerID: UUID?
     public var name: String
     public var amount: Money
     public var cycle: SubscriptionCycle
@@ -71,6 +72,7 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
 
     public init(
         id: UUID = UUID(),
+        ledgerID: UUID? = nil,
         name: String,
         amount: Money,
         cycle: SubscriptionCycle,
@@ -82,6 +84,7 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
         note: String = ""
     ) {
         self.id = id
+        self.ledgerID = ledgerID
         self.name = name
         self.amount = amount
         self.cycle = cycle

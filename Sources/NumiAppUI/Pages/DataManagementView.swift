@@ -381,6 +381,9 @@ public struct BackupView: View {
     @ObservedObject private var membership = MembershipController.shared
     @State private var backupPassword = ""
     @State private var restorePassword = ""
+    @State private var pendingRestore: BookkeepingSnapshot?
+    @State private var undoAvailable = FileManager.default.fileExists(atPath: BackupService.recoveryURL.path)
+    @State private var confirmErase = false
     @State private var showBackupFile = false
     @State private var showRestoreFile = false
     @State private var shareURL: ShareableURL?
@@ -555,6 +558,7 @@ public struct BackupView: View {
                     .textFieldStyle(NumiTextFieldStyle())
                     .font(NumiFont.body)
                     .multilineTextAlignment(.trailing)
+                    .onChange(of: restorePassword) { _, _ in pendingRestore = nil }
                     .accessibilityIdentifier("backup.restore.password")
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -597,6 +601,30 @@ public struct BackupView: View {
                 handleRestore(result)
             }
 
+            Text(NumiLocalized.string("nm.restore.info")).font(NumiFont.footnote)
+            if undoAvailable {
+                Button(NumiLocalized.string("nm.undo")) {
+                    handleRestore(.success(BackupService.recoveryURL))
+                }.disabled(restorePassword.isEmpty)
+                Button(NumiLocalized.string("nm.erase"), role: .destructive) { confirmErase = true }
+                    .confirmationDialog(NumiLocalized.string("nm.erase"), isPresented: $confirmErase) {
+                        Button(NumiLocalized.string("nm.erase"), role: .destructive) {
+                            do {
+                                try FileManager.default.removeItem(at: BackupService.recoveryURL)
+                                undoAvailable = false
+                            } catch { toast = NumiToastMessage(error.localizedDescription, isError: true) }
+                        }
+                    }
+            }
+            if let pendingRestore {
+                VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                    Text(NumiLocalized.string("nm.current") + summary(exportSnapshot()))
+                    Text(NumiLocalized.string("nm.replace") + summary(pendingRestore))
+                    Button(NumiLocalized.string("nm.restore")) { replace(with: pendingRestore) }
+                        .buttonStyle(NumiActionStyle())
+                    Button(NumiLocalized.string("common.cancel")) { self.pendingRestore = nil }
+                }.font(NumiFont.bodySmall).padding(NumiSpacing.s3).numiCard()
+            }
             Text(NumiLocalized.string("backup.restore.warning"))
                 .font(NumiFont.footnote)
                 .foregroundStyle(NumiColor.negativeText)
@@ -676,20 +704,37 @@ public struct BackupView: View {
         return true
     }
 
+    private func summary(_ snapshot: BookkeepingSnapshot) -> String {
+        let latest = snapshot.transactions.map(\.occurredAt).max()?.formatted(date: .numeric, time: .omitted)
+        return NumiLocalized.string("nm.restore.summary", snapshot.ledgers.count, snapshot.transactions.count, latest ?? "—")
+    }
+
+    private func replace(with snapshot: BookkeepingSnapshot) {
+        let current = exportSnapshot()
+        do {
+            try BackupService.shared.protect(current, password: restorePassword)
+            undoAvailable = true
+            do { try importSnapshot(snapshot) }
+            catch {
+                try importSnapshot(current)
+                throw error
+            }
+            pendingRestore = nil
+            restorePassword = ""
+            toast = NumiToastMessage(NumiLocalized.string("backup.restore.success", snapshot.transactions.count))
+        } catch { toast = NumiToastMessage(error.localizedDescription, isError: true) }
+    }
+
     private func handleRestore(_ result: Result<URL, Error>) {
         switch result {
         case .success(let url):
             let accessing = url.startAccessingSecurityScopedResource()
             defer { if accessing { url.stopAccessingSecurityScopedResource() } }
 
+            pendingRestore = nil
             switch BackupService.shared.restoreBackup(from: url, password: restorePassword) {
             case .success(let snapshot):
-                do {
-                    try importSnapshot(snapshot)
-                    toast = NumiToastMessage(NumiLocalized.string("backup.restore.success", snapshot.transactions.count))
-                } catch {
-                    toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
-                }
+                pendingRestore = snapshot
             case .failure(let error):
                 toast = NumiToastMessage(error.displayMessage, isError: true)
             }

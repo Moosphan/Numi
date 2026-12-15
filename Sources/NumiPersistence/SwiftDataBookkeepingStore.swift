@@ -156,6 +156,7 @@ final class BudgetSettingEntity {
 
 @Model
 final class SubscriptionEntity {
+    var ledgerID: UUID?
     @Attribute(.unique) var id: UUID
     var name: String
     var amountMinorUnits: Int64
@@ -187,6 +188,7 @@ final class SubscriptionEntity {
 
 @Model
 final class InstallmentPlanEntity {
+    var ledgerID: UUID?
     @Attribute(.unique) var id: UUID
     var name: String
     var totalAmountMinorUnits: Int64
@@ -474,6 +476,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             isEnabled: sub.isEnabled,
             note: sub.note
         )
+        entity.ledgerID = sub.ledgerID
         context.insert(entity)
         try save()
         changeRevision += 1
@@ -482,6 +485,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     public func updateSubscription(_ sub: Subscription) throws {
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == sub.id }) else { return }
+        entity.ledgerID = sub.ledgerID ?? entity.ledgerID
         entity.name = sub.name
         entity.amountMinorUnits = sub.amount.minorUnits
         entity.currencyCode = sub.amount.currencyCode
@@ -520,13 +524,18 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return true
     }
 
+    private func owner(_ id: UUID?) -> Ledger? {
+        if let id { return ledgers.first { $0.id == id } }
+        return ledgers.count == 1 ? ledgers.first : nil
+    }
+
     public func recordNextSubscriptionBilling(
         id: UUID,
         asOf date: Date = Date(),
         calendar: Calendar = .current
     ) throws -> Transaction? {
-        guard let ledger = ledgers.first,
-              let subscription = subscriptions.first(where: { $0.id == id }),
+        guard let subscription = subscriptions.first(where: { $0.id == id }),
+              let ledger = owner(subscription.ledgerID),
               subscription.isEnabled,
               subscription.nextBillingDate <= date,
               let accountID = subscription.accountID ?? accounts.first?.id,
@@ -536,61 +545,30 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             return nil
         }
 
+        guard let entity = fetchSubscriptionEntities().first(where: { $0.id == id }) else { return nil }
+        let next = subscription.nextBillingDateAfter(subscription.nextBillingDate, calendar: calendar)
+        guard next > subscription.nextBillingDate else { return nil }
         let transaction = try createTransaction(
-            type: .expense,
-            amount: subscription.amount,
-            categoryID: subscription.categoryID,
-            accountID: accountID,
-            ledgerID: ledger.id,
+            type: .expense, amount: subscription.amount, categoryID: subscription.categoryID,
+            accountID: accountID, ledgerID: ledger.id,
             note: subscription.note.isEmpty ? subscription.name : subscription.note,
             occurredAt: subscription.nextBillingDate
-        )
-        if let entity = fetchSubscriptionEntities().first(where: { $0.id == id }) {
-            entity.nextBillingDate = subscription.nextBillingDateAfter(subscription.nextBillingDate, calendar: calendar)
-            try save()
-            changeRevision += 1
-            objectWillChange.send()
+        ) { _ in
+            entity.ledgerID = ledger.id
+            entity.nextBillingDate = next
         }
+        objectWillChange.send()
         return transaction
     }
 
     @discardableResult
     public func processDueSubscriptions(asOf date: Date = Date(), calendar: Calendar = .current) throws -> Int {
-        guard let ledger = ledgers.first else { return 0 }
         var processed = 0
-
-        for subscription in subscriptions where subscription.isEnabled {
-            guard let accountID = subscription.accountID ?? accounts.first?.id else { continue }
-            guard let account = accounts.first(where: { $0.id == accountID }),
-                  account.balance.currencyCode == subscription.amount.currencyCode,
-                  account.balance.currencyCode == ledger.currencyCode else { continue }
-            let dueDates = subscription.dueDates(through: date, calendar: calendar)
-            guard !dueDates.isEmpty else { continue }
-
-            var nextBillingDate = subscription.nextBillingDate
-            for dueDate in dueDates {
-                _ = try createTransaction(
-                    type: .expense,
-                    amount: subscription.amount,
-                    categoryID: subscription.categoryID,
-                    accountID: accountID,
-                    ledgerID: ledger.id,
-                    note: subscription.note.isEmpty ? subscription.name : subscription.note,
-                    occurredAt: dueDate
-                )
-                nextBillingDate = subscription.nextBillingDateAfter(nextBillingDate, calendar: calendar)
+        for sub in subscriptions where sub.isEnabled {
+            for due in sub.dueDates(through: date, calendar: calendar) {
+                guard try recordNextSubscriptionBilling(id: sub.id, asOf: due, calendar: calendar) != nil else { break }
                 processed += 1
             }
-
-            if let entity = fetchSubscriptionEntities().first(where: { $0.id == subscription.id }) {
-                entity.nextBillingDate = nextBillingDate
-            }
-        }
-
-        if processed > 0 {
-            try save()
-            changeRevision += 1
-            objectWillChange.send()
         }
         return processed
     }
@@ -622,6 +600,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             categoryID: plan.categoryID,
             note: plan.note
         )
+        entity.ledgerID = plan.ledgerID
         context.insert(entity)
 
         // 自动生成每期记录
@@ -692,6 +671,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             }
         }
 
+        entity.ledgerID = plan.ledgerID ?? entity.ledgerID
         entity.name = effectivePlan.name
         entity.totalAmountMinorUnits = effectivePlan.totalAmount.minorUnits
         entity.currencyCode = effectivePlan.totalAmount.currencyCode
@@ -804,13 +784,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         guard fetchCategoryEntity(id: categoryID) != nil else {
             throw SwiftDataBookkeepingStoreError.categoryNotFound
         }
-        guard let ledger = fetchLedgerEntity(id: ledgerID) else {
+        guard let ledger = owner(plan.ledgerID), ledgerID == ledger.id else {
             throw SwiftDataBookkeepingStoreError.ledgerNotFound
         }
-        let amount = Money(
-            minorUnits: plan.totalAmountMinorUnits / Int64(plan.periodCount) + plan.feePerPeriodMinorUnits,
-            currencyCode: plan.currencyCode
-        )
+        let amount = plan.domainModel.amount(for: period.periodIndex)
         guard account.currencyCode == amount.currencyCode,
               ledger.currencyCode == amount.currencyCode else {
             throw SwiftDataBookkeepingStoreError.installmentCurrencyMismatch
@@ -824,12 +801,12 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             ledgerID: ledgerID,
             note: plan.name,
             occurredAt: occurredAt ?? period.dueDate
-        )
-        period.isRecorded = true
-        period.isPaid = true
-        period.transactionID = transaction.id
-        try save()
-        changeRevision += 1
+        ) { id in
+            plan.ledgerID = ledger.id
+            period.isRecorded = true
+            period.isPaid = true
+            period.transactionID = id
+        }
         objectWillChange.send()
         return transaction
     }
@@ -1073,6 +1050,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 isEnabled: sub.isEnabled,
                 note: sub.note
             )
+            entity.ledgerID = sub.ledgerID
             context.insert(entity)
         }
 
@@ -1089,6 +1067,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 categoryID: plan.categoryID,
                 note: plan.note
             )
+            entity.ledgerID = plan.ledgerID
             context.insert(entity)
         }
 
@@ -1168,7 +1147,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         occurredAt: Date = Date(),
         reimbursementID: UUID? = nil,
         refundOfTransactionID: UUID? = nil,
-        convertedAmountAtRecord: Money? = nil
+        convertedAmountAtRecord: Money? = nil,
+        beforeSave: ((UUID) -> Void)? = nil
     ) throws -> Transaction {
         try validateTransactionAccounts(
             type: type,
@@ -1192,14 +1172,22 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             isSoftDeleted: false
         )
         context.insert(transaction)
-        try applyBalanceEffect(type: type, amount: amount, accountID: accountID, targetAccountID: targetAccountID)
-        try save()
+        do {
+            try applyBalanceEffect(type: type, amount: amount, accountID: accountID, targetAccountID: targetAccountID)
+            beforeSave?(transaction.id)
+            try save()
+        } catch {
+            context.rollback()
+            throw error
+        }
         changeRevision += 1
         return transaction.domainModel
     }
 
     public func appendTransactions(_ transactions: [Transaction]) throws {
+        var ids = Set(allTransactions.map(\.id))
         for transaction in transactions {
+            guard ids.insert(transaction.id).inserted else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
             try validateTransactionAccounts(
                 type: transaction.type,
                 amount: transaction.amount,
@@ -1691,6 +1679,7 @@ public enum SwiftDataBookkeepingStoreError: Error, Equatable {
     case categoryNotFound
     case invalidCategory
     case transactionNotFound
+    case duplicateTransaction
     case ledgerNotFound
     case transferTargetRequired
     case transferAccountsMustDiffer
@@ -1831,6 +1820,7 @@ private extension SubscriptionEntity {
         }
         return Subscription(
             id: id,
+            ledgerID: ledgerID,
             name: name,
             amount: Money(minorUnits: amountMinorUnits, currencyCode: currencyCode),
             cycle: SubscriptionCycle(rawValue: cycleRawValue) ?? .monthly,
@@ -1848,6 +1838,7 @@ private extension InstallmentPlanEntity {
     var domainModel: InstallmentPlan {
         InstallmentPlan(
             id: id,
+            ledgerID: ledgerID,
             name: name,
             totalAmount: Money(minorUnits: totalAmountMinorUnits, currencyCode: currencyCode),
             feePerPeriod: Money(minorUnits: feePerPeriodMinorUnits, currencyCode: currencyCode),

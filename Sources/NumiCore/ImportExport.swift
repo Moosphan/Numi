@@ -74,8 +74,35 @@ public struct CSVImportError: Equatable, Sendable {
     }
 }
 
+public struct CSVReviewMatch: Equatable, Sendable {
+    public enum Kind: Sendable { case duplicate, conflict, similar }
+    public let line: Int
+    public let transaction: Transaction
+    public let kind: Kind
+}
+
+private struct CSVFingerprint: Hashable {
+    let ledger: UUID
+    let direction: String
+    let amount: Money
+    let source: UUID?
+    let destination: UUID?
+    let note: String
+    let seconds: Int64
+    init(_ tx: Transaction) {
+        ledger = tx.ledgerID
+        direction = tx.type.rawValue
+        amount = tx.amount
+        source = tx.accountID
+        destination = tx.targetAccountID
+        note = tx.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        seconds = Int64(tx.occurredAt.timeIntervalSince1970)
+    }
+}
+
 public struct CSVImportResult: Equatable, Sendable {
     public let transactions: [Transaction]
+    public var matches: [CSVReviewMatch] = []
     public let errors: [CSVImportError]
 
     public init(transactions: [Transaction], errors: [CSVImportError]) {
@@ -288,8 +315,13 @@ public enum NumiCSVImporter {
     public static func preview(
         document: CSVImportDocument,
         mapping: CSVImportMapping,
-        context: CSVImportContext
+        context: CSVImportContext,
+        existing: [Transaction] = [],
+        keepLines: Set<Int> = []
     ) -> CSVImportResult {
+        var seen = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var fingerprints = Set(existing.map(CSVFingerprint.init))
+        var matches: [CSVReviewMatch] = []
         var transactions: [Transaction] = []
         var errors: [CSVImportError] = []
 
@@ -342,7 +374,7 @@ public enum NumiCSVImporter {
                     convertedAmountAtRecord,
                     ledgerCurrencyCode: context.ledger.currencyCode
                 )
-                transactions.append(Transaction(
+                let transaction = Transaction(
                     id: transactionID,
                     type: type,
                     amount: money,
@@ -355,7 +387,22 @@ public enum NumiCSVImporter {
                     reimbursementID: reimbursementID,
                     refundOfTransactionID: refundOfTransactionID,
                     convertedAmountAtRecord: convertedAmountAtRecord
-                ))
+                )
+                let key = CSVFingerprint(transaction)
+                if let original = seen[transaction.id] {
+                    let same = CSVFingerprint(original) == key && original.categoryID == categoryID &&
+                        original.convertedAmountAtRecord == convertedAmountAtRecord &&
+                        original.reimbursementID == reimbursementID && original.refundOfTransactionID == refundOfTransactionID
+                    matches.append(.init(line: row.lineNumber, transaction: transaction, kind: same ? .duplicate : .conflict))
+                    continue
+                }
+                if value(for: .id, in: values, mapping: mapping) == nil && fingerprints.contains(key) {
+                    matches.append(.init(line: row.lineNumber, transaction: transaction, kind: .similar))
+                    guard keepLines.contains(row.lineNumber) else { continue }
+                }
+                seen[transaction.id] = transaction
+                fingerprints.insert(key)
+                transactions.append(transaction)
             } catch {
                 let importFailure = error as? ImportFailure
                 errors.append(CSVImportError(
@@ -366,7 +413,9 @@ public enum NumiCSVImporter {
             }
         }
 
-        return CSVImportResult(transactions: transactions, errors: errors)
+        var result = CSVImportResult(transactions: transactions, errors: errors)
+        result.matches = matches
+        return result
     }
 
     private static func value(

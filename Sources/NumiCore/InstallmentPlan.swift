@@ -4,6 +4,7 @@ import Foundation
 
 public struct InstallmentPlan: Identifiable, Codable, Equatable, Hashable, Sendable {
     public let id: UUID
+    public var ledgerID: UUID?
     public var name: String
     public var totalAmount: Money
     public var feePerPeriod: Money
@@ -15,6 +16,7 @@ public struct InstallmentPlan: Identifiable, Codable, Equatable, Hashable, Senda
 
     public init(
         id: UUID = UUID(),
+        ledgerID: UUID? = nil,
         name: String,
         totalAmount: Money,
         feePerPeriod: Money,
@@ -25,6 +27,7 @@ public struct InstallmentPlan: Identifiable, Codable, Equatable, Hashable, Senda
         note: String = ""
     ) {
         self.id = id
+        self.ledgerID = ledgerID
         self.name = name
         self.totalAmount = totalAmount
         self.feePerPeriod = feePerPeriod
@@ -36,12 +39,18 @@ public struct InstallmentPlan: Identifiable, Codable, Equatable, Hashable, Senda
     }
 
     /// 每期应付金额（含手续费）
-    public var amountPerPeriod: Money {
-        let basePerPeriod = totalAmount.minorUnits / Int64(periodCount)
-        return Money(
-            minorUnits: basePerPeriod + feePerPeriod.minorUnits,
-            currencyCode: totalAmount.currencyCode
-        )
+    public var amountPerPeriod: Money { amount(for: 0) }
+
+    /// Zero-based. Keep the regular payment stable and settle any minor units at the end.
+    public func amount(for index: Int) -> Money {
+        let count = Int64(max(1, periodCount))
+        let remainder = index == periodCount - 1 ? totalAmount.minorUnits % count : 0
+        return Money(minorUnits: totalAmount.minorUnits / count + remainder + feePerPeriod.minorUnits,
+                     currencyCode: totalAmount.currencyCode)
+    }
+
+    public func nextAmount(in periods: [InstallmentPeriod]) -> Money {
+        amount(for: nextPendingInstallmentPeriod(from: periods)?.periodIndex ?? periodCount - 1)
     }
 
     /// 根据首期日期生成所有期次的到期日

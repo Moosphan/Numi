@@ -102,6 +102,18 @@ public final class BackupService: Sendable {
         return try JSONDecoder().decode(BookkeepingSnapshot.self, from: data)
     }
 
+    public static var recoveryURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Numi/BeforeRestore.numibackup")
+    }
+
+    public func protect(_ snapshot: BookkeepingSnapshot, password: String, at url: URL = recoveryURL) throws {
+        guard !password.isEmpty else { throw BackupError.encryptionFailed }
+        let encrypted = try encrypt(data: JSONEncoder().encode(snapshot), password: password)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encrypted.write(to: url, options: .atomic)
+    }
+
     // MARK: - Encryption
 
     private func encrypt(data: Data, password: String) throws -> Data {

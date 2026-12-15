@@ -62,7 +62,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
 
         for period in installmentPeriods where !period.isPaid && !period.isSkipped && period.dueDate >= startDate && period.dueDate <= endDate {
             guard let plan = plansByID[period.planID] else { continue }
-            let amount = plan.amountPerPeriod
+            let amount = plan.amount(for: period.periodIndex)
             guard amount.currencyCode == normalizedCurrency else {
                 excludedCurrencyItemCount += 1
                 continue

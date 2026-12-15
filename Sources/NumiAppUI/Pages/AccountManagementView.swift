@@ -588,48 +588,8 @@ struct AccountDetailView: View {
         }
     }
 
-    /// 初始金额 = 当前余额 - 收入 + 支出
-    private var initialBalance: Money {
-        var result = account.balance
-        // 减去收入
-        for tx in transactions where tx.type == .income {
-            result = (try? result.subtracting(tx.amount)) ?? result
-        }
-        // 加回支出
-        for tx in transactions where tx.type == .expense {
-            result = (try? result.adding(tx.amount)) ?? result
-        }
-        return result
-    }
-
-    /// 按时间正序排列的交易，用于计算每笔后的余额
-    private var sortedTransactions: [NumiCore.Transaction] {
-        transactions.sorted { $0.occurredAt < $1.occurredAt }
-    }
-
-    /// 计算每笔交易后的余额快照
-    private var balanceSnapshots: [UUID: Money] {
-        var snapshots: [UUID: Money] = [:]
-        var running = initialBalance
-        for tx in sortedTransactions {
-            switch tx.type {
-            case .expense:
-                running = (try? running.subtracting(tx.amount)) ?? running
-            case .income:
-                running = (try? running.adding(tx.amount)) ?? running
-            case .transfer:
-                if tx.accountID == account.id {
-                    running = (try? running.subtracting(tx.amount)) ?? running
-                } else if tx.targetAccountID == account.id {
-                    running = (try? running.adding(tx.amount)) ?? running
-                }
-            }
-            snapshots[tx.id] = running
-        }
-        return snapshots
-    }
-
     var body: some View {
+        let history = try? AccountHistory(accountID: account.id, current: account.balance, newestFirst: transactions)
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                 // 账户信息卡片
@@ -663,7 +623,7 @@ struct AccountDetailView: View {
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2),
                               alignment: .leading, spacing: NumiSpacing.s3) {
-                        metric("account.initial.amount", privacyAmountDisplayPolicy.display(initialBalance))
+                        metric("account.initial.amount", history.map { privacyAmountDisplayPolicy.display($0.initial) } ?? "—")
                         metric("account.transaction.count", String(transactions.count))
                         metric("account.total.expense", privacyAmountDisplayPolicy.display(expenseTotal), color: NumiColor.expenseText)
                         metric("account.total.income", privacyAmountDisplayPolicy.display(incomeTotal), color: NumiColor.incomeText)
@@ -680,7 +640,7 @@ struct AccountDetailView: View {
 
                         VStack(spacing: 0) {
                             ForEach(Array(transactions.prefix(20).enumerated()), id: \.element.id) { index, tx in
-                                transactionRow(tx)
+                                transactionRow(tx, balance: history?.after[tx.id])
                                 if index < min(transactions.count, 20) - 1 {
                                     NumiInsetDivider(leadingInset: 48 + NumiSpacing.s3)
                                 }
@@ -716,11 +676,10 @@ struct AccountDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func transactionRow(_ tx: NumiCore.Transaction) -> some View {
+    private func transactionRow(_ tx: NumiCore.Transaction, balance: Money?) -> some View {
         let category = categories.first { $0.id == tx.categoryID }
         let isIncome = tx.type == .income
         let prefix = isIncome ? "+" : (tx.type == .transfer ? "" : "-")
-        let balance = balanceSnapshots[tx.id]
 
         return HStack(spacing: NumiSpacing.s3) {
             CategoryIconView(iconName: tx.type == .transfer ? "arrow.left.arrow.right" : category?.icon ?? "ellipsis.circle", size: 36)

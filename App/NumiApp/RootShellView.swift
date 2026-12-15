@@ -734,6 +734,7 @@ struct RootShellView: View {
         NavigationStack {
             PlansView(
                 budgets: budgetCards(calendar: calendar),
+                ledger: currentLedger, ledgers: store.ledgers,
                 subscriptions: store.subscriptions,
                 installmentPlans: store.installmentPlans,
                 installmentPeriods: store.installmentPeriods,
@@ -815,7 +816,10 @@ struct RootShellView: View {
                 },
                 onRecordSubscriptionBilling: { id in
                     do {
-                        _ = try store.recordNextSubscriptionBilling(id: id)
+                        guard try store.recordNextSubscriptionBilling(id: id) != nil else {
+                            showToast(NumiLocalized.string("nm.unavailable"), isError: true)
+                            return
+                        }
                         if let subscription = store.subscriptions.first(where: { $0.id == id }) {
                             Task {
                                 await SubscriptionReminderScheduler.schedule(subscription: subscription, daysBefore: subscriptionReminderDaysBefore)

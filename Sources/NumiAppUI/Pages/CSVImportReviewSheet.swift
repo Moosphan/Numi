@@ -3,6 +3,8 @@ import NumiCore
 
 public struct CSVImportReviewSheet: View {
     @ObservedObject private var themeController = NumiThemeController.shared
+    @State private var keepLines = Set<Int>()
+    private let existing: [NumiCore.Transaction]
     private let document: CSVImportDocument
     private let context: CSVImportContext
     private let onImport: ([NumiCore.Transaction]) -> Void
@@ -23,6 +25,7 @@ public struct CSVImportReviewSheet: View {
         templateStore: CSVImportMappingTemplateStore = .shared,
         onImport: @escaping ([NumiCore.Transaction]) -> Void
     ) {
+        existing = snapshot.transactions
         self.document = document
         context = CSVImportContext(
             ledger: ledger,
@@ -36,11 +39,13 @@ public struct CSVImportReviewSheet: View {
     }
 
     public var body: some View {
+        let result = preview
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                     mappingSection
-                    previewSection
+                    reviewMatches(result)
+                    previewSection(result)
                     errorsSection
                 }
                 .padding(NumiSpacing.s5)
@@ -57,10 +62,10 @@ public struct CSVImportReviewSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(NumiLocalized.string("io.import.csv.confirm")) {
-                        onImport(preview.transactions)
+                        onImport(result.transactions)
                         dismiss()
                     }
-                    .disabled(preview.transactions.isEmpty)
+                    .disabled(result.transactions.isEmpty)
                     .accessibilityIdentifier("io.import.csv.confirm")
                 }
             }
@@ -85,12 +90,13 @@ public struct CSVImportReviewSheet: View {
             }
             .presentationDetents([.height(240), .large])
         }
+        .onChange(of: mapping) { _, _ in keepLines.removeAll() }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
     }
 
     private var preview: CSVImportResult {
-        NumiCSVImporter.preview(document: document, mapping: mapping, context: context)
+        NumiCSVImporter.preview(document: document, mapping: mapping, context: context, existing: existing, keepLines: keepLines)
     }
 
     private var mappingSection: some View {
@@ -156,7 +162,27 @@ public struct CSVImportReviewSheet: View {
         .accessibilityIdentifier("menu.csvImportMappingTemplate")
     }
 
-    private var previewSection: some View {
+    @ViewBuilder
+    private func reviewMatches(_ result: CSVImportResult) -> some View {
+        if !result.matches.isEmpty {
+            LazyVStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                ForEach(result.matches, id: \.line) { match in
+                    let row = match.transaction
+                    let key = match.kind == .similar ? "nm.keep" : (match.kind == .duplicate ? "nm.duplicate" : "nm.conflict")
+                    let title = "#\(match.line) · \(row.note) · \(row.amount.formatted())"
+                    if match.kind == .similar {
+                        Toggle(isOn: Binding(get: { keepLines.contains(match.line) }, set: {
+                            if $0 { keepLines.insert(match.line) } else { keepLines.remove(match.line) }
+                        })) { Text(title + "\n" + NumiLocalized.string(key)) }
+                    } else {
+                        Text(title + "\n" + NumiLocalized.string(key))
+                    }
+                }
+            }.font(NumiFont.bodySmall).padding(NumiSpacing.s3).numiCard()
+        }
+    }
+
+    private func previewSection(_ preview: CSVImportResult) -> some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             Text(NumiLocalized.string("io.import.csv.valid.count", preview.transactions.count))
                 .font(NumiFont.bodySmall)

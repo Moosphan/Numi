@@ -41,7 +41,7 @@ public enum InstallmentReminderScheduler {
             "installment.reminder.body",
             plan.name,
             NumiLocalized.string("installment.period.n", period.periodIndex + 1),
-            plan.amountPerPeriod.formatted()
+            plan.amount(for: period.periodIndex).formatted()
         )
         content.sound = .default
 
