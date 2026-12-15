@@ -577,7 +577,7 @@ public struct PlansView: View {
                     Text(sub.name)
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(sub.isEnabled ? NumiColor.textPrimary : NumiColor.textTertiary)
-                    Text("\(sub.cycle.displayName) · \(privacyAmountDisplayPolicy.display(sub.amount))")
+                    Text("\(sub.billingCycleLabel) · \(privacyAmountDisplayPolicy.display(sub.amount))")
                         .font(NumiFont.bodySmall)
                         .foregroundStyle(NumiColor.textSecondary)
                 }
@@ -829,7 +829,7 @@ public struct PlansView: View {
         """
         \(NumiLocalized.string( "share.note"))【\(NumiLocalized.string( "subscription.title"))】\(sub.name)
         \(NumiLocalized.string( "record.amount"))：\(privacyAmountDisplayPolicy.display(sub.amount))
-        \(NumiLocalized.string( "subscription.cycle"))：\(sub.cycle.displayName)
+        \(NumiLocalized.string( "subscription.cycle"))：\(sub.billingCycleLabel)
         \(NumiLocalized.string( "subscription.next.billing"))：\(sub.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
         """
     }
@@ -1532,7 +1532,10 @@ private struct BudgetFormView: View {
 
 private struct SubscriptionFormView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("app.subscription.requiresConfirmation") private var needsConfirmation = false
+    @State private var draftID = UUID()
     @State private var name = ""
+    @State private var note = ""
     @State private var amountText = ""
     @State private var cycle: SubscriptionCycle = .monthly
     @State private var customIntervalValueText = "1"
@@ -1540,7 +1543,6 @@ private struct SubscriptionFormView: View {
     @State private var categoryID: UUID?
     @State private var accountID: UUID?
     @State private var nextBillingDate = Date()
-    @State private var isEnabled = true
 
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
@@ -1563,11 +1565,16 @@ private struct SubscriptionFormView: View {
             _categoryID = State(initialValue: sub.categoryID)
             _accountID = State(initialValue: sub.accountID)
             _nextBillingDate = State(initialValue: sub.nextBillingDate)
-            _isEnabled = State(initialValue: sub.isEnabled)
+            _note = State(initialValue: sub.note)
         }
     }
 
     var body: some View {
+        let amount = try? Money(decimalString: amountText, currencyCode: currencyCode)
+        let draft = makeDraft(amount: amount ?? .zero(currencyCode: currencyCode))
+        let hasValidInterval = cycle != .custom || (draft.customInterval != nil && draft.advanced() != nil)
+        let canSave = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && amount != nil && hasValidInterval
         NavigationStack {
             NumiForm {
                 Section {
@@ -1579,6 +1586,8 @@ private struct SubscriptionFormView: View {
                         #endif
                         .monospacedDigit()
                         .accessibilityIdentifier("input.subscriptionAmount")
+                    TextField(NumiLocalized.string("record.note"), text: $note)
+                        .accessibilityIdentifier("input.subscriptionNote")
                 } header: {
                     Text(NumiLocalized.string("subscription.info")).numiSectionHeading()
                 }
@@ -1614,12 +1623,22 @@ private struct SubscriptionFormView: View {
                         accessibilityIdentifier: "picker.subscriptionAccount"
                     )
 
-                    DatePicker("subscription.next.billing", selection: $nextBillingDate, displayedComponents: .date)
+                    DatePicker(NumiLocalized.string("billing.start"), selection: $nextBillingDate, displayedComponents: .date)
                         .accessibilityIdentifier("picker.subscriptionNextDate")
+                    if !hasValidInterval {
+                        Text(NumiLocalized.string("billing.invalid"))
+                            .font(NumiFont.footnote)
+                            .foregroundStyle(NumiColor.negativeText)
+                    } else if draft.isEnabled {
+                        SubscriptionSchedulePreview(subscription: draft)
+                            .padding(.vertical, NumiSpacing.s1)
+                    }
                 } header: {
                     Text(NumiLocalized.string("subscription.billing.setting")).numiSectionHeading()
                 } footer: {
-                    Text(NumiLocalized.string("subscription.local.desc"))
+                    if draft.isEnabled {
+                        Text(NumiLocalized.string(needsConfirmation ? "billing.manual" : "billing.automatic"))
+                    }
                 }
             }
             .navigationTitle(existing == nil ? Text(NumiLocalized.string("subscription.add")) : Text(NumiLocalized.string("subscription.edit")))
@@ -1630,24 +1649,8 @@ private struct SubscriptionFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(existing == nil ? NumiLocalized.string( "common.add") : NumiLocalized.string( "common.save")) {
-                        guard let amount = try? Money(decimalString: amountText, currencyCode: currencyCode) else { return }
-                        let customInterval = SubscriptionInterval(
-                            value: Int(customIntervalValueText) ?? 0,
-                            unit: customIntervalUnit
-                        )
-                        guard cycle != .custom || customInterval != nil else { return }
-                        let sub = Subscription(
-                            id: existing?.id ?? UUID(),
-                            name: name,
-                            amount: amount,
-                            cycle: cycle,
-                            customInterval: cycle == .custom ? customInterval : nil,
-                            categoryID: categoryID,
-                            accountID: accountID,
-                            nextBillingDate: resolvedNextBillingDate,
-                            isEnabled: isEnabled
-                        )
-                        onSave(sub)
+                        guard canSave else { return }
+                        onSave(draft)
                     }
                     .disabled(!canSave)
                     .accessibilityIdentifier("action.saveSubscription")
@@ -1656,14 +1659,21 @@ private struct SubscriptionFormView: View {
         }
     }
 
-    private var canSave: Bool {
-        let hasValidCustomInterval = cycle != .custom || SubscriptionInterval(
-            value: Int(customIntervalValueText) ?? 0,
-            unit: customIntervalUnit
-        ) != nil
-        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (try? Money(decimalString: amountText, currencyCode: currencyCode)) != nil
-            && hasValidCustomInterval
+    private var interval: SubscriptionInterval? {
+        guard cycle == .custom, let value = Int(customIntervalValueText), value <= Int32.max else { return nil }
+        return SubscriptionInterval(value: value, unit: customIntervalUnit)
+    }
+
+    private func makeDraft(amount: Money) -> Subscription {
+        var sub = existing?.rescheduled(cycle: cycle, interval: interval, selection: nextBillingDate)
+            ?? Subscription(id: draftID, name: name, amount: amount, cycle: cycle, customInterval: interval,
+                            nextBillingDate: Subscription.firstBillingDate(onOrAfter: nextBillingDate, cycle: cycle))
+        sub.name = name
+        sub.amount = amount
+        sub.categoryID = categoryID
+        sub.accountID = accountID
+        sub.note = note
+        return sub
     }
 
     private var currencyCode: String {
@@ -1675,19 +1685,6 @@ private struct SubscriptionFormView: View {
 
     private var compatibleAccounts: [Account] {
         PlanFormCurrencyResolver.compatibleAccounts(accounts, currencyCode: currencyCode)
-    }
-
-    private var resolvedNextBillingDate: Date {
-        switch cycle {
-        case .monthlyFirstWeekday:
-            Subscription.firstWeekdayDate(containing: nextBillingDate)
-        case .monthEnd:
-            Subscription.monthEndDate(containing: nextBillingDate)
-        case .weekdays:
-            Subscription.weekdayDate(onOrAfter: nextBillingDate)
-        default:
-            nextBillingDate
-        }
     }
 
     private static func decimalText(for money: Money) -> String {
@@ -1952,8 +1949,10 @@ private struct SubscriptionDetailView: View {
                     NumiInsetDivider(leadingInset: 0, trailingInset: 0)
 
                     detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(subscription.amount))
-                    detailRow(NumiLocalized.string( "subscription.cycle"), value: subscription.cycle.displayName)
-                    detailRow(NumiLocalized.string( "subscription.next.billing"), value: subscription.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
+                    detailRow(NumiLocalized.string( "subscription.cycle"), value: subscription.billingCycleLabel)
+                    if !subscription.isEnabled {
+                        detailRow(NumiLocalized.string("subscription.next.billing"), value: subscription.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
+                    }
 
                     if let cat = categories.first(where: { $0.id == subscription.categoryID }) {
                         detailRow(NumiLocalized.string( "record.category"), value: cat.localizedDisplayName)
@@ -1967,6 +1966,12 @@ private struct SubscriptionDetailView: View {
                 }
                 .padding(NumiSpacing.s5)
                 .numiCard()
+
+                if subscription.isEnabled {
+                    SubscriptionSchedulePreview(subscription: subscription)
+                        .padding(NumiSpacing.s4)
+                        .numiCard()
+                }
 
                 PlanReminderRow(id: .subscription(subscription.id))
 
@@ -1993,6 +1998,10 @@ private struct SubscriptionDetailView: View {
         .accessibilityIdentifier("scroll.subscriptionDetail")
         .background(NumiColor.surfacePage)
         .navigationTitle(NumiLocalized.string("subscription.detail"))
+        #if os(iOS)
+        // Keep the system back gesture without a fallback title in the device language.
+        .toolbarRole(.editor)
+        #endif
         .numiPrompt(
             NumiLocalized.string("subscription.delete.confirm", subscription.name),
             isPresented: $showDeleteConfirm,
@@ -2029,7 +2038,7 @@ private struct SubscriptionDetailView: View {
         """
         【\(NumiLocalized.string( "subscription.title"))】\(subscription.name)
         \(NumiLocalized.string( "record.amount"))：\(subscription.amount.formatted())
-        \(NumiLocalized.string( "subscription.cycle"))：\(subscription.cycle.displayName)
+        \(NumiLocalized.string( "subscription.cycle"))：\(subscription.billingCycleLabel)
         \(NumiLocalized.string( "subscription.next.billing"))：\(subscription.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
         """
     }

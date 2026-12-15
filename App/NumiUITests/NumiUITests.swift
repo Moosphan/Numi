@@ -933,6 +933,83 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["reminder.summary"].label.contains("单独开启"))
     }
 
+    func testBillingPreviewUsesSavedCycleAndNoteAcrossRelaunch() {
+        let app = launchApp(arguments: ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.lockEnabled", "NO"])
+        let row = createMusicSubscription(in: app)
+        row.tap()
+        let first = app.descendants(matching: .any)["billing.date.0"]
+        let second = app.descendants(matching: .any)["billing.date.1"]
+        let last = app.descendants(matching: .any)["billing.date.2"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertEqual(Set([first.label, second.label, last.label]).count, 3)
+        app.buttons["action.editSubscription"].tap()
+        let cycle = app.descendants(matching: .any)["picker.subscriptionCycle"].firstMatch
+        XCTAssertTrue(cycle.waitForExistence(timeout: 5))
+        cycle.tap()
+        app.buttons["每月首个工作日"].tap()
+        XCTAssertTrue(app.staticTexts["billing.hint"].waitForExistence(timeout: 5))
+        let preview = [first.label, second.label, last.label]
+        XCTAssertEqual(Set(preview).count, 3)
+        saveScreenshot(named: "billing-start")
+        let note = app.textFields["input.subscriptionNote"]
+        note.tap()
+        note.typeText("Family")
+        app.buttons["action.saveSubscription"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Family"].waitForExistence(timeout: 5))
+        XCTAssertEqual([first.label, second.label, last.label], preview)
+        saveScreenshot(named: "billing-dates")
+        app.buttons["action.editSubscription"].tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertEqual(note.value as? String, "Family")
+        cycle.tap()
+        app.buttons["每月末"].tap()
+        XCTAssertNotEqual(first.label, preview[0])
+        app.buttons["action.cancelSubscription"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["tab.plans"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { app.scrollViews["scroll.plansHome"].swipeUp() }
+        row.tap()
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertEqual([first.label, second.label, last.label], preview)
+        XCTAssertTrue(app.staticTexts["Family"].exists)
+    }
+
+    func testBillingPreviewCustomIntervalInEnglishDarkMode() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark", arguments: [
+            "-app.privacy.lockEnabled", "NO", "-app.subscription.requiresConfirmation", "YES"
+        ])
+        let row = createMusicSubscription(in: app)
+        row.tap()
+        let edit = app.buttons["action.editSubscription"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let cycle = app.descendants(matching: .any)["picker.subscriptionCycle"].firstMatch
+        XCTAssertTrue(cycle.waitForExistence(timeout: 5))
+        cycle.tap()
+        app.buttons["Custom interval"].tap()
+        let value = app.textFields["input.subscriptionCustomIntervalValue"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        value.tap()
+        value.typeText(XCUIKeyboardKey.delete.rawValue)
+        let save = app.buttons["action.saveSubscription"]
+        XCTAssertFalse(save.isEnabled)
+        value.typeText("2")
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Every 2 months"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["billing.date.2"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "billing-english")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.scrollViews["scroll.plansHome"].waitForExistence(timeout: 5))
+    }
+
     func testPicnicSubscriptionDetailToEdit() {
         let app = launchApp()
         let row = createMusicSubscription(in: app)
