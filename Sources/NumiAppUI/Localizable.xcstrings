@@ -103,19 +103,19 @@
     "setting.profile.badge.count": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记满 %lld 笔" } },
-        "en": { "stringUnit": { "state": "translated", "value": "%lld entries" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記滿 %lld 筆" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "%lld 件の記録" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%lld 笔记账徽章" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%lld-entry badge" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%lld 筆記帳徽章" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%lld 件達成バッジ" } }
       }
     },
     "setting.profile.badge.streak": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "连续记账 %lld 天" } },
-        "en": { "stringUnit": { "state": "translated", "value": "%lld-day streak" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "連續記帳 %lld 天" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "%lld 日連続" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%lld 天连记徽章" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%lld-day streak badge" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%lld 天連記徽章" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%lld 日連続バッジ" } }
       }
     },
     "setting.stat.streak": {

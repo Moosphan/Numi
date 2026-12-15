@@ -182,6 +182,7 @@ struct RootShellView: View {
         }
         .allowsHitTesting(!isBlurred && !isLocked && !isAIRecordParsing)
         .accessibilityHidden(isBlurred || isLocked || isAIRecordParsing)
+        .environment(\.numiPrivacyShielded, isBlurred || isLocked)
         .environmentObject(bottomAccessoryController)
         .onReceive(bottomAccessoryController.$isHidden) { isHidden in
             isBottomAccessoryHiddenByPage = isHidden
@@ -227,8 +228,7 @@ struct RootShellView: View {
         .overlay {
             if isBlurred || isLocked {
                 blurOverlay
-                    .transition(.opacity)
-                    .animation(.easeIn(duration: 0.3), value: isBlurred || isLocked)
+                    .transition(.asymmetric(insertion: .identity, removal: reduceMotion ? .identity : .opacity))
             }
         }
         .overlay {
@@ -316,11 +316,7 @@ struct RootShellView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             backgroundTime = Date()
-            withAnimation(.easeIn(duration: 0.2)) {
-                if isAutoBlurEnabled {
-                    isBlurred = true
-                }
-            }
+            if isAutoBlurEnabled { isBlurred = true }
             // Start timer to check if we should lock after 2 minutes
             lockTimer?.invalidate()
             lockTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in

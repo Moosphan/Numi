@@ -1682,6 +1682,23 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "10-add-record")
     }
 
+    func testPrivacyShieldClosesProfileEditorWithoutSaving() {
+        let app = launchApp(arguments: ["-app.privacy.autoBlur", "YES"])
+        app.buttons["tab.settings"].tap()
+        let profile = app.buttons["settings.profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5))
+        profile.tap()
+        let name = app.textFields["settings.profile.nickname"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Draft")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(profile.waitForExistence(timeout: 6))
+        XCTAssertFalse(name.exists)
+        XCTAssertFalse(profile.label.contains("Draft"))
+    }
+
     func testProfilePersistsAfterRelaunch() {
         let app = launchApp()
         app.buttons["tab.settings"].tap()
@@ -1721,10 +1738,16 @@ final class NumiUITests: XCTestCase {
         field.typeText("theme")
         let destination = app.buttons["settings.theme"]
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["button.addRecord"].isHittable)
         saveScreenshot(named: "profile-search")
         destination.tap()
         XCTAssertTrue(app.scrollViews["scroll.themeSelection"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["button.addRecord"].isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
+        let cancel = app.buttons["settings.search.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(app.buttons["button.addRecord"].waitForExistence(timeout: 5))
     }
 
     func testSettingsDisplaysMembershipStatusCard() {

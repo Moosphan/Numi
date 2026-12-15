@@ -8,6 +8,7 @@ public final class NumiBottomAccessoryController: ObservableObject {
     public enum Source: Hashable {
         case navigation
         case scroll
+        case settingsSearch
     }
 
     @Published public private(set) var isHidden = false

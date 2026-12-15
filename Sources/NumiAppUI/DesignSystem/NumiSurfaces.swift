@@ -1,6 +1,18 @@
 import SwiftUI
 import NumiCore
 
+private enum NumiPrivacyShieldKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+public extension EnvironmentValues {
+    /// System sheets sit above the root's blur and lock overlays.
+    var numiPrivacyShielded: Bool {
+        get { self[NumiPrivacyShieldKey.self] }
+        set { self[NumiPrivacyShieldKey.self] = newValue }
+    }
+}
+
 /// Match the shape used for clipping, filling and the inner line, including cells with opaque backgrounds.
 private struct NumiCardSurface: ViewModifier {
     @ObservedObject private var theme = NumiThemeController.shared

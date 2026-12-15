@@ -49,7 +49,7 @@ struct NumiPicnicHeader<Content: View>: View {
         }
         .overlay(alignment: .topTrailing) {
             if !typeSize.isAccessibilitySize {
-                TimelineView(.periodic(from: .now, by: 3600)) { context in
+                TimelineView(.everyMinute) { context in
                     let hour = Calendar.current.component(.hour, from: context.date)
                     PicnicIcon(name: Self.skyIcon(hour: hour, dark: theme.colorScheme == .dark), size: 24)
                 }

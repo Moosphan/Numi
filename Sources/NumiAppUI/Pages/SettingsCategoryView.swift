@@ -246,6 +246,7 @@ struct SettingsSearch {
 }
 
 struct SettingsSearchField: View {
+    @EnvironmentObject private var bottomBar: NumiBottomAccessoryController
     @Binding var text: String
     @FocusState private var focused: Bool
 
@@ -266,6 +267,10 @@ struct SettingsSearchField: View {
         }
         .padding(.leading, 12)
         .numiField(active: focused)
-        .onAppear { focused = true }
+        .onAppear {
+            bottomBar.setHidden(true, source: .settingsSearch)
+            focused = true
+        }
+        .onDisappear { bottomBar.setHidden(false, source: .settingsSearch) }
     }
 }
