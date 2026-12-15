@@ -25,7 +25,7 @@ protocol BackupReminderClient: NotificationAuthorization {
 }
 
 extension SystemPlanNotifications: BackupReminderClient {
-    private static let backupID = "backup-reminder"
+    private static let backupID = ReminderDestination.backupIdentifier
 
     func pendingBackup() async -> BackupNotice? {
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
