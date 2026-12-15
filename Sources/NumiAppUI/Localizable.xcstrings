@@ -1,6 +1,159 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "setting.profile.free": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "免费版 · 了解 Pro" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Free · Explore Pro" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "免費版 · 瞭解 Pro" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "無料版 · Pro を見る" } }
+      }
+    },
+    "setting.profile.edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "编辑个人资料" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Edit profile" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "編輯個人資料" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "プロフィールを編集" } }
+      }
+    },
+    "setting.profile.nickname": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "昵称" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Nickname" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暱稱" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ニックネーム" } }
+      }
+    },
+    "setting.profile.default": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "糯米" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Numi" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "糯米" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ヌミ" } }
+      }
+    },
+    "setting.profile.avatar": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "糯米头像" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Numi avatar" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "糯米頭像" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ヌミのアイコン" } }
+      }
+    },
+    "setting.profile.avatar.rest": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "午睡糯米" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Napping Numi" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "午睡糯米" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "お昼寝" } }
+      }
+    },
+    "setting.profile.avatar.ledger": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记账糯米" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Journaling Numi" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記帳糯米" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "記帳" } }
+      }
+    },
+    "setting.profile.avatar.analysis": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "侦探糯米" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Detective Numi" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "偵探糯米" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "探偵" } }
+      }
+    },
+    "setting.profile.avatar.savings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "存钱糯米" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Saving Numi" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "存錢糯米" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "貯金" } }
+      }
+    },
+    "setting.profile.local": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "昵称和头像仅保存在此设备上。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Your nickname and avatar are saved only on this device." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暱稱和頭像僅儲存在此裝置上。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ニックネームとアイコンはこの端末にのみ保存されます。" } }
+      }
+    },
+    "setting.profile.badge.first": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记下第一笔" } },
+        "en": { "stringUnit": { "state": "translated", "value": "First entry" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記下第一筆" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "初めての記録" } }
+      }
+    },
+    "setting.profile.badge.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记满 %lld 笔" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%lld entries" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記滿 %lld 筆" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%lld 件の記録" } }
+      }
+    },
+    "setting.profile.badge.streak": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "连续记账 %lld 天" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%lld-day streak" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "連續記帳 %lld 天" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%lld 日連続" } }
+      }
+    },
+    "setting.stat.streak": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "连续记账天数" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Day streak" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "連續記帳天數" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "連続記録日数" } }
+      }
+    },
+    "setting.stat.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记账笔数" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Entries" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記帳筆數" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "記録件数" } }
+      }
+    },
+    "setting.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "搜索设置" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Search settings" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "搜尋設定" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "設定を検索" } }
+      }
+    },
+    "setting.search.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "没有找到相关设置" } },
+        "en": { "stringUnit": { "state": "translated", "value": "No matching settings" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "找不到相關設定" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "一致する設定がありません" } }
+      }
+    },
     "empty.search.hint": {
       "extractionState": "manual",
       "localizations": {

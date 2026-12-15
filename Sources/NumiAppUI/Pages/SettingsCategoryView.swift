@@ -61,17 +61,17 @@ public struct SettingsCategoryCard: View {
                 Text(NumiLocalized.string(category.titleKey))
                     .font(NumiFont.rounded(size: 16, weight: .semibold))
                     .foregroundStyle(NumiColor.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(NumiLocalized.string(category.summaryKey))
                     .font(NumiFont.footnote)
                     .foregroundStyle(NumiColor.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 8)
 
-            Spacer(minLength: NumiSpacing.s3)
+            Spacer(minLength: 0)
 
             NumiSymbol(systemName: "chevron.right", size: 16)
                 .font(NumiFont.rounded(size: 13, weight: .semibold))
@@ -173,5 +173,99 @@ public struct PlanSettingsView: View {
                 .padding(NumiSpacing.s4)
                 .numiCard()
         }
+    }
+}
+
+/// The same ordered rows drive category pages and search results.
+enum SettingsItem: String, CaseIterable {
+    case plans = "setting.category.plans"
+    case planSettings = "setting.category.planSettings"
+    case ledgers = "setting.ledger"
+    case categories = "setting.category"
+    case accounts = "setting.account"
+    case currency = "setting.multi.currency"
+    case sync = "setting.icloud.sync"
+    case importExport = "setting.import.export"
+    case backup = "setting.local.backup"
+    case language = "setting.language"
+    case theme = "setting.theme"
+    case privacyLock = "setting.privacy.lock"
+    case unlockMethod = "setting.unlock.method"
+    case changePassword = "setting.change.password"
+    case autoBlur = "setting.auto.blur"
+    case hideAmounts = "setting.hide.amounts"
+    case installmentReminder = "setting.installment.reminder.days"
+    case subscriptionReminder = "setting.subscription.reminder.days"
+    case ai = "setting.ai.config"
+    case siri = "siri.shortcuts.title"
+
+    var searchKeys: [String] {
+        switch self {
+        case .ai: [rawValue, "setting.ai.api.key", "setting.ai.provider.claude", "setting.ai.provider.deepseek", "setting.ai.provider.qwen"]
+        case .privacyLock: [rawValue, "setting.lock.biometric", "setting.lock.passcode"]
+        case .planSettings: [rawValue, "setting.category.planSettings.preview", "setting.category.planSettings.subscription"]
+        default: [rawValue]
+        }
+    }
+}
+
+extension SettingsCategory {
+    var items: [SettingsItem] {
+        switch self {
+        case .featureExtensions: [.plans, .planSettings]
+        case .dataManagement: [.ledgers, .categories, .accounts, .currency, .sync, .importExport, .backup]
+        case .appearance: [.language, .theme]
+        case .security: [.privacyLock, .unlockMethod, .changePassword, .autoBlur, .hideAmounts]
+        case .notifications: [.installmentReminder, .subscriptionReminder]
+        case .aiLab: [.ai, .siri]
+        }
+    }
+}
+
+struct SettingsSearch {
+    let categories: [SettingsCategory]
+    let items: [SettingsItem]
+
+    init(query: String, available: [SettingsItem], locale: Locale = NumiLocalized.currentLocale) {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else {
+            categories = SettingsCategory.allCases
+            items = []
+            return
+        }
+        let locales = locale.language.languageCode == .english ? [locale] : [locale, Locale(identifier: "en")]
+        func matches(_ key: String) -> Bool {
+            locales.contains { language in
+                let title = NumiLocalized.lookup(key, locale: language)
+                return title.range(of: keyword, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: language) != nil
+            }
+        }
+        categories = SettingsCategory.allCases.filter { matches($0.titleKey) || matches($0.summaryKey) }
+        items = available.filter { $0.searchKeys.contains(where: matches) }
+    }
+}
+
+struct SettingsSearchField: View {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            PicnicIcon(name: "search", size: 20).accessibilityHidden(true)
+            TextField(NumiLocalized.string("setting.search"), text: $text)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .submitLabel(.search)
+                .accessibilityIdentifier("settings.search.field")
+            if !text.isEmpty {
+                NumiClearFieldButton(text: $text)
+                    .padding(.trailing, 8)
+                    .accessibilityIdentifier("settings.search.clear")
+            }
+        }
+        .padding(.leading, 12)
+        .numiField(active: focused)
+        .onAppear { focused = true }
     }
 }

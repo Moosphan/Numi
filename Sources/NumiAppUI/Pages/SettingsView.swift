@@ -74,6 +74,9 @@ public struct SettingsView: View {
     @State private var showPasscodeSetup = false
     @State private var passcodeMode: PasscodeMode = .setup
     @State private var showLanguageSheet = false
+    @State private var isSearching = false
+    @State private var query = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("app.language") private var languageCode: String = "system"
     @AppStorage("app.installment.reminder.daysBefore") private var installmentReminderDaysBefore = 1
     @AppStorage("app.subscription.reminder.daysBefore") private var subscriptionReminderDaysBefore = 1
@@ -150,12 +153,73 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
-        NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.settingsHome") {
+        Group {
+            if isSearching {
+                searchResults
+            } else {
+                settingsHome
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if isSearching {
+                    Button(NumiLocalized.string("common.cancel")) {
+                        query = ""
+                        isSearching = false
+                    }
+                    .accessibilityIdentifier("settings.search.cancel")
+                } else {
+                    Button { isSearching = true } label: {
+                        PicnicIcon(name: "search", size: 23).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(NumiLocalized.string("setting.search"))
+                    .accessibilityIdentifier("settings.search")
+                }
+            }
+        }
+        .background(NumiColor.surfacePage)
+        .navigationTitle(NumiLocalized.string("setting.title"))
+        .modifier(LargeTitleNavigationChrome())
+        .onAppear { presentRequestedAIConfigurationIfNeeded() }
+        .onChange(of: requestAIConfiguration) { _, _ in presentRequestedAIConfigurationIfNeeded() }
+        .numiSheet(isPresented: $showAIKeySheet) {
+            aiConfigSheet
+                .presentationDetents([.height(500), .large])
+                .presentationDragIndicator(.visible)
+                .onAppear {
+                    testResult = nil
+                    editingProvider = aiProvider
+                    editingClaudeKey = claudeAPIKey
+                    editingQwenKey = qwenAPIKey
+                    editingDeepseekKey = deepseekAPIKey
+                }
+        }
+        .numiSheet(isPresented: $showLockMethodSheet) {
+            lockMethodSheet
+                .presentationDetents([.height(280), .large])
+        }
+        .numiSheet(isPresented: $showPasscodeSetup) {
+            NumiPasscodeSheet(
+                isPresented: $showPasscodeSetup,
+                mode: passcodeMode
+            )
+            .presentationDetents([.height(480), .large])
+        }
+        .numiSheet(isPresented: $showLanguageSheet) {
+            languageSheet
+                .presentationDetents([.medium])
+        }
+    }
+
+    private var settingsHome: some View {
+        let stats = statistics
+        return NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.settingsHome") {
             VStack(alignment: .leading, spacing: 12) {
-                NavigationLink { MembershipBenefitsView() } label: { MembershipStatusCard(status: membershipStatus) }
-                    .buttonStyle(NumiPressStyle())
-                    .accessibilityIdentifier("settings.membership")
-                statsRow
+                SettingsProfile(
+                    status: membershipStatus,
+                    milestone: LedgerMilestone(count: stats.recordCount, streak: stats.streakDays)
+                )
+                statsRow(stats)
 #if DEBUG
                 Button {
                     if membership.isTestProMembershipEnabled {
@@ -180,71 +244,96 @@ public struct SettingsView: View {
                 .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("settings.debugProToggle")
 #endif
-                VStack(spacing: 2) {
-                    categoryLink(.featureExtensions) { featureExtensionsPage }
-                    categoryLink(.dataManagement) { dataManagementPage }
-                    categoryLink(.appearance) { appearancePage }
-                    categoryLink(.security) { securityPage }
-                    categoryLink(.notifications) { notificationPage }
-                    categoryLink(.aiLab) { aiLabPage }
-                }
-
+                categoryLinks(SettingsCategory.allCases)
             }
             .padding(.horizontal, NumiSpacing.s5)
             .padding(.top, NumiSpacing.s4)
             .padding(.bottom, 120)
         }
-        .background(NumiColor.surfacePage)
-        .navigationTitle(NumiLocalized.string("setting.title"))
-        .modifier(LargeTitleNavigationChrome())
-        .onAppear { presentRequestedAIConfigurationIfNeeded() }
-        .onChange(of: requestAIConfiguration) { _, _ in presentRequestedAIConfigurationIfNeeded() }
-        .numiSheet(isPresented: $showAIKeySheet) {
-            aiConfigSheet
-                .presentationDetents([.height(500), .large])
-                .presentationDragIndicator(.visible)
-                .onAppear {
-                    testResult = nil
-                    editingProvider = aiProvider
-                    editingClaudeKey = claudeAPIKey
-                    editingQwenKey = qwenAPIKey
-                    editingDeepseekKey = deepseekAPIKey
+    }
+
+    private var searchResults: some View {
+        let results = SettingsSearch(query: query, available: SettingsItem.allCases.filter(isAvailable))
+        return VStack(spacing: 12) {
+            SettingsSearchField(text: $query)
+            NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.settingsSearch") {
+                VStack(spacing: 12) {
+                    if !results.items.isEmpty {
+                        settingsRows(results.items).numiCard()
+                    }
+                    categoryLinks(results.categories)
+                    if results.items.isEmpty && results.categories.isEmpty {
+                        NumiCompanion(.searching, size: 86)
+                        Text(NumiLocalized.string("setting.search.empty"))
+                            .font(NumiFont.body)
+                            .foregroundStyle(NumiColor.textSecondary)
+                            .accessibilityIdentifier("settings.search.empty")
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 120)
+            }
+            .scrollDismissesKeyboard(.interactively)
         }
-        .numiSheet(isPresented: $showLanguageSheet) {
-            languageSheet
-                .presentationDetents([.medium])
+        .padding(.horizontal, NumiSpacing.s5)
+    }
+
+    private func categoryLinks(_ categories: [SettingsCategory]) -> some View {
+        VStack(spacing: 2) {
+            ForEach(categories) { category in
+                NavigationLink {
+                    SettingsCategoryPage(category: category) {
+                        settingsRows(category.items.filter(isAvailable))
+                    }
+                } label: {
+                    SettingsCategoryCard(category: category)
+                }
+                .buttonStyle(NumiPressStyle())
+                .accessibilityIdentifier("settings.category.\(category.rawValue)")
+            }
+        }
+    }
+
+    private func isAvailable(_ item: SettingsItem) -> Bool {
+        switch item {
+        case .importExport, .backup: exportSnapshot != nil && importSnapshot != nil && appendTransactions != nil
+        case .unlockMethod: isLockEnabled
+        case .changePassword: isLockEnabled && (lockMethod == "passcode" || lockMethod == "both")
+        default: true
+        }
+    }
+
+    private func settingsRows(_ items: [SettingsItem]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items, id: \.self) { item in
+                settingsItem(item)
+            }
         }
     }
 
     @ViewBuilder
-    private func categoryLink<Destination: View>(_ category: SettingsCategory, @ViewBuilder destination: () -> Destination) -> some View {
-        NavigationLink { destination() } label: {
-            SettingsCategoryCard(category: category)
-        }
-        .buttonStyle(NumiPressStyle())
-        .accessibilityIdentifier("settings.category.\(category.rawValue)")
-    }
-
-    private var featureExtensionsPage: some View {
-        SettingsCategoryPage(category: .featureExtensions) {
-            Button { onOpenPlans() } label: { settingsRow(NumiLocalized.string("setting.category.plans"), icon: "calendar.badge.clock") }
+    private func settingsItem(_ item: SettingsItem) -> some View {
+        let title = NumiLocalized.string(item.rawValue)
+        switch item {
+        case .plans:
+            Button { onOpenPlans() } label: { settingsRow(title, icon: "calendar.badge.clock") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.plans")
-            NavigationLink { PlanSettingsView() } label: { settingsRow(NumiLocalized.string("setting.category.planSettings"), icon: "slider.horizontal.3") }
+        case .planSettings:
+            NavigationLink { PlanSettingsView() } label: { settingsRow(title, icon: "slider.horizontal.3") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.planSettings")
-        }
-    }
-
-    private var dataManagementPage: some View {
-        SettingsCategoryPage(category: .dataManagement) {
-            Button { onManageLedgers() } label: { settingsRow(NumiLocalized.string("setting.ledger"), icon: "book") }
+        case .ledgers:
+            Button { onManageLedgers() } label: { settingsRow(title, icon: "book") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.ledgers")
-            NavigationLink { CategoryManagementView(categories: categories, onVisibilityChange: onCategoryVisibilityChange, onCategoryCreate: onCategoryCreate, onCategoryDelete: onCategoryDelete) } label: { settingsRow(NumiLocalized.string("setting.category"), icon: "square.grid.2x2") }
+        case .categories:
+            NavigationLink { CategoryManagementView(categories: categories, onVisibilityChange: onCategoryVisibilityChange, onCategoryCreate: onCategoryCreate, onCategoryDelete: onCategoryDelete) } label: { settingsRow(title, icon: "square.grid.2x2") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.categories")
-            NavigationLink { AccountManagementView(accounts: accounts, transactions: transactions, categories: categories, exchangeRateHistory: exchangeRateHistory, onVisibilityChange: onAccountVisibilityChange, onCreate: onAccountCreate, onUpdate: onAccountUpdate, onDelete: onAccountDelete) } label: { settingsRow(NumiLocalized.string("setting.account"), icon: "creditcard") }
+        case .accounts:
+            NavigationLink { AccountManagementView(accounts: accounts, transactions: transactions, categories: categories, exchangeRateHistory: exchangeRateHistory, onVisibilityChange: onAccountVisibilityChange, onCreate: onAccountCreate, onUpdate: onAccountUpdate, onDelete: onAccountDelete) } label: { settingsRow(title, icon: "creditcard") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.accounts")
-            NavigationLink { CurrencyManagementView() } label: { settingsRow(NumiLocalized.string("setting.multi.currency"), icon: "dollarsign.circle") }
+        case .currency:
+            NavigationLink { CurrencyManagementView() } label: { settingsRow(title, icon: "dollarsign.circle") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.currency")
+        case .sync:
             NavigationLink {
                 SyncSettingsView(onPrepareMigration: {
                     guard let exportSnapshot else { throw CloudMigrationTransferError.stage }
@@ -260,50 +349,43 @@ public struct SettingsView: View {
                     guard let exportSnapshot, let importSnapshot else { throw CloudMigrationTransferError.load }
                     try CloudMigrationCoordinator(transferService: transfer).apply(local: try transfer.load(), cloud: exportSnapshot(), strategy: strategy, writeDestination: importSnapshot)
                 })
-            } label: { settingsRow(NumiLocalized.string("setting.icloud.sync"), icon: "icloud") }
+            } label: { settingsRow(title, icon: "icloud") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.sync")
+        case .importExport:
             if let export = exportSnapshot, let importFn = importSnapshot, let appendFn = appendTransactions {
-                NavigationLink { DataManagementView(exportSnapshot: export, importSnapshot: importFn, appendTransactions: appendFn, currentLedgerID: currentLedgerID) } label: { settingsRow(NumiLocalized.string("setting.import.export"), icon: "square.and.arrow.up") }
+                NavigationLink { DataManagementView(exportSnapshot: export, importSnapshot: importFn, appendTransactions: appendFn, currentLedgerID: currentLedgerID) } label: { settingsRow(title, icon: "square.and.arrow.up") }
                     .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.importExport")
-                NavigationLink { BackupView(exportSnapshot: export, importSnapshot: importFn) } label: { settingsRow(NumiLocalized.string("setting.local.backup"), icon: "lock.doc") }
+            }
+        case .backup:
+            if let export = exportSnapshot, let importFn = importSnapshot {
+                NavigationLink { BackupView(exportSnapshot: export, importSnapshot: importFn) } label: { settingsRow(title, icon: "lock.doc") }
                     .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.backup")
             }
-        }
-    }
-
-    private var appearancePage: some View {
-        SettingsCategoryPage(category: .appearance) {
-            Button { showLanguageSheet = true } label: { settingsRow(NumiLocalized.string("setting.language"), icon: "globe", trailingText: currentLanguageName) }
+        case .language:
+            Button { showLanguageSheet = true } label: { settingsRow(title, icon: "globe", trailingText: currentLanguageName) }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.language")
-            NavigationLink { ThemeSelectionView() } label: { settingsRow(NumiLocalized.string("setting.theme"), icon: "paintpalette") }
+        case .theme:
+            NavigationLink { ThemeSelectionView() } label: { settingsRow(title, icon: "paintpalette") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.theme")
-        }
-    }
-
-    private var securityPage: some View {
-        SettingsCategoryPage(category: .security) {
+        case .privacyLock:
             privacyLockRow
-            if isLockEnabled {
-                lockMethodRow
-                if lockMethod == "passcode" || lockMethod == "both" { changePasscodeRow }
-            }
+        case .unlockMethod:
+            lockMethodRow
+        case .changePassword:
+            changePasscodeRow
+        case .autoBlur:
             autoBlurRow
+        case .hideAmounts:
             hiddenAmountRow
-        }
-    }
-
-    private var notificationPage: some View {
-        SettingsCategoryPage(category: .notifications) {
-            reminderPreferenceRow(title: NumiLocalized.string("setting.installment.reminder.days"), description: NumiLocalized.string("setting.installment.reminder.days.desc"), icon: "creditcard", selection: $installmentReminderDaysBefore, accessibilityID: "settings.installmentReminderDays", showsDivider: true)
-            reminderPreferenceRow(title: NumiLocalized.string("setting.subscription.reminder.days"), description: NumiLocalized.string("setting.subscription.reminder.days.desc"), icon: "repeat", selection: $subscriptionReminderDaysBefore, accessibilityID: "settings.subscriptionReminderDays", showsDivider: false)
-        }
-    }
-
-    private var aiLabPage: some View {
-        SettingsCategoryPage(category: .aiLab) {
-            Button { showAIKeySheet = true } label: { settingsRow(NumiLocalized.string("setting.ai.config"), icon: "brain", trailingText: currentProviderDisplayName) }
+        case .installmentReminder:
+            reminderPreferenceRow(title: title, description: NumiLocalized.string("setting.installment.reminder.days.desc"), icon: "creditcard", selection: $installmentReminderDaysBefore, accessibilityID: "settings.installmentReminderDays", showsDivider: true)
+        case .subscriptionReminder:
+            reminderPreferenceRow(title: title, description: NumiLocalized.string("setting.subscription.reminder.days.desc"), icon: "repeat", selection: $subscriptionReminderDaysBefore, accessibilityID: "settings.subscriptionReminderDays", showsDivider: false)
+        case .ai:
+            Button { showAIKeySheet = true } label: { settingsRow(title, icon: "brain", trailingText: currentProviderDisplayName) }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.ai")
-            NavigationLink { SiriShortcutsGuideView(isAIConfigured: hasAPIKey) } label: { settingsRow(NumiLocalized.string("siri.shortcuts.title"), icon: "mic.and.signal.meter", trailingText: NumiLocalized.string(hasAPIKey ? "siri.shortcuts.status.ready" : "siri.shortcuts.status.setup")) }
+        case .siri:
+            NavigationLink { SiriShortcutsGuideView(isAIConfigured: hasAPIKey) } label: { settingsRow(title, icon: "mic.and.signal.meter", trailingText: NumiLocalized.string(hasAPIKey ? "siri.shortcuts.status.ready" : "siri.shortcuts.status.setup")) }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.siriShortcuts")
         }
     }
@@ -401,13 +483,18 @@ public struct SettingsView: View {
         )
     }
 
-    private var statsRow: some View {
-        let stats = statistics
+    private func statsRow(_ stats: LedgerStatistics) -> some View {
         let privacy = PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden || privacyAmountDisplayPolicy.isHidden)
         let category = categories.first { $0.id == stats.topExpenseCategoryID }
         return VStack(spacing: NumiSpacing.s2) {
-            HStack(spacing: NumiSpacing.s2) {
+            statsLayout {
                 statCard(title: NumiLocalized.string("setting.stat.days"), value: "\(stats.recordDays)")
+                statCard(title: NumiLocalized.string("setting.stat.streak"), value: "\(stats.streakDays)")
+                    .accessibilityIdentifier("settings.stats.streak")
+                statCard(title: NumiLocalized.string("setting.stat.count"), value: "\(stats.recordCount)")
+                    .accessibilityIdentifier("settings.stats.count")
+            }
+            statsLayout {
                 statCard(title: NumiLocalized.string("setting.stat.avg.expense"), value: stats.displayedAverageExpense(privacy: privacy))
                 statCard(title: NumiLocalized.string("setting.stat.max.expense"), value: category?.localizedDisplayName ?? "—")
             }
@@ -421,8 +508,14 @@ public struct SettingsView: View {
         }
     }
 
+    private var statsLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: NumiSpacing.s2))
+            : AnyLayout(HStackLayout(spacing: NumiSpacing.s2))
+    }
+
     private func statCard(title: String, value: String) -> some View {
-        VStack(spacing: NumiSpacing.s2) {
+        VStack(spacing: 3) {
             Text(value)
                 .font(NumiFont.title)
                 .foregroundStyle(NumiColor.textPrimary)
@@ -434,7 +527,8 @@ public struct SettingsView: View {
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -476,6 +570,7 @@ public struct SettingsView: View {
             Toggle("", isOn: $isLockEnabled)
                 .toggleStyle(NumiSwitchStyle(showsLabel: false))
                 .tint(NumiColor.accentDeep)
+                .accessibilityLabel(NumiLocalized.string("setting.privacy.lock"))
                 .accessibilityIdentifier("toggle.privacyLock")
                 .onChange(of: isLockEnabled) { _, newValue in
                     if newValue {
@@ -487,10 +582,6 @@ public struct SettingsView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(NumiColor.surfaceCard)
-        .numiSheet(isPresented: $showLockMethodSheet) {
-            lockMethodSheet
-                .presentationDetents([.height(280), .large])
-        }
     }
 
     private var lockMethodRow: some View {
@@ -570,13 +661,6 @@ public struct SettingsView: View {
             .background(NumiColor.surfaceCard)
         }
         .buttonStyle(NumiPressStyle())
-        .numiSheet(isPresented: $showPasscodeSetup) {
-            NumiPasscodeSheet(
-                isPresented: $showPasscodeSetup,
-                mode: passcodeMode
-            )
-            .presentationDetents([.height(480), .large])
-        }
     }
 
     private var autoBlurRow: some View {
@@ -597,6 +681,7 @@ public struct SettingsView: View {
             Toggle("", isOn: $isAutoBlurEnabled)
                 .toggleStyle(NumiSwitchStyle(showsLabel: false))
                 .tint(NumiColor.accentDeep)
+                .accessibilityLabel(NumiLocalized.string("setting.auto.blur"))
                 .accessibilityIdentifier("toggle.autoBlur")
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -623,6 +708,7 @@ public struct SettingsView: View {
             Toggle("", isOn: $isAmountDisplayHidden)
                 .toggleStyle(NumiSwitchStyle(showsLabel: false))
                 .tint(NumiColor.accentDeep)
+                .accessibilityLabel(NumiLocalized.string("setting.hide.amounts"))
                 .accessibilityIdentifier("toggle.hideAmounts")
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -1079,46 +1165,5 @@ struct LargeTitleNavigationChrome: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-private struct MembershipStatusCard: View {
-    @ObservedObject private var themeController = NumiThemeController.shared
-    let status: MembershipStatus
-
-    private var tierTitle: String {
-        status.tier.isPro
-            ? NumiLocalized.string("membership.pro.active")
-            : NumiLocalized.string("membership.free")
-    }
-
-    private var detail: String {
-        status.tier.isPro
-            ? NumiLocalized.string("membership.pro.active")
-            : NumiLocalized.string("membership.free.description")
-    }
-
-    var body: some View {
-        NumiPicnicHeader(scene: .rest) {
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Numi Pro")
-                    .font(NumiFont.rounded(size: 26, weight: .heavy))
-                    .foregroundStyle(NumiColor.textPrimary)
-                HStack(spacing: 5) {
-                    if status.tier.isPro { PicnicIcon(name: "check", size: 15) }
-                    Text(tierTitle).font(NumiFont.rounded(size: 13, weight: .bold))
-                    PicnicIcon(name: "right", size: 13)
-                }
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .foregroundStyle(NumiColor.textPrimary)
-                .background(NumiPaper(fill: NumiColor.tabMark, radius: 8))
-                if !status.tier.isPro {
-                    Text(detail).font(NumiFont.footnote)
-                        .foregroundStyle(NumiColor.textSecondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .id("\(themeController.theme.id)-\(themeController.colorScheme)")
     }
 }
