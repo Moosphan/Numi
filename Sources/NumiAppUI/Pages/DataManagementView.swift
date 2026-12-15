@@ -509,6 +509,7 @@ public struct BackupView: View {
                 Spacer()
 
                 SecureField(NumiLocalized.string("backup.set.password"), text: $backupPassword)
+                    .accessibilityIdentifier("backup.manual.password")
                     .textFieldStyle(NumiTextFieldStyle())
                     .font(NumiFont.body)
                     .multilineTextAlignment(.trailing)
@@ -526,6 +527,7 @@ public struct BackupView: View {
             }
             .buttonStyle(NumiActionStyle(icon: "sticker19"))
             .disabled(backupPassword.isEmpty)
+            .accessibilityIdentifier("backup.manual.create")
         }
     }
 

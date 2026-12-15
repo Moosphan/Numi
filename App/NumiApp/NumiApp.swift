@@ -16,7 +16,7 @@ struct NumiApp: App {
     @StateObject private var appearanceBridge = UIKitAppearanceBridge()
 
     init() {
-        let inbox = PlanNotificationInbox.shared
+        let inbox = ReminderNotificationInbox.shared
         UNUserNotificationCenter.current().delegate = inbox
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
@@ -171,15 +171,15 @@ extension ColorSchemeMode {
 /// The delegate is weakly held by iOS. Keep a tap until the first shell can consume it,
 /// including when the notification launches the app before the window exists.
 @MainActor
-final class PlanNotificationInbox: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
-    static let shared = PlanNotificationInbox()
-    @Published private(set) var pending: PlanReminderID?
+final class ReminderNotificationInbox: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    static let shared = ReminderNotificationInbox()
+    @Published private(set) var pending: ReminderDestination?
 
     func receive(_ identifier: String) {
-        if let target = PlanReminderID(identifier) { pending = target }
+        if let target = ReminderDestination(identifier) { pending = target }
     }
 
-    func take() -> PlanReminderID? {
+    func take() -> ReminderDestination? {
         guard let pending else { return nil }
         self.pending = nil
         return pending

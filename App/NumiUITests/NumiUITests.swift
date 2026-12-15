@@ -821,16 +821,18 @@ final class NumiUITests: XCTestCase {
     }
 
     private func reminderApp(_ target: Int? = nil, locked: Bool = false, english: Bool = false,
-                             onResume: Bool = false) -> XCUIApplication {
+                             onResume: Bool = false, backup: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["NUMI_UI_TEST_STORE_ID"] = uiTestStoreID
         app.launchEnvironment["NUMI_UI_TEST_APP_LANGUAGE"] = english ? "en" : "zh-Hans"
         app.launchEnvironment["NUMI_UI_TEST_MODE"] = english ? "dark" : "light"
         app.launchEnvironment["NUMI_UI_TEST_THEME"] = english ? "ocean" : "warm"
         app.launchEnvironment["NUMI_UI_TEST_PLAN_FIXTURE"] = "1"
-        if let target {
+        let key = onResume ? "NUMI_UI_TEST_RESUME_PLAN_TAP" : "NUMI_UI_TEST_PLAN_TAP"
+        if backup {
+            app.launchEnvironment[key] = "backup-reminder"
+        } else if let target {
             let prefix = target == 4 ? "installment" : "subscription"
-            let key = onResume ? "NUMI_UI_TEST_RESUME_PLAN_TAP" : "NUMI_UI_TEST_PLAN_TAP"
             app.launchEnvironment[key] = "\(prefix)-reminder-17000000-0000-4000-8000-00000000000\(target)"
         }
         app.launchArguments = ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.hideAmounts", "NO",
@@ -838,6 +840,55 @@ final class NumiUITests: XCTestCase {
                                "-app.privacy.lockMethod", "passcode", "-app.privacy.passcode", "456123"]
         app.launch()
         return app
+    }
+
+    func testBackupTapColdLaunchWaitsForUnlockAndReturnsHome() {
+        let app = reminderApp(locked: true, backup: true)
+        let page = app.scrollViews["scroll.backupManagement"]
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
+        XCTAssertFalse(page.exists)
+        app.buttons["密码解锁"].tap()
+        for digit in "456123" { app.buttons[String(digit)].tap() }
+        XCTAssertTrue(page.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["backup.manual.create"].isEnabled)
+        XCTAssertFalse(app.buttons["reminder.resume"].exists)
+        saveScreenshot(named: "backup-route-unlocked")
+        app.buttons["backup.route.close"].tap()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))
+        XCTAssertFalse(page.exists)
+        XCTAssertFalse(app.scrollViews["scroll.plansHome"].exists)
+    }
+
+    func testBackupTapWhileEditingKeepsDraftUntilExplicitResume() {
+        let app = reminderApp(onResume: true, backup: true)
+        app.buttons["tab.plans"].tap()
+        let row = app.buttons["plans.subscription.17000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { app.scrollViews["scroll.plansHome"].swipeUp() }
+        row.tap()
+        app.buttons["action.editSubscription"].tap()
+        let note = app.textFields["input.subscriptionNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        note.typeText("Draft")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertEqual(note.value as? String, "Draft")
+        let page = app.scrollViews["scroll.backupManagement"]
+        XCTAssertFalse(page.exists)
+        app.buttons["action.cancelSubscription"].tap()
+        let resume = app.buttons["reminder.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(resume.label.contains("备份"))
+        let plans = app.scrollViews["scroll.plansHome"]
+        XCTAssertTrue(plans.exists)
+        saveScreenshot(named: "backup-route-resume")
+        resume.tap()
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        app.buttons["backup.route.close"].tap()
+        XCTAssertTrue(plans.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.isHittable)
+        XCTAssertFalse(resume.exists)
     }
 
     func testPlanTapColdLaunchOpensExactSubscriptionAfterUnlock() {

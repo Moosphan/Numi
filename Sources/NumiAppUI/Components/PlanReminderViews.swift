@@ -261,10 +261,12 @@ struct PlanReminderRow: View {
 }
 
 public struct DeferredPlanReminderBanner: View {
+    private let backup: Bool
     private let open: () -> Void
     private let dismiss: () -> Void
 
-    public init(open: @escaping () -> Void, dismiss: @escaping () -> Void) {
+    public init(backup: Bool = false, open: @escaping () -> Void, dismiss: @escaping () -> Void) {
+        self.backup = backup
         self.open = open
         self.dismiss = dismiss
     }
@@ -276,7 +278,7 @@ public struct DeferredPlanReminderBanner: View {
             } label: {
                 HStack {
                     NumiSymbol(systemName: "bell.badge", size: 24)
-                    Text(NumiLocalized.string("plan.route.pending")).font(NumiFont.bodyStrong)
+                    Text(NumiLocalized.string(backup ? "backup.route.pending" : "plan.route.pending")).font(NumiFont.bodyStrong)
                     Spacer()
                 }
                 .frame(minHeight: 44)
@@ -287,6 +289,7 @@ public struct DeferredPlanReminderBanner: View {
                 NumiSymbol(systemName: "xmark", size: 18).frame(width: 44, height: 44)
             }
             .accessibilityLabel(NumiLocalized.string("common.cancel"))
+            .accessibilityIdentifier("reminder.dismiss")
         }
         .buttonStyle(NumiPressStyle())
         .foregroundStyle(NumiColor.accentDeep)

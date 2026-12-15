@@ -86,10 +86,10 @@ struct RootShellView: View {
     @State private var searchStart = TransactionSearchFilter()
     @State private var openUpcoming = false
     @State private var planEntryID = UUID()
-    @ObservedObject private var planInbox = PlanNotificationInbox.shared
+    @ObservedObject private var reminderInbox = ReminderNotificationInbox.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var pendingPlanTap: PlanReminderID?
-    @State private var deferredPlanTap: PlanReminderID?
+    @State private var reminderNavigation = ReminderNavigation.idle
+    @State private var showingBackup = false
     @State private var planTarget: PlanReminderID?
     @State private var ledgerSwitch: (target: PlanReminderID, ledger: Ledger)?
     @State private var confirmPlanSwitch = false
@@ -161,7 +161,7 @@ struct RootShellView: View {
         let initialStore = Self.storeBootstrap.store()
         _store = StateObject(wrappedValue: initialStore.store)
         _initializationError = State(initialValue: initialStore.initializationError)
-        if PlanNotificationInbox.shared.pending != nil && UserDefaults.standard.bool(forKey: "app.privacy.lockEnabled") {
+        if ReminderNotificationInbox.shared.pending != nil && UserDefaults.standard.bool(forKey: "app.privacy.lockEnabled") {
             _isLocked = State(initialValue: true)
         }
 
@@ -308,7 +308,7 @@ struct RootShellView: View {
         .onChange(of: isLocked || isBlurred) { _, shielded in
             if !shielded {
                 finishWidgetRoute()
-                finishPlanTap()
+                finishReminderTap()
                 finishAIInput()
                 checkAutomaticBackup()
             }
@@ -381,7 +381,7 @@ struct RootShellView: View {
             let env = ProcessInfo.processInfo.environment
             if backgroundTime != nil, let storeID = env["NUMI_UI_TEST_STORE_ID"], !storeID.isEmpty,
                let identifier = env["NUMI_UI_TEST_RESUME_PLAN_TAP"] {
-                planInbox.receive(identifier)
+                reminderInbox.receive(identifier)
             }
             #endif
             backgroundTime = nil
@@ -476,13 +476,28 @@ struct RootShellView: View {
 
     var body: some View {
         presentedPages
-            .onChange(of: planInbox.pending, initial: true) { _, _ in
-                if let target = planInbox.take() { receivePlanTap(target) }
+            .onChange(of: reminderInbox.pending, initial: true) { _, _ in
+                if let target = reminderInbox.take() { receiveReminderTap(target) }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { finishPlanTap() }
+                if phase == .active { finishReminderTap() }
             }
             .overlay(alignment: .bottom) { deferredReminderBanner }
+            .numiSheet(isPresented: $showingBackup) {
+                NavigationStack {
+                    BackupView(exportSnapshot: exportLedgerSnapshot, importSnapshot: importLedgerSnapshot)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button { showingBackup = false } label: {
+                                    PicnicIcon(name: "close", size: 20).frame(width: 44, height: 44)
+                                }
+                                .accessibilityLabel(NumiLocalized.string("common.close"))
+                                .accessibilityIdentifier("backup.route.close")
+                            }
+                        }
+                }
+                .presentationDragIndicator(.visible)
+            }
             .numiPrompt(NumiLocalized.string("plan.route.missing"), isPresented: $planUnavailable,
                         message: NumiLocalized.string("plan.route.unavailable"), icon: "sticker20")
             .numiPrompt(NumiLocalized.string("plan.route.switch"), isPresented: $confirmPlanSwitch,
@@ -969,12 +984,7 @@ struct RootShellView: View {
                 currentLedgerID: currentLedger?.id,
                 ledgerTransactionCounts: ledgerTransactionCounts,
                 exportSnapshot: exportLedgerSnapshot,
-                importSnapshot: { snapshot in
-                    try store.importSnapshot(snapshot)
-                    if let history = snapshot.exchangeRateHistory {
-                        rateService.replaceHistory(history)
-                    }
-                },
+                importSnapshot: importLedgerSnapshot,
                 appendTransactions: { transactions in try store.appendTransactions(transactions) },
                 csvComparisonRecords: { store.allTransactions },
                 onManageLedgers: {
@@ -1405,6 +1415,13 @@ struct RootShellView: View {
 
     // MARK: - Local backups
 
+    private func importLedgerSnapshot(_ snapshot: BookkeepingSnapshot) throws {
+        try store.importSnapshot(snapshot)
+        if let history = snapshot.exchangeRateHistory {
+            rateService.replaceHistory(history)
+        }
+    }
+
     private func exportLedgerSnapshot() -> BookkeepingSnapshot {
         var snapshot = store.exportSnapshot()
         snapshot.exchangeRateHistory = rateService.history
@@ -1463,31 +1480,35 @@ struct RootShellView: View {
             aiRecordDraft != nil || pendingAIRequest != nil || pendingAIInput != nil ||
             isAIQuickRecordFailurePresented || isAIQuickRecordConfigurationPresented ||
             membershipPaywallContext != nil || isTransactionSearchPresented || shareSheetPayload != nil ||
-            widgetRoute != nil || confirmPlanSwitch || planUnavailable { return true }
+            widgetRoute != nil || confirmPlanSwitch || planUnavailable || showingBackup { return true }
         return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .contains { $0.keyWindow?.rootViewController?.presentedViewController != nil }
     }
 
-    private func receivePlanTap(_ target: PlanReminderID) {
-        deferredPlanTap = nil
-        if busyWithPresentation {
-            deferredPlanTap = target
-            return
-        }
-        pendingPlanTap = target
+    private func receiveReminderTap(_ target: ReminderDestination) {
+        if target == .backup && showingBackup { return }
+        reminderNavigation = ReminderNavigation(target, busy: busyWithPresentation)
+        guard case .waiting = reminderNavigation else { return }
         if isLockEnabled { isLocked = true }
-        else { finishPlanTap() }
+        else { finishReminderTap() }
     }
 
-    private func finishPlanTap() {
-        guard let target = pendingPlanTap, scenePhase == .active, !isLocked, !isBlurred else { return }
-        pendingPlanTap = nil
-        if busyWithPresentation { deferredPlanTap = target }
-        else { openReminder(target) }
+    private func finishReminderTap() {
+        guard case .waiting = reminderNavigation,
+              let target = reminderNavigation.takeIfReady(active: scenePhase == .active,
+                                                         shielded: isLocked || isBlurred,
+                                                         busy: busyWithPresentation) else { return }
+        switch target {
+        case .plan(let id):
+            openReminder(id)
+        case .backup:
+            // Never expose the fallback store for backup or restore.
+            if initializationError == nil { showingBackup = true }
+        }
     }
 
     private func openReminder(_ target: PlanReminderID, confirmedLedgerID: UUID? = nil) {
-        guard !isLocked, !isBlurred, scenePhase == .active else { deferredPlanTap = target; return }
+        guard !isLocked, !isBlurred, scenePhase == .active else { reminderNavigation = .deferred(.plan(target)); return }
         guard initializationError == nil, let data = try? store.reminderPlans() else {
             planUnavailable = true
             return
@@ -1511,8 +1532,9 @@ struct RootShellView: View {
 
     @ViewBuilder
     private var deferredReminderBanner: some View {
-        if let target = deferredPlanTap, !isLocked, !isBlurred, !isAddingRecord, !isAIRecordParsing {
-            DeferredPlanReminderBanner(open: { receivePlanTap(target) }, dismiss: { deferredPlanTap = nil })
+        if case .deferred(let target) = reminderNavigation, !isLocked, !isBlurred, !isAddingRecord, !isAIRecordParsing {
+            DeferredPlanReminderBanner(backup: target == .backup, open: { receiveReminderTap(target) },
+                                       dismiss: { reminderNavigation = .idle })
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.bottom, 108)
                 .transition(.opacity)
