@@ -10,9 +10,10 @@ final class ReminderSchedulePolicyTests: XCTestCase {
         XCTAssertFalse(ReminderSchedulePolicy.canSchedule(reminderDate: now.addingTimeInterval(-1), now: now))
     }
 
-    func testAcceptsFutureReminderDate() {
+    func testCalendarTriggerRequiresAFutureMinute() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-        XCTAssertTrue(ReminderSchedulePolicy.canSchedule(reminderDate: now.addingTimeInterval(1), now: now))
+        XCTAssertFalse(ReminderSchedulePolicy.canSchedule(reminderDate: now.addingTimeInterval(1), now: now))
+        XCTAssertTrue(ReminderSchedulePolicy.canSchedule(reminderDate: now.addingTimeInterval(60), now: now))
     }
 }
