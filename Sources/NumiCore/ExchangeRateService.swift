@@ -39,13 +39,17 @@ public struct ExchangeRateSnapshot: Codable, Equatable, Sendable {
 
     public func convert(_ amount: Money, to targetCode: String) -> Money? {
         let normalizedTarget = targetCode.uppercased()
-        guard let exchangeRate = rate(from: amount.currencyCode, to: normalizedTarget) else { return nil }
         guard amount.currencyCode != normalizedTarget else { return amount }
-
+        // Divide only after scaling. A binary floating-point ratio can shift
+        // a half-cent to the wrong side of the rounding boundary.
+        guard rate(from: amount.currencyCode, to: normalizedTarget) != nil,
+              let source = rates[amount.currencyCode].flatMap({ Decimal(string: String($0)) }),
+              let target = rates[normalizedTarget].flatMap({ Decimal(string: String($0)) }),
+              source > 0, target > 0 else { return nil }
         var convertedMinorUnits = Decimal(amount.minorUnits)
-            * Decimal(exchangeRate)
-            * Decimal(Money.scale(for: normalizedTarget))
-            / Decimal(Money.scale(for: amount.currencyCode))
+            * target * Decimal(Money.scale(for: normalizedTarget))
+            / (source * Decimal(Money.scale(for: amount.currencyCode)))
+        guard !convertedMinorUnits.isNaN else { return nil }
         var roundedMinorUnits = Decimal()
         NSDecimalRound(&roundedMinorUnits, &convertedMinorUnits, 0, .plain)
         guard let units = Int64(NSDecimalNumber(decimal: roundedMinorUnits).stringValue) else { return nil }
@@ -58,6 +62,11 @@ public struct ExchangeRateHistory: Codable, Equatable, Sendable {
 
     public init(snapshots: [ExchangeRateSnapshot] = []) {
         self.snapshots = snapshots.sorted { $0.effectiveDate < $1.effectiveDate }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(snapshots: try values.decode([ExchangeRateSnapshot].self, forKey: .snapshots))
     }
 
     public mutating func append(_ snapshot: ExchangeRateSnapshot) {
@@ -75,10 +84,22 @@ public struct ExchangeRateHistory: Codable, Equatable, Sendable {
         }
     }
 
+    /// Pick the most recent table containing *both* quotes, regardless of
+    /// its base. Never combine observations from different points in time.
+    public func quote(from source: String, to target: String, on date: Date) -> ExchangeRateSnapshot? {
+        guard source.uppercased() != target.uppercased() else { return nil }
+        var lower = 0
+        var upper = snapshots.count
+        while lower < upper {
+            let mid = lower + (upper - lower) / 2
+            if snapshots[mid].effectiveDate <= date { lower = mid + 1 } else { upper = mid }
+        }
+        return snapshots[..<lower].last { $0.rate(from: source, to: target) != nil }
+    }
+
     public func convert(_ amount: Money, to targetCode: String, on date: Date) -> Money? {
         guard amount.currencyCode != targetCode.uppercased() else { return amount }
-        return snapshot(baseCode: amount.currencyCode, on: date)?.convert(amount, to: targetCode)
-            ?? snapshot(baseCode: targetCode, on: date)?.convert(amount, to: targetCode)
+        return quote(from: amount.currencyCode, to: targetCode, on: date)?.convert(amount, to: targetCode)
     }
 }
 
@@ -253,11 +274,15 @@ public final class ExchangeRateService: ObservableObject {
     public func replaceHistory(_ history: ExchangeRateHistory) {
         self.history = history
         usesManualRate = false
-        if let latest = history.snapshots.last {
-            rateData = ExchangeRateData(baseCode: latest.baseCode, rates: latest.rates, lastUpdated: latest.effectiveDate)
+        rateData = history.snapshots.last { $0.effectiveDate <= Date() }.map {
+            ExchangeRateData(baseCode: $0.baseCode, rates: $0.rates, lastUpdated: $0.effectiveDate)
         }
         if let rateData {
             saveCache(rateData)
+        } else {
+            defaults.removeObject(forKey: cacheKey)
+            defaults.removeObject(forKey: manualRateCacheKey)
+            defaults.set(try? JSONEncoder().encode(history), forKey: historyCacheKey)
         }
     }
 
