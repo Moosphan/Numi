@@ -41,15 +41,11 @@ extension WidgetSnapshot {
                 metrics.available = allowance.available.map(display)
             }
         }
-        if let horizon = calendar.date(byAdding: .day, value: 30, to: start) {
-            let forecast = UpcomingPlanCashflowForecast.make(subscriptions: mine, installmentPlans: installments,
-                installmentPeriods: periods, from: start, through: horizon.addingTimeInterval(-0.001),
-                currencyCode: code, calendar: calendar)
-            if let next = forecast.items.first {
-                metrics.nextName = next.title
-                metrics.nextDate = next.dueDate
-                metrics.nextAmount = display(next.amount)
-            }
+        if let next = UpcomingPlanCashflowForecast.nextPayment(subscriptions: mine, plans: installments,
+            periods: periods, currencyCode: code, now: now, calendar: calendar) {
+            metrics.nextName = next.title
+            metrics.nextDate = next.dueDate
+            metrics.nextAmount = display(next.amount)
         }
         return Self(day: start, locale: locale.identifier, metrics: metrics)
     }

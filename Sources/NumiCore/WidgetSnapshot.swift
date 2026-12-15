@@ -44,3 +44,15 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         day == calendar.startOfDay(for: now) ? metrics : nil
     }
 }
+
+/// Links carry no account identifiers, amounts or user-entered names.
+public enum WidgetDestination: String, CaseIterable, Sendable {
+    case quick, templates, today, week, month, budget, upcoming
+
+    public var url: URL { URL(string: "numi://" + rawValue)! }
+
+    public init?(url: URL) {
+        guard url.scheme == "numi", let host = url.host else { return nil }
+        self.init(rawValue: host)
+    }
+}

@@ -47,8 +47,8 @@ private struct QuickView: View {
     @Environment(\.widgetFamily) var family
     @Environment(\.colorScheme) var scheme
     let entry: Entry
-    private let quick = URL(string: "numi://quick")!
-    private let templates = URL(string: "numi://templates")!
+    private let quick = WidgetDestination.quick.url
+    private let templates = WidgetDestination.templates.url
     private var small: Bool { family == .systemSmall }
     private var large: Bool { family == .systemLarge }
     private var dark: Bool { scheme == .dark }
@@ -87,8 +87,12 @@ private struct QuickView: View {
                     if let metrics = entry.metrics {
                         overview(metrics).privacySensitive()
                         if large {
-                            chart(metrics).privacySensitive()
-                            payment(metrics).privacySensitive()
+                            Link(destination: WidgetDestination.week.url) {
+                                chart(metrics).contentShape(Rectangle())
+                            }.privacySensitive()
+                            Link(destination: WidgetDestination.upcoming.url) {
+                                payment(metrics).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.privacySensitive()
                         }
                     } else {
                         privateView
@@ -102,7 +106,7 @@ private struct QuickView: View {
                 .padding(.vertical, large ? 16 : 12)
             }
         }
-        .widgetURL(quick)
+        .widgetURL(entry.metrics != nil && family != .accessoryCircular ? WidgetDestination.today.url : quick)
         .containerBackground(for: .widget) { paper }
     }
 
@@ -122,16 +126,22 @@ private struct QuickView: View {
         VStack(alignment: .leading, spacing: small ? 4 : 7) {
             stamp
             HStack(spacing: 10) {
-                metric("today", metrics.today, highlighted: true)
+                Link(destination: WidgetDestination.today.url) {
+                    metric("today", metrics.today, highlighted: true).contentShape(Rectangle())
+                }
                 if !small {
-                    metric(metrics.available == nil ? "month" : "budget", metrics.available ?? metrics.monthly, highlighted: false)
+                    let destination: WidgetDestination = metrics.available == nil ? .month : .budget
+                    Link(destination: destination.url) {
+                        metric(metrics.available == nil ? "month" : "budget", metrics.available ?? metrics.monthly, highlighted: false)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topTrailing) {
             art("scene0").frame(width: small ? 57 : 82)
-                .offset(x: 4, y: small ? 1 : -6)
+                .offset(x: 4, y: small ? 1 : -6).allowsHitTesting(false)
         }
     }
 

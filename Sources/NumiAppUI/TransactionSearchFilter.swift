@@ -20,6 +20,8 @@ public struct TransactionSearchRow: Identifiable, Equatable, Sendable {
 public struct TransactionSearchFilter: Equatable, Sendable {
     public var query: String
     public var type: TransactionType?
+    // Widget totals count refund receipts against expenses and exclude future entries.
+    var netSpendingThrough: Date?
     public var categoryID: UUID?
     public var accountID: UUID?
     public var dateInterval: DateInterval?
@@ -61,8 +63,13 @@ public struct TransactionSearchFilter: Equatable, Sendable {
     }
 
     func accepts(_ transaction: NumiCore.Transaction, hideAmounts: Bool) -> Bool {
-        if let type, transaction.type != type { return false }
-        if let categoryID, transaction.categoryID != categoryID { return false }
+        if let cutoff = netSpendingThrough {
+            guard transaction.reportingType == .expense, transaction.occurredAt <= cutoff else { return false }
+            if let categoryID, transaction.reportingCategory != categoryID { return false }
+        } else {
+            if let type, transaction.type != type { return false }
+            if let categoryID, transaction.categoryID != categoryID { return false }
+        }
         if let accountID, transaction.accountID != accountID,
            !(transaction.type == .transfer && transaction.targetAccountID == accountID) { return false }
         if let dateInterval, transaction.occurredAt < dateInterval.start || transaction.occurredAt >= dateInterval.end { return false }
@@ -114,6 +121,22 @@ public struct TransactionSearchFilter: Equatable, Sendable {
             }
             return start.flatMap { TransactionSearchFilter.days(from: $0, through: today, calendar: calendar) }
         }
+    }
+}
+
+public extension WidgetDestination {
+    func spendingFilter(now: Date = Date(), calendar: Calendar = .current) -> TransactionSearchFilter? {
+        let period: TransactionSearchFilter.Period
+        switch self {
+        case .today: period = .today
+        case .week: period = .week
+        case .month: period = .month
+        default: return nil
+        }
+        guard let interval = period.interval(now: now, calendar: calendar) else { return nil }
+        var filter = TransactionSearchFilter(type: .expense, dateInterval: interval)
+        filter.netSpendingThrough = now
+        return filter
     }
 }
 

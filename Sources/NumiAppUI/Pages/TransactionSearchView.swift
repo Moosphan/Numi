@@ -31,11 +31,13 @@ public struct TransactionSearchView: View {
         accounts: [Account] = [],
         currency: String? = nil,
         history: ExchangeRateHistory = .init(),
+        initialFilter: TransactionSearchFilter = .init(),
         loading: Bool = false,
         onSelect: @escaping (NumiCore.Transaction) -> Void = { _ in }
     ) {
         self.rows = rows
         self.history = history
+        _filter = State(initialValue: initialFilter)
         self.loading = loading
         self.currency = currency
         self.categories = categories
@@ -49,7 +51,7 @@ public struct TransactionSearchView: View {
         let pending = loading || (active && completed != request)
         // Keep the last list in place during typing, but never show stale results across data or privacy changes.
         let sameSource = completed?.hideAmounts == privacy.isHidden && completed?.rows == rows
-        let matches = active && sameSource ? filtered : rows
+        let matches = active ? (sameSource ? filtered : []) : rows
         VStack(spacing: 0) {
             searchBar
                 .padding(.horizontal, NumiSpacing.s4)
@@ -207,7 +209,7 @@ public struct TransactionSearchView: View {
             )
         }
         .onAppear {
-            isSearchFocused = true
+            isSearchFocused = !filter.hasActiveCriteria
         }
     }
 

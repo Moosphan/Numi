@@ -92,3 +92,14 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
         )
     }
 }
+
+public extension UpcomingPlanCashflowForecast {
+    static func nextPayment(subscriptions: [Subscription], plans: [InstallmentPlan], periods: [InstallmentPeriod],
+                            currencyCode: String, now: Date, calendar: Calendar) -> UpcomingPlanCashflowItem? {
+        let start = calendar.startOfDay(for: now)
+        guard let horizon = calendar.date(byAdding: .day, value: 30, to: start) else { return nil }
+        return make(subscriptions: subscriptions, installmentPlans: plans, installmentPeriods: periods,
+                    from: start, through: Date(timeIntervalSinceReferenceDate: horizon.timeIntervalSinceReferenceDate.nextDown),
+                    currencyCode: currencyCode, calendar: calendar).items.first
+    }
+}

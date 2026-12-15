@@ -217,3 +217,36 @@ extension TransactionSearchFilterTests {
                                         hideAmounts: false, locale: Locale(identifier: "en"), currency: "CNY")
     }
 }
+
+extension TransactionSearchFilterTests {
+    func testWidgetSpendingLinksMatchReportingRulesAcrossMonthBoundary() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let now = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 8)))
+        let unit = Money(minorUnits: 100, currencyCode: "CNY")
+        let category = UUID()
+        let purchase = Transaction(type: .expense, amount: unit, occurredAt: now.addingTimeInterval(-172800), categoryID: category)
+        var refund = Transaction(type: .income, amount: unit, occurredAt: now, refundOfTransactionID: purchase.id)
+        refund.refundCategoryID = category
+        for (destination, days) in [(WidgetDestination.today, 1), (.week, 7), (.month, 2)] {
+            var filter = try XCTUnwrap(destination.spendingFilter(now: now, calendar: cal))
+            XCTAssertEqual(filter.dateInterval?.duration, Double(days * 86400))
+            XCTAssertEqual(filter.accepts(purchase, hideAmounts: false), days == 7)
+            XCTAssertTrue(filter.accepts(refund, hideAmounts: false))
+            XCTAssertFalse(filter.accepts(Transaction(type: .expense, amount: unit, occurredAt: now, reimbursementID: UUID()), hideAmounts: false))
+            XCTAssertFalse(filter.accepts(Transaction(type: .expense, amount: unit, occurredAt: now.addingTimeInterval(1)), hideAmounts: false))
+            filter.categoryID = category
+            XCTAssertTrue(filter.accepts(refund, hideAmounts: false))
+        }
+    }
+
+    func testWidgetLinksAreLimitedToKnownDestinations() {
+        for link in WidgetDestination.allCases {
+            XCTAssertEqual(WidgetDestination(url: link.url), link)
+            XCTAssertNil(link.url.query)
+        }
+        XCTAssertNil(WidgetDestination(url: URL(string: "https://week")!))
+        XCTAssertNil(WidgetDestination(url: URL(string: "numi://record?text=write")!))
+        XCTAssertNil(WidgetDestination.upcoming.spendingFilter())
+    }
+}

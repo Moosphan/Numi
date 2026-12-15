@@ -80,7 +80,10 @@ struct RootShellView: View {
 
     @State private var selectedTab: Tab = .transactions
     @AppStorage("widget.showAmounts") private var showWidgetAmounts = false
-    @State private var widgetRoute: String?
+    @State private var widgetRoute: WidgetDestination?
+    @State private var searchStart = TransactionSearchFilter()
+    @State private var openUpcoming = false
+    @State private var planEntryID = UUID()
     @State private var openTemplates = false
     @State private var isAddingRecord = false
     @State private var entryDraft: TransactionDraft?
@@ -464,9 +467,9 @@ struct RootShellView: View {
         .sheet(item: $shareSheetPayload) { payload in
             NumiShareSheet(items: [payload.text])
         }
-        .fullScreenCover(isPresented: $isTransactionSearchPresented) {
+        .fullScreenCover(isPresented: $isTransactionSearchPresented, onDismiss: finishWidgetRoute) {
             NavigationStack {
-                LedgerSearchPage(store: store, ledger: currentLedger, history: rateService.history, saveEdit: saveEdit)
+                LedgerSearchPage(store: store, ledger: currentLedger, history: rateService.history, initialFilter: searchStart, saveEdit: saveEdit)
             }
             .numiProtectPresentation()
         }
@@ -560,7 +563,7 @@ struct RootShellView: View {
         case .insights:
             insightsRoot
         case .plans:
-            plansRoot
+            plansRoot.id(planEntryID)
         case .settings:
             settingsRoot
         }
@@ -600,6 +603,7 @@ struct RootShellView: View {
                     selectedHomePeriod = period
                 },
                 onSearch: {
+                    searchStart = .init()
                     isTransactionSearchPresented = true
                 },
                 onSelect: { transaction in
@@ -774,7 +778,7 @@ struct RootShellView: View {
         let expenses = currentLedger.map { store.visibleTransactions(for: $0.id, in: calendar.dateInterval(of: .month, for: Date())) } ?? []
         return NavigationStack {
             PlansView(
-                budgets: cards, allowance: allowance(for: cards),
+                budgets: cards, openUpcoming: $openUpcoming, allowance: allowance(for: cards),
                 expenses: expenses.filter { $0.type == .expense && $0.reimbursementID == nil && $0.occurredAt <= Date() },
                 link: { item, id in
                     do { try store.matchPlan(item, expenseID: id) }
@@ -1499,16 +1503,31 @@ struct RootShellView: View {
 
     private func finishWidgetRoute() {
         guard let route = widgetRoute, !isLocked, !isBlurred, !isAddingRecord else { return }
+        if isTransactionSearchPresented {
+            isTransactionSearchPresented = false
+            return
+        }
         widgetRoute = nil
-        openTemplates = route == "templates"
-        entryDraft = nil
-        isAddingRecord = true
+        switch route {
+        case .quick, .templates:
+            openTemplates = route == .templates
+            entryDraft = nil
+            isAddingRecord = true
+        case .today, .week, .month:
+            guard let filter = route.spendingFilter(calendar: calendar) else { return }
+            searchStart = filter
+            isTransactionSearchPresented = true
+        case .budget, .upcoming:
+            openUpcoming = route == .upcoming
+            planEntryID = UUID()
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { selectedTab = .plans }
+        }
     }
 
     private func handleIncomingURL(_ url: URL) {
-        if url.scheme == "numi", let host = url.host, ["quick", "templates"].contains(host) {
-            guard !isAddingRecord else { return }
-            widgetRoute = host
+        if let route = WidgetDestination(url: url) {
+            guard !isAddingRecord, recordRoute == nil, !isManagingLedgers, !isAIRecordParsing else { return }
+            widgetRoute = route
             if isLockEnabled { isLocked = true }
             finishWidgetRoute()
             return
@@ -2062,6 +2081,7 @@ private struct LedgerSearchPage: View {
     @ObservedObject var store: SwiftDataBookkeepingStore
     let ledger: Ledger?
     let history: ExchangeRateHistory
+    let initialFilter: TransactionSearchFilter
     let saveEdit: (NumiCore.Transaction) -> EditRecordView.SaveAction
     @State private var recordRoute: RecordRoute?
     @Environment(\.locale) private var locale
@@ -2090,7 +2110,7 @@ private struct LedgerSearchPage: View {
         let accounts = store.accounts
         let load = Load(ledgerID: ledger?.id, revision: store.changeRevision, locale: locale, retry: retry)
         TransactionSearchView(rows: rows, categories: categories, accounts: accounts,
-                              currency: ledger?.currencyCode, history: history, loading: loading) { transaction in
+                              currency: ledger?.currencyCode, history: history, initialFilter: initialFilter, loading: loading) { transaction in
             recordRoute = RecordRoute(transaction: transaction)
         }
         .numiSheet(item: $recordRoute) { route in

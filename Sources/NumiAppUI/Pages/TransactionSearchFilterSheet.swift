@@ -14,6 +14,7 @@ struct TransactionSearchFilterSheet: View {
     private let defaultCurrency: String
     @State private var currencyCode: String
     @State private var type: TransactionType?
+    @State private var netSpending = false
     @State private var categoryID: UUID?
     @State private var accountID: UUID?
     @State private var useDateRange = false
@@ -35,6 +36,7 @@ struct TransactionSearchFilterSheet: View {
         self.codes = codes.union(accounts.map { $0.balance.currencyCode }).union([base, selected]).sorted()
         _currencyCode = State(initialValue: selected)
         _type = State(initialValue: value.type)
+        _netSpending = State(initialValue: value.netSpendingThrough != nil)
         _categoryID = State(initialValue: value.categoryID)
         _accountID = State(initialValue: value.accountID)
         _useDateRange = State(initialValue: value.dateInterval != nil)
@@ -120,6 +122,11 @@ struct TransactionSearchFilterSheet: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .accessibilityIdentifier("picker.transactionFilterType")
+                if type == .expense {
+                    Toggle(NumiLocalized.string("search.netMode"), isOn: $netSpending)
+                        .toggleStyle(NumiSwitchStyle())
+                        .accessibilityIdentifier("search.netMode")
+                }
             }
             Section(NumiLocalized.string("search.filter.scope")) {
                 let category = validCategories.first { $0.id == categoryID }
@@ -280,6 +287,7 @@ struct TransactionSearchFilterSheet: View {
 
     private func apply() {
         var next = TransactionSearchFilter(type: type, categoryID: categoryID, accountID: accountID)
+        if type == .expense && netSpending { next.netSpendingThrough = Date() }
         if useDateRange { next.dateInterval = TransactionSearchFilter.days(from: startDate, through: endDate) }
         if !privacy.isHidden {
             guard let bounds = try? TransactionSearchFilter.bounds(
@@ -294,6 +302,7 @@ struct TransactionSearchFilterSheet: View {
 
     private func reset() {
         type = nil
+        netSpending = false
         categoryID = nil
         accountID = nil
         useDateRange = false
@@ -326,7 +335,11 @@ struct SearchFilterTags: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if let type = filter.type {
-                    tag("type", NumiLocalized.string("record." + type.rawValue)) { filter.type = nil }
+                    let title = filter.netSpendingThrough == nil ? "record." + type.rawValue : "search.netExpense"
+                    tag("type", NumiLocalized.string(title)) {
+                        filter.netSpendingThrough = nil
+                        filter.type = nil
+                    }
                 }
                 if let id = filter.categoryID {
                     let name = categories.first { $0.id == id }?.localizedDisplayName

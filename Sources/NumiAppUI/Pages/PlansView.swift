@@ -66,6 +66,7 @@ public struct PlansView: View {
     @AppStorage("plans.forecast.horizon.days") private var forecastHorizonDays = PlanForecastHorizon.thirtyDays.rawValue
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
+    @Binding private var openUpcoming: Bool
     @State private var editingDraft: BudgetDraft?
     @State private var showAddSubscription = false
     @State private var showAddInstallment = false
@@ -109,6 +110,7 @@ public struct PlansView: View {
 
     public init(
         budgets: [BudgetCardModel],
+        openUpcoming: Binding<Bool> = .constant(false),
         allowance: MonthlyAllowance? = nil,
         expenses: [NumiCore.Transaction] = [],
         link: @escaping (UpcomingPlanCashflowItem, UUID) -> Void = { _, _ in },
@@ -135,6 +137,7 @@ public struct PlansView: View {
         onSettleInstallmentPlan: @escaping (InstallmentPlan) -> Void = { _ in },
         onSkipInstallmentPeriod: @escaping (InstallmentPeriod) -> Void = { _ in }
     ) {
+        _openUpcoming = openUpcoming
         self.budgets = budgets
         self.allowance = allowance
         self.expenses = expenses
@@ -219,6 +222,21 @@ public struct PlansView: View {
         .background(NumiColor.surfacePage)
         .navigationTitle(NumiLocalized.string("tab.plans"))
         .modifier(LargeTitleNavigationChrome())
+        .task {
+            guard openUpcoming else { return }
+            openUpcoming = false
+            let calendar = Calendar(identifier: .gregorian)
+            guard let next = UpcomingPlanCashflowForecast.nextPayment(
+                subscriptions: subscriptions, plans: installmentPlans, periods: installmentPeriods,
+                currencyCode: defaultCurrencyCode, now: Date(), calendar: calendar
+            ), let id = next.sourceID else { return }
+            switch next.kind {
+            case .subscription: selectedSubscription = subscriptions.first { $0.id == id }
+            case .installment:
+                let planID = installmentPeriods.first { $0.id == id }?.planID
+                selectedInstallmentPlan = installmentPlans.first { $0.id == planID }
+            }
+        }
         .navigationDestination(item: $selectedSubscription) { sub in
             SubscriptionDetailView(
                 subscription: sub,

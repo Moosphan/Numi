@@ -34,6 +34,38 @@ final class NumiUITests: XCTestCase {
     }
 
     @MainActor
+    func testWidgetSpendingLinksAndBudgetNavigation() {
+        let app = launchApp(seedProfile: "screenshot_showcase", arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        for (path, expected) in [("today", "¥28.00"), ("week", "¥706.50")] {
+            XCUIDevice.shared.system.open(URL(string: "numi://\(path)")!)
+            let total = app.staticTexts["search.total.expense"]
+            XCTAssertTrue(total.waitForExistence(timeout: 8))
+            XCTAssertEqual(total.label, expected)
+            XCTAssertTrue(app.buttons["search.remove.date"].exists)
+            XCTAssertTrue(app.buttons["search.remove.type"].exists)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            saveScreenshot(named: "widget-" + path)
+            app.buttons["action.clearTransactionFilters"].tap()
+            XCTAssertFalse(total.exists)
+            app.buttons["action.closeTransactionSearch"].tap()
+        }
+        XCUIDevice.shared.system.open(URL(string: "numi://budget")!)
+        XCTAssertTrue(app.scrollViews["scroll.plansHome"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+    }
+
+    @MainActor
+    func testWidgetSpendingLinkRespectsLock() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCUIDevice.shared.system.open(URL(string: "numi://week")!)
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["search.total.expense"].exists)
+        XCTAssertFalse(app.buttons["search.remove.date"].exists)
+    }
+
+    @MainActor
     func testWidgetEntryRespectsLock() {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
         XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
