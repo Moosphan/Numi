@@ -1,7 +1,17 @@
 import XCTest
+import NumiCore
 @testable import NumiAppUI
 
 final class ReminderNavigationTests: XCTestCase {
+    func testBackupActionsAreLocalized() {
+        NumiAppUILocalization.registerBundle()
+        for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            for key in ["backup.route.pending", "backup.route.open"] {
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
+            }
+        }
+    }
+
     func testOnlyExactLocalReminderIdentifiersAreAccepted() {
         let id = UUID()
         XCTAssertEqual(ReminderDestination("backup-reminder"), .backup)

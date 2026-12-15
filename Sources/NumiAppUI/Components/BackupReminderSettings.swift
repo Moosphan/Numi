@@ -1,7 +1,25 @@
 import SwiftUI
 import NumiCore
 
+private struct OpenBackupReminderKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openBackupReminder: (() -> Void)? {
+        get { self[OpenBackupReminderKey.self] }
+        set { self[OpenBackupReminderKey.self] = newValue }
+    }
+}
+
+public extension View {
+    func onOpenBackupReminder(_ action: @escaping () -> Void) -> some View {
+        environment(\.openBackupReminder, action)
+    }
+}
+
 struct BackupReminderSettings: View {
+    var openBackup: (() -> Void)? = nil
     @ObservedObject private var reminders = BackupReminderCenter.shared
     @ObservedObject private var membership = MembershipController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -91,11 +109,18 @@ struct BackupReminderSettings: View {
     private var due: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             message("backup.reminder.due")
-            Button(NumiLocalized.string("backup.reminder.tomorrow")) {
-                withPro { reminders.remindTomorrow() }
+            HStack(spacing: NumiSpacing.s2) {
+                if let openBackup {
+                    Button(NumiLocalized.string("backup.route.open"), action: openBackup)
+                        .buttonStyle(NumiActionStyle(icon: "sticker19"))
+                        .accessibilityIdentifier("backup.route.open")
+                }
+                Button(NumiLocalized.string("backup.reminder.tomorrow")) {
+                    withPro { reminders.remindTomorrow() }
+                }
+                .buttonStyle(NumiActionStyle(primary: openBackup == nil, icon: openBackup == nil ? "sticker20" : nil))
+                .accessibilityIdentifier("backup.reminder.tomorrow")
             }
-            .buttonStyle(NumiActionStyle(icon: "sticker20"))
-            .accessibilityIdentifier("backup.reminder.tomorrow")
         }
     }
 

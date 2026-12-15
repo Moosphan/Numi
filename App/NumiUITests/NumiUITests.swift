@@ -2802,11 +2802,39 @@ final class NumiUITests: XCTestCase {
         let tomorrow = app.buttons["backup.reminder.tomorrow"]
         XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["backup.reminder.due"].exists)
-        saveScreenshot(named: "backup-notice-due")
+        let open = app.buttons["backup.route.open"]
+        XCTAssertTrue(open.isHittable)
+        saveScreenshot(named: "backup-route-due")
+        open.tap()
+        let page = app.scrollViews["scroll.backupManagement"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        XCTAssertFalse(page.buttons["backup.route.open"].exists)
+        XCTAssertFalse(app.buttons["backup.manual.create"].isEnabled)
+        XCTAssertTrue(page.buttons["backup.reminder.tomorrow"].exists)
+        app.buttons["backup.route.close"].tap()
+        XCTAssertTrue(app.scrollViews["scroll.settingsCategory.notifications"].waitForExistence(timeout: 5))
+        XCTAssertTrue(open.isHittable)
         tomorrow.tap()
         XCTAssertTrue(app.descendants(matching: .any)["backup.reminder.next"].waitForExistence(timeout: 5))
         XCTAssertFalse(tomorrow.exists)
+        XCTAssertFalse(open.exists)
         XCTAssertTrue(app.descendants(matching: .any)["backup.reminder.latest"].label.contains("尚未备份"))
+    }
+
+    func testBackupDueEnglishDarkOpensWithoutBypassingPro() {
+        let app = backupReminderScreen(english: true, pro: false, extra: ["-numi.test.manualBackup", "due"])
+        XCTAssertEqual(app.staticTexts["app.theme.active"].value as? String, "dark")
+        let open = app.buttons["backup.route.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        XCTAssertEqual(open.label, "Open backup")
+        saveScreenshot(named: "backup-route-due-en")
+        open.tap()
+        XCTAssertTrue(app.scrollViews["scroll.backupManagement"].waitForExistence(timeout: 5))
+        let password = app.secureTextFields["backup.manual.password"]
+        password.tap()
+        password.typeText("TestOnly18")
+        app.buttons["backup.manual.create"].tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
     }
 
     func testBackupReminderEnglishDarkDenied() {

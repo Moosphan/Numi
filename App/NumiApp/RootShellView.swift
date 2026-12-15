@@ -618,7 +618,9 @@ struct RootShellView: View {
         case .plans:
             plansRoot.id(planEntryID)
         case .settings:
-            settingsRoot.onOpenPlanReminder { openReminder($0) }
+            settingsRoot
+                .onOpenPlanReminder { openReminder($0) }
+                .onOpenBackupReminder { openBackup() }
         }
     }
 
@@ -1502,9 +1504,14 @@ struct RootShellView: View {
         case .plan(let id):
             openReminder(id)
         case .backup:
-            // Never expose the fallback store for backup or restore.
-            if initializationError == nil { showingBackup = true }
+            openBackup()
         }
+    }
+
+    private func openBackup() {
+        // Never expose the fallback store for backup or restore.
+        guard initializationError == nil, scenePhase == .active, !isLocked, !isBlurred else { return }
+        showingBackup = true
     }
 
     private func openReminder(_ target: PlanReminderID, confirmedLedgerID: UUID? = nil) {

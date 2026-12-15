@@ -86,6 +86,7 @@ public struct SettingsCategoryCard: View {
 }
 
 public struct SettingsCategoryPage<Content: View>: View {
+    @Environment(\.openBackupReminder) private var openBackup
     @ObservedObject private var themeController = NumiThemeController.shared
     private let category: SettingsCategory
     private let content: Content
@@ -108,7 +109,7 @@ public struct SettingsCategoryPage<Content: View>: View {
                 if category == .notifications {
                     PlanReminderSettings()
                     PlanReminderList()
-                    BackupReminderSettings()
+                    BackupReminderSettings(openBackup: openBackup)
                 }
             }
             .padding(NumiSpacing.s5)
