@@ -257,6 +257,7 @@ struct RootShellView: View {
                     initializationError = error.localizedDescription
                 }
             }
+            checkAutomaticBackup()
             await SubscriptionReminderScheduler.schedule(
                 subscriptions: store.subscriptions,
                 daysBefore: subscriptionReminderDaysBefore
@@ -289,7 +290,10 @@ struct RootShellView: View {
             }
         }
         .onChange(of: isLocked || isBlurred) { _, shielded in
-            if !shielded { finishWidgetRoute() }
+            if !shielded {
+                finishWidgetRoute()
+                checkAutomaticBackup()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshWidget() }
         .onChange(of: rateService.history) { _, _ in refreshWidget() }
@@ -359,6 +363,7 @@ struct RootShellView: View {
                 }
             }
             backgroundTime = nil
+            checkAutomaticBackup()
         }
     }
 
@@ -1003,11 +1008,7 @@ struct RootShellView: View {
                 ledgers: store.ledgers,
                 currentLedgerID: currentLedger?.id,
                 ledgerTransactionCounts: ledgerTransactionCounts,
-                exportSnapshot: {
-                    var snapshot = store.exportSnapshot()
-                    snapshot.exchangeRateHistory = rateService.history
-                    return snapshot
-                },
+                exportSnapshot: exportLedgerSnapshot,
                 importSnapshot: { snapshot in
                     try store.importSnapshot(snapshot)
                     if let history = snapshot.exchangeRateHistory {
@@ -1442,7 +1443,23 @@ struct RootShellView: View {
         return counts
     }
 
-    // MARK: - URL Scheme 处理
+    // MARK: - Local backups
+
+    private func exportLedgerSnapshot() -> BookkeepingSnapshot {
+        var snapshot = store.exportSnapshot()
+        snapshot.exchangeRateHistory = rateService.history
+        return snapshot
+    }
+
+    private func checkAutomaticBackup() {
+        Task { @MainActor in
+            guard !isLocked, !isBlurred, UIApplication.shared.applicationState == .active,
+                  Self.storeBootstrap.store().initializationError == nil, initializationError == nil else { return }
+            await AutomaticBackupController.shared.runIfDue(export: exportLedgerSnapshot)
+        }
+    }
+
+    // MARK: - Widgets and incoming URLs
 
     private var widgetRevision: String {
         "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(isAmountDisplayHidden)-\(NumiLocalized.currentLocale.identifier)"

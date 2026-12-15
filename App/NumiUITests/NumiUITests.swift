@@ -2078,6 +2078,49 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.category.dataManagement"].waitForExistence(timeout: 5))
     }
 
+    func testAutomaticBackupPersistsAfterDisableAndRequiresPassword() {
+        let app = launchApp()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))
+        tabButton("我的", in: app).tap()
+        app.buttons["settings.debugProToggle"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.backup"].tap()
+        let page = app.scrollViews["scroll.backupManagement"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        page.swipeUp()
+        let toggle = app.switches["backup.auto.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+        toggle.tap()
+        let start = app.buttons["backup.auto.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 4))
+        XCTAssertFalse(start.isEnabled)
+        let secret = "Numi-2026"
+        for key in ["backup.auto.new", "backup.auto.repeat"] {
+            let field = app.secureTextFields[key]
+            field.tap()
+            field.typeText(secret)
+        }
+        XCTAssertTrue(start.isEnabled)
+        start.tap()
+        let share = app.buttons["backup.auto.share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 8))
+        toggle.tap()
+        app.buttons["backup.auto.stop"].tap()
+        page.swipeUp()
+        let review = app.buttons["backup.auto.review"].firstMatch
+        XCTAssertFalse(review.isEnabled)
+        let password = app.secureTextFields["backup.auto.password"]
+        password.tap()
+        password.typeText(secret)
+        review.tap()
+        XCTAssertTrue(app.buttons["restore.review.replace"].waitForExistence(timeout: 5))
+        app.buttons["restore.review.close"].tap()
+        app.buttons["backup.auto.delete"].firstMatch.tap()
+        app.buttons["prompt.confirm"].tap()
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: share)
+        wait(for: [removed], timeout: 5)
+    }
+
     func testBackupRestoreRequiresPasswordBeforeSelectingFile() {
         let app = launchApp()
         XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))

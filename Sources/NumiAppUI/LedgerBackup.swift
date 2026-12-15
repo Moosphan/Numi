@@ -1,7 +1,7 @@
 import Foundation
 import NumiCore
 
-/// The manual backup boundary. Cloud migration and transaction-only exports bypass it.
+/// The full backup boundary. Cloud migration and transaction-only exports bypass it.
 struct LedgerBackup {
     static let templatesKey = "record.templates.v2"
     static let pinsKey = "record.templatePins"

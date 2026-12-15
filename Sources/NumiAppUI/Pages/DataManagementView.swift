@@ -408,6 +408,7 @@ public struct BackupView: View {
     @State private var backupPassword = ""
     @State private var restorePassword = ""
     @State private var pendingRestore: RestoreReview?
+    @State private var pendingPassword = ""
     @State private var undoAvailable = FileManager.default.fileExists(atPath: BackupService.recoveryURL.path)
     @State private var confirmErase = false
     @State private var showRestoreFile = false
@@ -433,6 +434,9 @@ public struct BackupView: View {
                     createBackupSection
                     backupReminderSection
                     restoreBackupSection
+                    AutomaticBackupSection(export: exportSnapshot, share: { shareURL = ShareableURL(url: $0) },
+                                           restore: { handleRestore(.success($0), password: $1) },
+                                           paywall: { membershipPaywallContext = $0 })
                 }
                 .padding(NumiSpacing.s5)
                 .padding(.bottom, 120)
@@ -450,7 +454,7 @@ public struct BackupView: View {
             NumiShareSheet(items: [item.url])
 #endif
         }
-        .numiSheet(item: $pendingRestore) { item in
+        .numiSheet(item: $pendingRestore, onDismiss: { pendingPassword = "" }) { item in
             RestoreReviewSheet(review: item, cancel: { pendingRestore = nil }) {
                 pendingRestore = nil
                 replace(with: item.incoming)
@@ -736,7 +740,7 @@ public struct BackupView: View {
             try snapshot.validateForRestore()
             let backup = LedgerBackup()
             let current = try backup.capture(exportSnapshot())
-            try BackupService.shared.protect(current, password: restorePassword)
+            try BackupService.shared.protect(current, password: pendingPassword)
             undoAvailable = true
             try backup.restore(snapshot, writeLedger: importSnapshot)
             pendingRestore = nil
@@ -745,18 +749,21 @@ public struct BackupView: View {
         } catch { toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true) }
     }
 
-    private func handleRestore(_ result: Result<URL, Error>) {
+    private func handleRestore(_ result: Result<URL, Error>, password: String? = nil) {
         switch result {
         case .success(let url):
             let accessing = url.startAccessingSecurityScopedResource()
             defer { if accessing { url.stopAccessingSecurityScopedResource() } }
 
             pendingRestore = nil
-            switch BackupService.shared.restoreBackup(from: url, password: restorePassword) {
+            let original = password ?? restorePassword
+            switch BackupService.shared.restoreBackup(from: url, password: original) {
             case .success(let snapshot):
                 do {
-                    pendingRestore = try RestoreReview(source: .encrypted, incoming: snapshot,
-                                                       current: LedgerBackup().capture(exportSnapshot()))
+                    let review = try RestoreReview(source: .encrypted, incoming: snapshot,
+                                                   current: LedgerBackup().capture(exportSnapshot()))
+                    pendingPassword = original
+                    pendingRestore = review
                 } catch {
                     toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true)
                 }
