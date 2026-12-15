@@ -19,6 +19,7 @@ public enum NumiJSONExporter {
 public enum SnapshotImportValidationError: Error, Equatable, Sendable {
     case convertedAmountCurrencyMismatch
     case duplicateIdentifier
+    case invalidBackupPreferences
 }
 
 extension BookkeepingSnapshot {
@@ -38,6 +39,19 @@ extension BookkeepingSnapshot {
         try checkIDs(installmentPlans)
         try checkIDs(installmentPeriods)
         let currencies = Dictionary(uniqueKeysWithValues: ledgers.map { ($0.id, $0.currencyCode) })
+        if let preferences = backupPreferences {
+            try checkIDs(preferences.templates)
+            try checkIDs(preferences.goals)
+            guard preferences.templates.allSatisfy({ currencies[$0.record.ledgerID] != nil }),
+                  preferences.goals.allSatisfy({ goal in
+                      let target = goal.target
+                      return currencies[goal.ledgerID] == target.amount.currencyCode
+                          && target.manual.currencyCode == target.amount.currencyCode
+                          && target.amount.minorUnits > 0 && target.manual.minorUnits >= 0
+                  }) else {
+                throw SnapshotImportValidationError.invalidBackupPreferences
+            }
+        }
         for record in transactions {
             guard let converted = record.convertedAmountAtRecord, let currency = currencies[record.ledgerID] else { continue }
             guard converted.currencyCode.caseInsensitiveCompare(currency) == .orderedSame else {

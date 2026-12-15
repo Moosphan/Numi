@@ -96,6 +96,8 @@ public struct BookkeepingSnapshot: Codable, Equatable, Sendable {
     public var subscriptions: [Subscription]
     public var installmentPlans: [InstallmentPlan]
     public var installmentPeriods: [InstallmentPeriod]
+    /// Missing in older files and automatic cloud transfers. An explicit empty value clears these settings.
+    public var backupPreferences: BackupPreferences?
     public var exchangeRateHistory: ExchangeRateHistory?
     public let exportedAt: Date
 

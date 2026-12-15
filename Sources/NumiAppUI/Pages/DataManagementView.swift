@@ -15,6 +15,8 @@ private func localizedImportErrorDetail(_ error: Error) -> String {
     }
 
     switch validationError {
+    case .invalidBackupPreferences:
+        return NumiLocalized.string("nm.restore.invalidSettings")
     case .duplicateIdentifier:
         return NumiLocalized.string("nm.restore.duplicate")
     case .convertedAmountCurrencyMismatch:
@@ -28,6 +30,7 @@ public struct DataManagementView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     private let exportSnapshot: () -> BookkeepingSnapshot
     private let importSnapshot: (BookkeepingSnapshot) throws -> Void
+    private let csvComparisonRecords: (() -> [NumiCore.Transaction])?
     private let appendTransactions: ([NumiCore.Transaction]) throws -> Void
     private let recoveryPointService: ImportRecoveryPointService
     private let currentLedgerID: UUID?
@@ -47,12 +50,14 @@ public struct DataManagementView: View {
         exportSnapshot: @escaping () -> BookkeepingSnapshot,
         importSnapshot: @escaping (BookkeepingSnapshot) throws -> Void,
         appendTransactions: @escaping ([NumiCore.Transaction]) throws -> Void,
+        csvComparisonRecords: (() -> [NumiCore.Transaction])? = nil,
         currentLedgerID: UUID? = nil,
         recoveryPointService: ImportRecoveryPointService = .shared
     ) {
         self.exportSnapshot = exportSnapshot
         self.importSnapshot = importSnapshot
         self.appendTransactions = appendTransactions
+        self.csvComparisonRecords = csvComparisonRecords
         self.currentLedgerID = currentLedgerID
         self.recoveryPointService = recoveryPointService
         _hasImportRecoveryPoint = State(initialValue: recoveryPointService.hasRecoveryPoint)
@@ -238,7 +243,12 @@ public struct DataManagementView: View {
     }
 
     private func exportJSON() {
-        let snapshot = exportSnapshot()
+        let snapshot: BookkeepingSnapshot
+        do { snapshot = try LedgerBackup().capture(exportSnapshot()) }
+        catch {
+            toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true)
+            return
+        }
         let result = BackupService.shared.exportJSON(snapshot: snapshot)
         switch result {
         case .success(let url):
@@ -279,29 +289,17 @@ public struct DataManagementView: View {
     }
 
     private func importDecodedSnapshot(_ snapshot: BookkeepingSnapshot) throws {
-        let currentSnapshot = exportSnapshot()
-        try recoveryPointService.save(currentSnapshot)
+        try snapshot.validateForRestore()
+        let backup = LedgerBackup()
+        try recoveryPointService.save(backup.capture(exportSnapshot()))
         hasImportRecoveryPoint = true
-
-        do {
-            try importSnapshot(snapshot)
-            toast = NumiToastMessage(NumiLocalized.string("io.import.success.withRecovery", snapshot.transactions.count))
-        } catch {
-            let importError = error
-            do {
-                try importSnapshot(currentSnapshot)
-                try recoveryPointService.discard()
-                hasImportRecoveryPoint = false
-                toast = NumiToastMessage(NumiLocalized.string("io.import.rollback.success", localizedImportErrorDetail(importError)), isError: true)
-            } catch {
-                toast = NumiToastMessage(NumiLocalized.string("io.import.fail", localizedImportErrorDetail(error)), isError: true)
-            }
-        }
+        try backup.restore(snapshot, writeLedger: importSnapshot)
+        toast = NumiToastMessage(NumiLocalized.string("io.import.success.withRecovery", snapshot.transactions.count))
     }
 
     private func restoreRecoveryPoint() {
         do {
-            try importSnapshot(recoveryPointService.load())
+            try LedgerBackup().restore(recoveryPointService.load(), writeLedger: importSnapshot)
             try recoveryPointService.discard()
             hasImportRecoveryPoint = false
             toast = NumiToastMessage(NumiLocalized.string("io.import.restore.success"))
@@ -324,7 +322,9 @@ public struct DataManagementView: View {
                 guard let csv = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb) else {
                     throw CSVImportDocumentError.missingHeader
                 }
-                let snapshot = exportSnapshot()
+                var snapshot = exportSnapshot()
+                // Also compare against deleted IDs, which remain reserved in the database.
+                if let csvComparisonRecords { snapshot.transactions = csvComparisonRecords() }
                 guard let targetLedger = CSVImportTargetLedger.resolve(
                     currentLedgerID: currentLedgerID,
                     from: snapshot.ledgers
@@ -345,8 +345,9 @@ public struct DataManagementView: View {
     }
 
     private func importCSVTransactions(_ transactions: [NumiCore.Transaction]) {
-        let currentSnapshot = exportSnapshot()
+        let currentSnapshot: BookkeepingSnapshot
         do {
+            currentSnapshot = try LedgerBackup().capture(exportSnapshot())
             try recoveryPointService.save(currentSnapshot)
         } catch let error as ImportRecoveryPointError {
             toast = NumiToastMessage(error.displayMessage, isError: true)
@@ -617,7 +618,7 @@ public struct BackupView: View {
                             try FileManager.default.removeItem(at: BackupService.recoveryURL)
                             undoAvailable = false
                             pendingRestore = nil
-                        } catch { toast = NumiToastMessage(error.localizedDescription, isError: true) }
+                        } catch { toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true) }
                     }
             }
             if let pendingRestore {
@@ -647,7 +648,12 @@ public struct BackupView: View {
     }
 
     private func createBackup() {
-        let snapshot = exportSnapshot()
+        let snapshot: BookkeepingSnapshot
+        do { snapshot = try LedgerBackup().capture(exportSnapshot()) }
+        catch {
+            toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true)
+            return
+        }
         let result = BackupService.shared.createBackup(snapshot: snapshot, password: backupPassword)
         switch result {
         case .success(let url):
@@ -714,19 +720,17 @@ public struct BackupView: View {
     }
 
     private func replace(with snapshot: BookkeepingSnapshot) {
-        let current = exportSnapshot()
         do {
+            try snapshot.validateForRestore()
+            let backup = LedgerBackup()
+            let current = try backup.capture(exportSnapshot())
             try BackupService.shared.protect(current, password: restorePassword)
             undoAvailable = true
-            do { try importSnapshot(snapshot) }
-            catch {
-                try importSnapshot(current)
-                throw error
-            }
+            try backup.restore(snapshot, writeLedger: importSnapshot)
             pendingRestore = nil
             restorePassword = ""
             toast = NumiToastMessage(NumiLocalized.string("backup.restore.success", snapshot.transactions.count))
-        } catch { toast = NumiToastMessage(error.localizedDescription, isError: true) }
+        } catch { toast = NumiToastMessage(localizedImportErrorDetail(error), isError: true) }
     }
 
     private func handleRestore(_ result: Result<URL, Error>) {

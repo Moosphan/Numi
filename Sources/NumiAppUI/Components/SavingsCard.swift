@@ -15,7 +15,7 @@ struct SavingsCard: View {
     init(ledger: Ledger, accounts: [Account]) {
         self.ledger = ledger
         self.accounts = accounts
-        _data = AppStorage(wrappedValue: Data(), "savings." + ledger.id.uuidString)
+        _data = AppStorage(wrappedValue: Data(), LedgerBackup.goalKey(ledger.id))
     }
 
     private var target: SavingsTarget? { try? JSONDecoder().decode(SavingsTarget.self, from: data) }

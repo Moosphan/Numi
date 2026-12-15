@@ -45,6 +45,7 @@ public struct SettingsView: View {
     private let ledgerTransactionCounts: [UUID: Int]
     private let exportSnapshot: (() -> BookkeepingSnapshot)?
     private let importSnapshot: ((BookkeepingSnapshot) throws -> Void)?
+    private let csvComparisonRecords: (() -> [NumiCore.Transaction])?
     private let appendTransactions: (([NumiCore.Transaction]) throws -> Void)?
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
@@ -122,6 +123,7 @@ public struct SettingsView: View {
         exportSnapshot: (() -> BookkeepingSnapshot)? = nil,
         importSnapshot: ((BookkeepingSnapshot) throws -> Void)? = nil,
         appendTransactions: (([NumiCore.Transaction]) throws -> Void)? = nil,
+        csvComparisonRecords: (() -> [NumiCore.Transaction])? = nil,
         membershipStatus: MembershipStatus = .free,
         onManageLedgers: @escaping () -> Void = {},
         onCategoryVisibilityChange: @escaping (NumiCore.Category, Bool) -> Void = { _, _ in },
@@ -143,6 +145,7 @@ public struct SettingsView: View {
         self.exportSnapshot = exportSnapshot
         self.importSnapshot = importSnapshot
         self.appendTransactions = appendTransactions
+        self.csvComparisonRecords = csvComparisonRecords
         self.onManageLedgers = onManageLedgers
         self.onCategoryVisibilityChange = onCategoryVisibilityChange
         self.onAccountVisibilityChange = onAccountVisibilityChange
@@ -363,7 +366,7 @@ public struct SettingsView: View {
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.sync")
         case .importExport:
             if let export = exportSnapshot, let importFn = importSnapshot, let appendFn = appendTransactions {
-                NavigationLink { DataManagementView(exportSnapshot: export, importSnapshot: importFn, appendTransactions: appendFn, currentLedgerID: currentLedgerID) } label: { settingsRow(title, icon: "square.and.arrow.up") }
+                NavigationLink { DataManagementView(exportSnapshot: export, importSnapshot: importFn, appendTransactions: appendFn, csvComparisonRecords: csvComparisonRecords, currentLedgerID: currentLedgerID) } label: { settingsRow(title, icon: "square.and.arrow.up") }
                     .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.importExport")
             }
         case .backup:

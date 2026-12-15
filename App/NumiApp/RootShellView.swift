@@ -1013,6 +1013,7 @@ struct RootShellView: View {
                     }
                 },
                 appendTransactions: { transactions in try store.appendTransactions(transactions) },
+                csvComparisonRecords: { store.allTransactions },
                 onManageLedgers: {
                     isManagingLedgers = true
                 },

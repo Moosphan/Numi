@@ -68,7 +68,7 @@ public struct TransactionHomeSection: Identifiable {
 public struct TransactionsHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
-    @AppStorage("record.templates.v2") private var templates = QuickTemplates()
+    @AppStorage(LedgerBackup.templatesKey) private var templates = QuickTemplates()
     @AppStorage("allowance.home") private var showAllowance = true
     private let allowance: MonthlyAllowance?
     private let summary: TransactionSummary

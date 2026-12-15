@@ -4,10 +4,10 @@ import NumiCore
 struct RecordTemplatesView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
-    @AppStorage("record.templatePins") private var pins = RecordPins()
+    @AppStorage(LedgerBackup.pinsKey) private var pins = RecordPins()
 
     @AppStorage("widget.showAmounts") private var showWidgetAmounts = false
-    @AppStorage("record.templates.v2") private var saved = QuickTemplates()
+    @AppStorage(LedgerBackup.templatesKey) private var saved = QuickTemplates()
     @State private var editing: QuickTemplate?
     let ledgerID: UUID?
     let type: TransactionType

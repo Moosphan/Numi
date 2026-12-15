@@ -4,7 +4,7 @@ import NumiCore
 public struct CSVImportReviewSheet: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
-    @AppStorage("wallet.classification") private var rulesData = Data()
+    @AppStorage(LedgerBackup.rulesKey) private var rulesData = Data()
     @State private var account: UUID?
     private var rules: [String: UUID] {
         (try? JSONDecoder().decode([String: UUID].self, from: rulesData)) ?? [:]

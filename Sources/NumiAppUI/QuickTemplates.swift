@@ -1,12 +1,7 @@
 import Foundation
 import NumiCore
 
-struct QuickTemplate: Codable, Identifiable, Equatable {
-    var id: UUID { record.id }
-    let record: NumiCore.Transaction
-    var name: String
-    var fixed = true
-
+extension QuickTemplate {
     func draft(categories: [NumiCore.Category], accounts: [Account]) -> TransactionDraft? {
         guard RecordShortcut.Availability(categories: categories, accounts: accounts).canReuse(record) else { return nil }
         return TransactionDraft(type: record.type, categoryID: record.categoryID,
