@@ -6,9 +6,31 @@ enum PlanNotificationAccess: Equatable {
 }
 
 @MainActor
-protocol PlanNotificationClient: AnyObject {
+enum ReminderClients {
+    static let shared: any PlanNotificationClient & BackupReminderClient = {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let id = env["NUMI_UI_TEST_STORE_ID"], !id.isEmpty {
+            let access: PlanNotificationAccess = switch UserDefaults.standard.string(forKey: "numi.test.notifications") {
+            case "denied": .denied
+            case "undecided": .undecided
+            default: .allowed
+            }
+            return IsolatedPlanNotifications(permission: access)
+        }
+        #endif
+        return SystemPlanNotifications()
+    }()
+}
+
+@MainActor
+protocol NotificationAuthorization: AnyObject {
     func access() async -> PlanNotificationAccess
     func requestAccess() async throws
+}
+
+@MainActor
+protocol PlanNotificationClient: NotificationAuthorization {
     func pending() async -> [PlanReminderID: PlanReminder]
     func delivered() async -> [PlanReminderID: Bool]
     func removePending(_ ids: Set<PlanReminderID>)

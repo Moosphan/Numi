@@ -279,6 +279,7 @@ struct RootShellView: View {
                 }
             }
             checkAutomaticBackup()
+            BackupReminderCenter.shared.refresh()
             refreshPlanReminders(force: true)
         }
     }
@@ -301,6 +302,7 @@ struct RootShellView: View {
         pagesWithNavigation
         .onChange(of: reminderRevision) { _, _ in refreshPlanReminders() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            BackupReminderCenter.shared.refresh()
             refreshPlanReminders(force: true)
         }
         .onChange(of: isLocked || isBlurred) { _, shielded in
@@ -359,6 +361,7 @@ struct RootShellView: View {
             }
 
             refreshPlanReminders(force: true)
+            BackupReminderCenter.shared.refresh()
 
             let shouldLock: Bool
             if let backgroundTime {

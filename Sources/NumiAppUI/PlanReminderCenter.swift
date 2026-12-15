@@ -22,20 +22,7 @@ public enum PlanReminderPreferences {
 /// invalidates that pass and schedules another comparison against the actual queue.
 @MainActor
 public final class PlanReminderCenter: ObservableObject {
-    public static let shared: PlanReminderCenter = {
-        #if DEBUG
-        let env = ProcessInfo.processInfo.environment
-        if let id = env["NUMI_UI_TEST_STORE_ID"], !id.isEmpty {
-            let access: PlanNotificationAccess = switch UserDefaults.standard.string(forKey: "numi.test.notifications") {
-            case "denied": .denied
-            case "undecided": .undecided
-            default: .allowed
-            }
-            return PlanReminderCenter(client: IsolatedPlanNotifications(permission: access), defaults: PlanReminderPreferences.store)
-        }
-        #endif
-        return PlanReminderCenter(client: SystemPlanNotifications(), defaults: PlanReminderPreferences.store)
-    }()
+    public static let shared = PlanReminderCenter(client: ReminderClients.shared, defaults: PlanReminderPreferences.store)
 
     @Published private(set) var access = PlanNotificationAccess.unknown
     @Published private(set) var enabled: Set<PlanReminderID>

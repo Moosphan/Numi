@@ -1,9 +1,4 @@
 import Foundation
-import NumiCore
-
-#if canImport(UserNotifications)
-import UserNotifications
-#endif
 
 public enum BackupReminderSchedulePolicy {
     public static let intervals = [7, 14, 30]
@@ -14,7 +9,9 @@ public enum BackupReminderSchedulePolicy {
     }
 
     static func tomorrow(from now: Date, calendar: Calendar = .current) -> Date? {
-        calendar.date(byAdding: .day, value: 1, to: now).map(triggerDate)
+        guard let nextDay = calendar.date(byAdding: .day, value: 1, to: now) else { return nil }
+        // At 23:59 rounding up would skip the day the user chose.
+        return calendar.dateInterval(of: .minute, for: nextDay)?.start
     }
 
     public static func nextReminderDate(
@@ -45,53 +42,20 @@ public enum BackupReminderPreferencePolicy {
     }
 }
 
+/// Preserve the existing scheduling entry points while serializing writes through the same queue.
+@MainActor
 public enum BackupReminderScheduler {
-    private static let identifier = "backup-reminder"
-
     public static func requestAuthorization() async -> Bool {
-        #if canImport(UserNotifications)
-        do {
-            return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-        } catch {
-            return false
-        }
-        #else
-        return false
-        #endif
+        let client = ReminderClients.shared
+        if await client.access() == .undecided { try? await client.requestAccess() }
+        return await client.access() == .allowed
     }
 
     public static func schedule(lastBackupAt: Date?, intervalDays: Int) async -> Bool {
-        #if canImport(UserNotifications)
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        guard let date = BackupReminderSchedulePolicy.nextReminderDate(
-            lastBackupAt: lastBackupAt,
-            intervalDays: intervalDays
-        ) else { return false }
-        let content = UNMutableNotificationContent()
-        content.title = NumiLocalized.string("backup.reminder.notification.title")
-        content.body = NumiLocalized.string("backup.reminder.notification.body")
-        content.sound = .default
-        let fire = BackupReminderSchedulePolicy.triggerDate(date)
-        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-        do {
-            try await center.add(UNNotificationRequest(
-                identifier: identifier,
-                content: content,
-                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            ))
-            return true
-        } catch {
-            return false
-        }
-        #else
-        return false
-        #endif
+        await BackupReminderCenter.shared.schedule(lastBackupAt: lastBackupAt, intervalDays: intervalDays)
     }
 
     public static func cancel() {
-        #if canImport(UserNotifications)
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
-        #endif
+        BackupReminderCenter.shared.setEnabled(false)
     }
 }

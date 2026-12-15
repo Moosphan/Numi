@@ -427,9 +427,7 @@ public struct BackupView: View {
     @State private var shareURL: ShareableURL?
     @State private var toast: NumiToastMessage?
     @State private var membershipPaywallContext: MembershipPaywallContext?
-    @AppStorage("app.backup.reminder.enabled") private var isBackupReminderEnabled = false
-    @AppStorage("app.backup.reminder.intervalDays") private var backupReminderIntervalDays = 14
-    @AppStorage("app.backup.reminder.lastBackupAt") private var lastBackupTimestamp = 0.0
+    @ObservedObject private var reminders = BackupReminderCenter.shared
 
     public init(
         exportSnapshot: @escaping () -> BookkeepingSnapshot,
@@ -474,14 +472,10 @@ public struct BackupView: View {
             }
         }
         .task { await membership.start() }
-        .onChange(of: backupReminderIntervalDays) { _, _ in
-            guard isBackupReminderEnabled else { return }
-            Task {
-                let schedulingSucceeded = await scheduleBackupReminder()
-                isBackupReminderEnabled = BackupReminderPreferencePolicy.enabledValue(
-                    requestedEnabled: true,
-                    schedulingSucceeded: schedulingSucceeded
-                )
+        .onChange(of: reminders.status) { _, status in
+            if status == .failed || status == .denied {
+                let key = status == .denied ? "backup.reminder.authorization.failed" : "backup.reminder.schedule.failed"
+                toast = NumiToastMessage(NumiLocalized.string(key), isError: true)
             }
         }
         .membershipPaywall(context: $membershipPaywallContext)
@@ -562,7 +556,7 @@ public struct BackupView: View {
                     }
                     Spacer()
                     Toggle(NumiLocalized.string("backup.reminder.enable"), isOn: Binding(
-                        get: { isBackupReminderEnabled },
+                        get: { reminders.enabled },
                         set: { configureBackupReminder($0) }
                     ))
                     .toggleStyle(NumiSwitchStyle(showsLabel: false))
@@ -571,9 +565,9 @@ public struct BackupView: View {
                 .padding(.horizontal, NumiSpacing.s4)
                 .padding(.vertical, 14)
 
-                if isBackupReminderEnabled {
+                if reminders.enabled {
                     NumiInsetDivider(leadingInset: 48)
-                    Picker(NumiLocalized.string("backup.reminder.interval"), selection: $backupReminderIntervalDays) {
+                    Picker(NumiLocalized.string("backup.reminder.interval"), selection: Binding(get: { reminders.days }, set: reminders.setInterval)) {
                         Text(NumiLocalized.string("backup.reminder.interval.7")).tag(7)
                         Text(NumiLocalized.string("backup.reminder.interval.14")).tag(14)
                         Text(NumiLocalized.string("backup.reminder.interval.30")).tag(30)
@@ -691,16 +685,7 @@ public struct BackupView: View {
         let result = BackupService.shared.createBackup(snapshot: snapshot, password: backupPassword)
         switch result {
         case .success(let url):
-            lastBackupTimestamp = Date().timeIntervalSince1970
-            if isBackupReminderEnabled {
-                Task {
-                    let schedulingSucceeded = await scheduleBackupReminder()
-                    isBackupReminderEnabled = BackupReminderPreferencePolicy.enabledValue(
-                        requestedEnabled: true,
-                        schedulingSucceeded: schedulingSucceeded
-                    )
-                }
-            }
+            reminders.manualBackupCreated()
             shareURL = ShareableURL(url: url)
             // 延迟显示 toast，避免与分享面板冲突
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -711,41 +696,12 @@ public struct BackupView: View {
         }
     }
 
-    private func configureBackupReminder(_ isEnabled: Bool) {
-        guard isEnabled else {
-            isBackupReminderEnabled = false
-            BackupReminderScheduler.cancel()
-            return
-        }
+    private func configureBackupReminder(_ requested: Bool) {
+        guard requested else { reminders.setEnabled(false); return }
         switch membership.decision(for: .openEncryptedBackup) {
-        case .granted:
-            Task {
-                guard await BackupReminderScheduler.requestAuthorization() else {
-                    toast = NumiToastMessage(NumiLocalized.string("backup.reminder.authorization.failed"), isError: true)
-                    return
-                }
-                let schedulingSucceeded = await scheduleBackupReminder()
-                isBackupReminderEnabled = BackupReminderPreferencePolicy.enabledValue(
-                    requestedEnabled: true,
-                    schedulingSucceeded: schedulingSucceeded
-                )
-            }
-        case .blocked(let context):
-            membershipPaywallContext = context
+        case .granted: reminders.setEnabled(true)
+        case .blocked(let context): membershipPaywallContext = context
         }
-    }
-
-    private func scheduleBackupReminder() async -> Bool {
-        let lastBackupAt = lastBackupTimestamp > 0 ? Date(timeIntervalSince1970: lastBackupTimestamp) : nil
-        let schedulingSucceeded = await BackupReminderScheduler.schedule(
-            lastBackupAt: lastBackupAt,
-            intervalDays: backupReminderIntervalDays
-        )
-        guard schedulingSucceeded else {
-            toast = NumiToastMessage(NumiLocalized.string("backup.reminder.schedule.failed"), isError: true)
-            return false
-        }
-        return true
     }
 
     private func replace(with snapshot: BookkeepingSnapshot) {

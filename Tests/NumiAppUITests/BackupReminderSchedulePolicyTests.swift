@@ -117,4 +117,13 @@ final class BackupReminderSchedulePolicyTests: XCTestCase {
             XCTAssertEqual(next.timeIntervalSince(now), Double((24 * days - 1) * 3600))
         }
     }
+
+    func testTomorrowAtEndOfDayDoesNotSkipTheNextDay() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 59, second: 58)))
+        let next = try XCTUnwrap(BackupReminderSchedulePolicy.tomorrow(from: now, calendar: calendar))
+        XCTAssertEqual(calendar.component(.day, from: next), 1)
+        XCTAssertEqual(calendar.component(.hour, from: next), 23)
+        XCTAssertEqual(calendar.component(.minute, from: next), 59)
+    }
 }
