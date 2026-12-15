@@ -943,6 +943,10 @@ private struct AddRecordEntryContent: View {
         if draft.type == .transfer {
             return selectedAccount?.id != nil && selectedTargetAccount?.id != nil && selectedAccount?.id != selectedTargetAccount?.id
         }
+        if draft.categoryID != nil {
+            guard let category = selectedCategory, !category.isHidden,
+                  category.kind == (draft.type == .expense ? .expense : .income) else { return false }
+        }
         return selectedAccount?.id != nil
     }
 

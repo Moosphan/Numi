@@ -25,7 +25,7 @@ public struct NumiFloatingActionButton: View {
             }
         }
         .buttonStyle(NumiPressStyle(scale: 0.88))
-        .highPriorityGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
             (quickAction ?? action)()
         })
         .accessibilityAction(named: Text(NumiLocalized.string("record.shortcut.quick"))) { (quickAction ?? action)() }

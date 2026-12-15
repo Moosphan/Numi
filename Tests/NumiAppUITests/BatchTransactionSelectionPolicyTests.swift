@@ -38,6 +38,15 @@ final class BatchTransactionSelectionPolicyTests: XCTestCase {
         )
     }
 
+    func testRejectsStaleIDsAfterPeriodOrLedgerSwitch() {
+        let row = expense(id: UUID())
+        let policy = BatchTransactionSelectionPolicy.self
+        XCTAssertTrue(policy.canApply(ids: [row.id], visible: [row], ledgerID: row.ledgerID))
+        XCTAssertFalse(policy.canApply(ids: [row.id, UUID()], visible: [row], ledgerID: row.ledgerID))
+        XCTAssertFalse(policy.canApply(ids: [row.id], visible: [row], ledgerID: UUID()))
+        XCTAssertFalse(policy.canApply(ids: [], visible: [], ledgerID: row.ledgerID))
+    }
+
     private func expense(id: UUID) -> Transaction {
         transaction(id: id, type: .expense)
     }

@@ -228,6 +228,9 @@ public struct TransactionsHomeView: View {
             batchCategorySheet
                 .presentationDetents([.large])
         }
+        .onChange(of: currentLedger?.id) { _, _ in resetBatchContext() }
+        .onChange(of: periodTitle) { _, _ in resetBatchContext() }
+        .onChange(of: selectedPeriod) { _, _ in resetBatchContext() }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
     }
@@ -910,6 +913,13 @@ public struct TransactionsHomeView: View {
         }
     }
 
+    private func resetBatchContext() {
+        showsBatchUndo = false
+        showsBatchCategoryPicker = false
+        pendingBatchCategory = nil
+        if isBatchEditing { finishBatchEditing() }
+    }
+
     private func finishBatchEditing() {
         withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
             selectedBatchTransactionIDs.removeAll()
@@ -919,6 +929,12 @@ public struct TransactionsHomeView: View {
 
     private func applyBatchCategory(_ category: NumiCore.Category) {
         defer { pendingBatchCategory = nil }
+        guard BatchTransactionSelectionPolicy.canApply(ids: selectedBatchTransactionIDs,
+                visible: selectedBatchTransactions, ledgerID: currentLedger?.id),
+              batchCategories.contains(where: { $0.id == category.id }) else {
+            resetBatchContext()
+            return
+        }
         guard onBatchCategory(selectedBatchTransactionIDs, category.id) else { return }
         finishBatchEditing()
         showBatchUndo()
