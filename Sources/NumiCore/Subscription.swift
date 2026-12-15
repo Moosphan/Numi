@@ -67,6 +67,9 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
     public var categoryID: UUID?
     public var accountID: UUID?
     public var nextBillingDate: Date
+    /// Only needed while the next occurrence is clipped by a short month.
+    /// A missing value (including older backups) uses the known next date.
+    public var originalBillingDay: Int?
     public var isEnabled: Bool
     public var note: String
 
@@ -96,6 +99,38 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
         self.note = note
     }
 
+    public func billingDay(in calendar: Calendar = .current) -> Int? {
+        switch cycle {
+        case .monthly, .quarterly, .yearly: break
+        case .custom where customInterval?.unit == .month || customInterval?.unit == .year: break
+        default: return nil
+        }
+        let day = calendar.component(.day, from: nextBillingDate)
+        guard let originalBillingDay, originalBillingDay > day, originalBillingDay <= 31,
+              calendar.range(of: .day, in: .month, for: nextBillingDate)?.last == day else { return day }
+        return originalBillingDay
+    }
+
+    private func advance(_ date: Date, by component: Calendar.Component, value: Int, calendar: Calendar) -> Date {
+        guard let target = calendar.date(byAdding: component, value: value, to: date),
+              let last = calendar.range(of: .day, in: .month, for: target)?.last,
+              let preferred = billingDay(in: calendar) else { return date }
+        let delta = min(preferred, last) - calendar.component(.day, from: target)
+        return calendar.date(byAdding: .day, value: delta, to: target) ?? date
+    }
+
+    /// Move both fields together, including when a payment is skipped or linked.
+    public func advanced(calendar: Calendar = .current) -> Subscription? {
+        let next = nextBillingDateAfter(nextBillingDate, calendar: calendar)
+        guard next > nextBillingDate else { return nil }
+        var updated = self
+        updated.nextBillingDate = next
+        updated.originalBillingDay = billingDay(in: calendar).flatMap {
+            $0 > calendar.component(.day, from: next) ? $0 : nil
+        }
+        return updated
+    }
+
     /// 计算下次扣费日期
     public func nextBillingDateAfter(_ date: Date, calendar: Calendar = .current) -> Date {
         switch cycle {
@@ -104,23 +139,38 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
             guard let followingDay = calendar.date(byAdding: .day, value: 1, to: date) else { return date }
             return Self.weekdayDate(onOrAfter: followingDay, calendar: calendar)
         case .weekly: return calendar.date(byAdding: .weekOfYear, value: 1, to: date) ?? date
-        case .monthly: return calendar.date(byAdding: .month, value: 1, to: date) ?? date
+        case .monthly: return advance(date, by: .month, value: 1, calendar: calendar)
         case .monthlyFirstWeekday:
             guard let followingMonth = calendar.date(byAdding: .month, value: 1, to: date) else { return date }
             return Self.firstWeekdayDate(containing: followingMonth, calendar: calendar)
         case .monthEnd:
             guard let followingMonth = calendar.date(byAdding: .month, value: 1, to: date) else { return date }
             return Self.monthEndDate(containing: followingMonth, calendar: calendar)
-        case .quarterly: return calendar.date(byAdding: .month, value: 3, to: date) ?? date
-        case .yearly: return calendar.date(byAdding: .year, value: 1, to: date) ?? date
+        case .quarterly: return advance(date, by: .month, value: 3, calendar: calendar)
+        case .yearly: return advance(date, by: .year, value: 1, calendar: calendar)
         case .custom:
             guard let customInterval, customInterval.value > 0 else { return date }
             switch customInterval.unit {
             case .day: return calendar.date(byAdding: .day, value: customInterval.value, to: date) ?? date
             case .week: return calendar.date(byAdding: .weekOfYear, value: customInterval.value, to: date) ?? date
-            case .month: return calendar.date(byAdding: .month, value: customInterval.value, to: date) ?? date
-            case .year: return calendar.date(byAdding: .year, value: customInterval.value, to: date) ?? date
+            case .month: return advance(date, by: .month, value: customInterval.value, calendar: calendar)
+            case .year: return advance(date, by: .year, value: customInterval.value, calendar: calendar)
             }
+        }
+    }
+
+    /// Only align new selections. Opening an existing subscription must not move its due date.
+    public static func firstBillingDate(onOrAfter selection: Date, cycle: SubscriptionCycle,
+                                        calendar: Calendar = .current) -> Date {
+        switch cycle {
+        case .monthlyFirstWeekday:
+            let first = firstWeekdayDate(containing: selection, calendar: calendar)
+            if first >= calendar.startOfDay(for: selection) { return first }
+            guard let next = calendar.date(byAdding: .month, value: 1, to: first) else { return selection }
+            return firstWeekdayDate(containing: next, calendar: calendar)
+        case .weekdays: return weekdayDate(onOrAfter: selection, calendar: calendar)
+        case .monthEnd: return monthEndDate(containing: selection, calendar: calendar)
+        default: return selection
         }
     }
 
