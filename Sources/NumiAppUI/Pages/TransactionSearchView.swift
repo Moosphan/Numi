@@ -91,22 +91,24 @@ public struct TransactionSearchView: View {
                         .listRowBackground(Color.clear)
                 } else {
                     ForEach(matches.prefix(visibleCount)) { row in
-                        NumiRecordRow(
-                            transaction: row.transaction,
-                            categoryName: resolvedCategoryName(for: row),
-                            iconName: resolvedIconName(for: row),
-                            subtitle: resolvedSubtitle(for: row),
-                            style: .card, showsDate: true
-                        )
-                        .contentShape(Rectangle())
+                        Button {
+                            isSearchFocused = false
+                            onSelect(row.transaction)
+                        } label: {
+                            NumiRecordRow(
+                                transaction: row.transaction,
+                                categoryName: resolvedCategoryName(for: row),
+                                iconName: resolvedIconName(for: row),
+                                subtitle: resolvedSubtitle(for: row),
+                                style: .card, showsDate: true
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(NumiPressStyle())
                         .onAppear {
                             if visibleCount < matches.count, row.id == matches[visibleCount - 1].id {
                                 visibleCount += 60
                             }
-                        }
-                        .accessibilityAddTraits(.isButton)
-                        .onTapGesture {
-                            onSelect(row.transaction)
                         }
                         .accessibilityIdentifier("search.record.\(row.transaction.id.uuidString)")
                         .listRowInsets(EdgeInsets(top: 0, leading: NumiSpacing.s5, bottom: NumiSpacing.s3, trailing: NumiSpacing.s5))

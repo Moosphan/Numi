@@ -1194,7 +1194,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         context.insert(transaction)
         try applyBalanceEffect(type: type, amount: amount, accountID: accountID, targetAccountID: targetAccountID)
         try save()
-        objectWillChange.send()
+        changeRevision += 1
         return transaction.domainModel
     }
 
@@ -1283,7 +1283,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 : (convertedAmountAtRecord ?? oldDomain.convertedAmountAtRecord)
         )
 
-        if !transaction.isSoftDeleted {
+        let balanceChanged = oldDomain.type != type || oldDomain.amount != amount
+            || oldDomain.accountID != accountID || oldDomain.targetAccountID != targetAccountID
+        if !transaction.isSoftDeleted && balanceChanged {
             try updateBalances(reversing: oldDomain, applying: updatedDomain)
         }
 
@@ -1299,8 +1301,13 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         transaction.refundOfTransactionID = updatedDomain.refundOfTransactionID
         transaction.convertedAmountMinorUnits = updatedDomain.convertedAmountAtRecord?.minorUnits
         transaction.convertedCurrencyCode = updatedDomain.convertedAmountAtRecord?.currencyCode
-        try save()
-        objectWillChange.send()
+        do {
+            try save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        changeRevision += 1
         return transaction.domainModel
     }
 
@@ -1390,7 +1397,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         try updateBalances(reversing: transaction.domainModel, applying: nil)
         transaction.isSoftDeleted = true
         try save()
-        objectWillChange.send()
+        changeRevision += 1
     }
 
     public func restoreTransaction(id: UUID) throws {
@@ -1398,7 +1405,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         try updateBalances(reversing: nil, applying: transaction.domainModel)
         transaction.isSoftDeleted = false
         try save()
-        objectWillChange.send()
+        changeRevision += 1
     }
 
     @discardableResult

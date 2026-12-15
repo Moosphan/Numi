@@ -20,17 +20,26 @@ public struct EditRecordView: View {
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
     private let transaction: NumiCore.Transaction
-    private let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Void
+    public typealias SaveAction = (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) throws -> Void
+    public enum SaveError: Error { case changed }
+    private let onSave: SaveAction
+    private let onCancel: (() -> Void)?
+    @State private var confirmingDiscard = false
+    @State private var saveError: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         transaction: NumiCore.Transaction,
         categories: [NumiCore.Category],
         accounts: [Account],
-        onSave: @escaping (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Void
+        onCancel: (() -> Void)? = nil,
+        onSave: @escaping SaveAction
     ) {
         self.transaction = transaction
         self.categories = categories
         self.accounts = accounts
+        self.onCancel = onCancel
         self.onSave = onSave
         _selectedType = State(initialValue: transaction.type)
         _selectedCategoryID = State(initialValue: transaction.categoryID)
@@ -46,11 +55,11 @@ public struct EditRecordView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: NumiSpacing.s5) {
+                VStack(spacing: NumiSpacing.s3) {
                     typeCard
                     amountCard
                 }
-                .padding(NumiSpacing.s5)
+                .padding(NumiSpacing.s4)
                 .padding(.bottom, 24)
             }
             .accessibilityIdentifier("page.editRecord")
@@ -59,31 +68,36 @@ public struct EditRecordView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(NumiLocalized.string("common.cancel")) {
-                        dismiss()
+                        isNoteFocused = false
+                        if hasChanges { confirmingDiscard = true } else { cancel() }
+                    }
+                    .accessibilityIdentifier("action.cancelRecordEdit")
+                    .confirmationDialog(NumiLocalized.string("edit.discard.title"),
+                                        isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                        Button(NumiLocalized.string("edit.discard.action"), role: .destructive, action: cancel)
+                        Button(NumiLocalized.string("edit.discard.keep"), role: .cancel) {}
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("common.save")) {
-                        save()
-                    }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("action.submitRecord")
+                    saveButton
+                        .accessibilityIdentifier("action.submitRecord")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Button(NumiLocalized.string( "common.collapse")) {
                         isNoteFocused = false
                     }
                     Spacer()
-                    Button(NumiLocalized.string("common.save")) {
-                        saveAndDismiss()
-                    }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("action.keyboardSubmitRecord")
+                    saveButton
+                        .accessibilityIdentifier("action.keyboardSubmitRecord")
                 }
             }
-            .onAppear {
-                ensureSelectedCategory()
-                ensureSelectedAccounts()
+            .scrollDismissesKeyboard(.interactively)
+            .alert(NumiLocalized.string("record.edit"), isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) {
+                Button(NumiLocalized.string("common.confirm")) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
             }
             .onChange(of: selectedType) { _, _ in
                 ensureSelectedCategory()
@@ -104,10 +118,19 @@ public struct EditRecordView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
         }
+        .interactiveDismissDisabled(hasChanges)
+    }
+
+    private var saveButton: some View {
+        let enabled = canSave
+        return Button(NumiLocalized.string("common.save"), action: save)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.45)
+            .animation(NumiMotion.press(reduce: reduceMotion), value: enabled)
     }
 
     private var typeCard: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s4) {
+        VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             NumiTabs(selection: $selectedType, values: [.expense, .income, .transfer], prefix: "transactionType.") {
                 NumiLocalized.string("record." + $0.rawValue)
             }.accessibilityElement(children: .contain)
@@ -134,8 +157,9 @@ public struct EditRecordView: View {
                 categoryPickerRow
             }
         }
-        .padding(NumiSpacing.s4)
+        .padding(NumiSpacing.s3)
         .numiCard()
+        .animation(NumiMotion.tab(reduce: reduceMotion), value: selectedType)
     }
 
     private var categoryPickerRow: some View {
@@ -220,7 +244,7 @@ public struct EditRecordView: View {
                         .font(NumiFont.amountLarge)
                         .foregroundStyle(NumiColor.textPrimary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.58)
+                        .minimumScaleFactor(0.35)
                         .accessibilityIdentifier("edit.amountDisplay")
                     NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
                         .foregroundStyle(NumiColor.textTertiary)
@@ -233,9 +257,11 @@ public struct EditRecordView: View {
     }
 
     private var inlineMetaBar: some View {
-        VStack(spacing: NumiSpacing.s2) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(spacing: NumiSpacing.s2) {
             if selectedType == .transfer {
-                HStack(spacing: NumiSpacing.s2) {
+                layout {
                     inlineAccountMenu(
                         title: NumiLocalized.string( "record.transfer.from"),
                         selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string( "empty.no.selection"),
@@ -251,22 +277,19 @@ public struct EditRecordView: View {
                         selectedID: $selectedTargetAccountID
                     )
                 }
-                inlineNoteField
             } else {
-                HStack(spacing: NumiSpacing.s2) {
-                    inlineAccountMenu(
-                        title: NumiLocalized.string( "record.account"),
-                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string( "empty.no.selection"),
-                        accessibilityIdentifier: "picker.editRecordAccount",
-                        accounts: visibleAccounts,
-                        selectedID: $selectedAccountID
-                    )
-                    inlineNoteField
-                }
+                inlineAccountMenu(
+                    title: NumiLocalized.string("record.account"),
+                    selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string("empty.no.selection"),
+                    accessibilityIdentifier: "picker.editRecordAccount",
+                    accounts: visibleAccounts,
+                    selectedID: $selectedAccountID
+                )
             }
+            inlineNoteField
 
-            if visibleAccounts.isEmpty {
-                Label(NumiLocalized.string("record.account.currency.unavailable"), picnicSymbol: "exclamationmark.circle.fill")
+            if let selectionError {
+                Label(selectionError, picnicSymbol: "exclamationmark.circle.fill")
                     .font(NumiFont.footnote)
                     .foregroundStyle(NumiColor.negativeText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,13 +321,14 @@ public struct EditRecordView: View {
     private var visibleCategories: [NumiCore.Category] {
         guard selectedType != .transfer else { return [] }
         return categories
-            .filter { $0.kind == (selectedType == .income ? .income : .expense) && !$0.isHidden }
+            .filter { $0.kind == (selectedType == .income ? .income : .expense)
+                && (!$0.isHidden || $0.id == transaction.categoryID) }
             .sorted { $0.sortOrder < $1.sortOrder }
     }
 
     private var visibleAccounts: [Account] {
         TransactionAccountCurrencyPolicy.compatibleAccounts(accounts, currencyCode: selectedCurrencyCode)
-            .filter { !$0.isHidden }
+            .filter { !$0.isHidden || $0.id == transaction.accountID || $0.id == transaction.targetAccountID }
     }
 
     private var targetAccounts: [Account] {
@@ -312,15 +336,15 @@ public struct EditRecordView: View {
     }
 
     private var selectedCategory: NumiCore.Category? {
-        visibleCategories.first { $0.id == selectedCategoryID } ?? visibleCategories.first
+        visibleCategories.first { $0.id == selectedCategoryID }
     }
 
     private var selectedAccount: Account? {
-        visibleAccounts.first { $0.id == selectedAccountID } ?? visibleAccounts.first
+        visibleAccounts.first { $0.id == selectedAccountID }
     }
 
     private var selectedTargetAccount: Account? {
-        targetAccounts.first { $0.id == selectedTargetAccountID } ?? targetAccounts.first
+        targetAccounts.first { $0.id == selectedTargetAccountID }
     }
 
     private var currencyOptions: [NumiCurrencyOption] {
@@ -355,12 +379,32 @@ public struct EditRecordView: View {
         return "custom"
     }
 
+    private var keepsUncategorized: Bool {
+        selectedType == transaction.type && transaction.categoryID == nil && selectedCategoryID == nil
+    }
+
+    private var selectionError: String? {
+        if visibleAccounts.isEmpty { return NumiLocalized.string("record.account.currency.unavailable") }
+        if selectedType == .transfer && targetAccounts.isEmpty { return NumiLocalized.string("edit.transfer.missing") }
+        if selectedAccount == nil || (selectedType != .transfer && selectedCategory == nil && !keepsUncategorized) {
+            return NumiLocalized.string("edit.missing.selection")
+        }
+        return nil
+    }
+
+    private var hasChanges: Bool {
+        transaction.type != selectedType || transaction.categoryID != selectedCategoryID
+            || transaction.accountID != selectedAccountID || transaction.targetAccountID != selectedTargetAccountID
+            || transaction.occurredAt != selectedDate || transaction.note != note
+            || transaction.amount != (try? inputState.money())
+    }
+
     private var canSave: Bool {
-        guard let money = try? inputState.money(), money.minorUnits > 0 else { return false }
+        guard hasChanges, let money = try? inputState.money(), money.minorUnits > 0 else { return false }
         if selectedType == .transfer {
             return selectedAccount?.id != nil && selectedAccount?.id != selectedTargetAccount?.id && selectedTargetAccount?.id != nil
         }
-        return selectedCategory != nil && selectedAccount != nil
+        return (selectedCategory != nil || keepsUncategorized) && selectedAccount != nil
     }
 
     private func ensureSelectedCategory() {
@@ -368,7 +412,9 @@ public struct EditRecordView: View {
             selectedCategoryID = nil
             return
         }
-        if selectedCategory == nil {
+        if selectedType == transaction.type {
+            selectedCategoryID = transaction.categoryID
+        } else if selectedCategory == nil {
             selectedCategoryID = visibleCategories.first?.id
         }
     }
@@ -382,29 +428,26 @@ public struct EditRecordView: View {
             return
         }
         if !targetAccounts.contains(where: { $0.id == selectedTargetAccountID }) {
-            selectedTargetAccountID = targetAccounts.first?.id
+            selectedTargetAccountID = targetAccounts.first { $0.id == transaction.targetAccountID }?.id ?? targetAccounts.first?.id
         }
     }
 
     private func save() {
         isNoteFocused = false
         guard canSave, let money = try? inputState.money() else { return }
-        onSave(
-            selectedType,
-            money,
-            selectedCategory,
-            selectedAccount,
-            selectedTargetAccount,
-            selectedDate,
-            note.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
+        do {
+            let savedNote = note == transaction.note ? note : note.trimmingCharacters(in: .whitespacesAndNewlines)
+            try onSave(selectedType, money, selectedCategory, selectedAccount, selectedTargetAccount, selectedDate, savedNote)
+            dismiss()
+        } catch SaveError.changed {
+            saveError = NumiLocalized.string("edit.stale")
+        } catch {
+            saveError = NumiLocalized.string("error.record.save.failed")
+        }
     }
 
-    private func saveAndDismiss() {
-        save()
-        if canSave {
-            dismiss()
-        }
+    private func cancel() {
+        if let onCancel { onCancel() } else { dismiss() }
     }
 
     private var datePickerSheet: some View {
@@ -435,6 +478,7 @@ public struct EditRecordView: View {
     }
 
     private func mergedDate(_ newDate: Date, keepingTimeFrom originalDate: Date) -> Date {
+        if Calendar.current.isDate(newDate, inSameDayAs: originalDate) { return originalDate }
         let newDay = Calendar.current.dateComponents([.year, .month, .day], from: newDate)
         let originalTime = Calendar.current.dateComponents([.hour, .minute, .second], from: originalDate)
         var merged = DateComponents()
@@ -459,12 +503,14 @@ public struct EditRecordView: View {
                 Button {
                     selectedID.wrappedValue = account.id
                 } label: {
-                    Label(account.localizedDisplayName, picnicSymbol: "circle")
+                    Label(account.localizedDisplayName, picnicSymbol: account.type.picnicSymbol)
                 }
                 .accessibilityIdentifier("account.\(account.id.uuidString)")
             }
         } label: {
             HStack(spacing: 6) {
+                NumiSymbol(systemName: accounts.first(where: { $0.id == selectedID.wrappedValue })?.type.picnicSymbol ?? "wallet.pass", size: 20)
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(NumiFont.bodySmall)
                     .foregroundStyle(NumiColor.textSecondary)
@@ -477,11 +523,11 @@ public struct EditRecordView: View {
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 42)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(NumiPaper())
         }
         .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
-        .accessibilityValue("style.neutral")
+        .accessibilityValue(selectedName)
     }
 }

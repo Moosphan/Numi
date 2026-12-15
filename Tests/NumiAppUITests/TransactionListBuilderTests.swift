@@ -64,3 +64,58 @@ final class TransactionListBuilderTests: XCTestCase {
         XCTAssertEqual(builder.searchRows(records, ledgerID: ledger).map(\.id), [records[0].id, records[1].id, records[3].id])
     }
 }
+
+extension TransactionListBuilderTests {
+    func testLocalEditUpdatesLabelsAndOrderAndRejectsUnknownSource() async throws {
+        let ledger = UUID()
+        let cash = Account(name: "Cash", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let card = Account(name: "Card", type: .creditCard, balance: .zero(currencyCode: "CNY"))
+        let builder = TransactionListBuilder(categories: [], accounts: [cash, card])
+        let amount = Money(minorUnits: 320, currencyCode: "CNY")
+        func record(_ time: Double, id: UUID = UUID(), in book: UUID? = nil, transfer: Bool = false) -> NumiCore.Transaction {
+            .init(id: id, type: transfer ? .transfer : .expense, amount: amount,
+                  occurredAt: Date(timeIntervalSince1970: time), accountID: cash.id,
+                  targetAccountID: transfer ? card.id : nil, ledgerID: book ?? ledger, note: "Receipt")
+        }
+        let records = [record(3), record(2), record(2), record(1)]
+        let original = records[1]
+        let rows = try await builder.prepareSearchRows(records)
+        let transfer = record(2, id: original.id, transfer: true)
+        let updated = try await builder.applyingEdit(transfer, to: rows)
+        XCTAssertEqual(updated?.map(\.id), records.map(\.id))
+        XCTAssertEqual(updated?[1].fallbackSubtitle, "\(cash.localizedDisplayName) -> \(card.localizedDisplayName)")
+        XCTAssertEqual(updated?[1].transaction, transfer)
+        XCTAssertEqual(rows[1].transaction, original)
+        let earlier = try await builder.applyingEdit(record(0, id: original.id), to: rows)
+        XCTAssertEqual(earlier?.last?.id, original.id)
+        let later = try await builder.applyingEdit(record(4, id: original.id), to: rows)
+        XCTAssertEqual(later?.first?.id, original.id)
+        let missing = try await builder.applyingEdit(record(4), to: rows)
+        let other = try await builder.applyingEdit(record(4, id: original.id, in: UUID()), to: rows)
+        XCTAssertNil(missing)
+        XCTAssertNil(other)
+    }
+
+    func testSingleEditInFiftyThousandRows() async throws {
+        let ledger = UUID()
+        let amount = Money(minorUnits: 500, currencyCode: "JPY")
+        let records = (1...50_000).map { index in
+            NumiCore.Transaction(type: .expense, amount: amount,
+                                 occurredAt: Date(timeIntervalSince1970: -Double(index)), ledgerID: ledger)
+        }
+        let builder = TransactionListBuilder(categories: [], accounts: [])
+        let rows = try await builder.prepareSearchRows(records)
+        let previous = records[40_000]
+        let edit = NumiCore.Transaction(id: previous.id, type: .expense, amount: amount,
+                                        occurredAt: previous.occurredAt, ledgerID: ledger, note: "New note")
+        let start = ContinuousClock.now
+        let patched = try await builder.applyingEdit(edit, to: rows)
+        let patchedAt = ContinuousClock.now
+        var replacement = records
+        replacement[40_000] = edit
+        let rebuild = ContinuousClock.now
+        let full = try await builder.prepareSearchRows(replacement)
+        print("50k edit: patch \(patchedAt - start), full rebuild \(ContinuousClock.now - rebuild)")
+        XCTAssertEqual(patched, full)
+    }
+}

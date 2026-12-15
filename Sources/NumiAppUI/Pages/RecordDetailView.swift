@@ -4,6 +4,7 @@ import NumiCore
 public struct RecordDetailView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let transaction: NumiCore.Transaction
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
@@ -33,11 +34,22 @@ public struct RecordDetailView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                    amountCard
+                VStack(alignment: .leading, spacing: 0) {
+                    amountHeader
+                    Canvas { context, size in
+                        var line = Path()
+                        line.move(to: CGPoint(x: 0, y: 0.5))
+                        line.addLine(to: CGPoint(x: size.width, y: 0.5))
+                        context.stroke(line, with: .color(NumiColor.strongStroke),
+                                       style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+                    }
+                    .frame(height: 1)
+                        .padding(.horizontal, NumiSpacing.s4)
+                        .accessibilityHidden(true)
                     detailRows
                 }
-                .padding(NumiSpacing.s5)
+                .numiCard()
+                .padding(NumiSpacing.s4)
             }
             .accessibilityIdentifier("page.recordDetail")
             .background(NumiColor.surfacePage)
@@ -48,8 +60,15 @@ public struct RecordDetailView: View {
                         .accessibilityIdentifier("action.closeRecordDetail")
                 }
                 ToolbarItem {
-                    Button(NumiLocalized.string("common.edit"), action: onEdit)
-                        .accessibilityIdentifier("action.editRecord")
+                    Button(action: onEdit) {
+                        HStack(spacing: 5) {
+                            NumiSymbol(systemName: "pencil", size: 19)
+                            Text(NumiLocalized.string("common.edit"))
+                        }
+                        .font(NumiFont.body)
+                    }
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityIdentifier("action.editRecord")
                 }
             }
             #if os(iOS)
@@ -58,87 +77,110 @@ public struct RecordDetailView: View {
         }
     }
 
-    private var amountCard: some View {
-        VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-            HStack(spacing: NumiSpacing.s3) {
-                CategoryIconView(iconName: resolvedIconName, size: 56)
-                    .background(NumiColor.surfaceCardSubtle)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-
-                VStack(alignment: .leading, spacing: NumiSpacing.s1) {
+    private var amountHeader: some View {
+        let amount = privacyAmountDisplayPolicy.display(transaction.amount)
+        let stacked = typeSize.isAccessibilitySize || amount.count > 13
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                             : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            CategoryIconView(iconName: resolvedIconName, size: stacked ? 44 : 62)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
                     Text(resolvedCategoryName)
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(NumiColor.textPrimary)
-                    Text(typeText)
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textTertiary)
+                    if transaction.type != .transfer {
+                        Text(NumiLocalized.string("record." + transaction.type.rawValue))
+                            .font(NumiFont.footnote)
+                            .foregroundStyle(NumiColor.textPrimary)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(NumiPaper(fill: NumiColor.tabMark, radius: 8))
+                    }
+                    Spacer(minLength: 0)
+                    Text(transaction.amount.currencyCode)
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
                 }
+                Text(amount)
+                    .font(NumiFont.amountLarge.monospacedDigit())
+                    .foregroundStyle(transaction.type == .income ? NumiColor.incomeText : NumiColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.35)
+                    .accessibilityIdentifier("detail.amount")
             }
-
-            Text(privacyAmountDisplayPolicy.display(transaction.amount))
-                .font(NumiFont.amountLarge.monospacedDigit())
-                .foregroundStyle(amountColor)
-                .accessibilityIdentifier("detail.amount")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(NumiSpacing.s5)
-        .numiCard()
+        .padding(NumiSpacing.s4)
+        .background(NumiColor.surfaceCardSubtle)
     }
 
     private var detailRows: some View {
         VStack(spacing: 0) {
-            detailRow(title: NumiLocalized.string( transaction.type == .transfer ? "recordDetail.accountFlow" : "record.account"), value: accountText)
-            detailRow(title: NumiLocalized.string( "record.date"), value: dateText)
-            if let convertedAmountAtRecord = transaction.convertedAmountAtRecord {
-                detailRow(
-                    title: NumiLocalized.string("record.converted.amount"),
-                    value: privacyAmountDisplayPolicy.display(convertedAmountAtRecord)
-                )
+            accountRow(transaction.accountID, title: transaction.type == .transfer ? "record.transfer.from" : "record.account")
+            if transaction.type == .transfer {
+                accountRow(transaction.targetAccountID, title: "record.transfer.to")
             }
-            detailRow(title: NumiLocalized.string( "record.note"), value: transaction.note.isEmpty ? NumiLocalized.string( "common.none") : transaction.note)
+            detailRow("record.date", icon: "calendar") {
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    if let relativeDay {
+                        Text(relativeDay).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+                    }
+                    Text(transaction.occurredAt.numiFormatted(.dateTime.year().month().day().hour().minute()))
+                        .accessibilityIdentifier("detail.dateTime")
+                }
+            }
+            if let converted = transaction.convertedAmountAtRecord {
+                detailRow("record.converted.amount", icon: "centsign.circle") {
+                    Text(privacyAmountDisplayPolicy.display(converted))
+                        .accessibilityIdentifier("detail.convertedAmount")
+                }
+            }
+            detailRow("record.note", icon: "square.and.pencil", stacked: transaction.note.count > 12) {
+                Text(transaction.note.isEmpty ? NumiLocalized.string("common.none") : transaction.note)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(transaction.note.isEmpty ? NumiColor.textTertiary : NumiColor.textPrimary)
+            }
         }
-        .numiCard()
+        .padding(.horizontal, NumiSpacing.s4)
+        .padding(.vertical, NumiSpacing.s2)
     }
 
-    private func detailRow(title: String, value: String) -> some View {
-        HStack {
-            Text(title)
+    private var relativeDay: String? {
+        let calendar = Calendar.current
+        let date = transaction.occurredAt
+        guard calendar.isDateInToday(date) || calendar.isDateInYesterday(date) else { return nil }
+        return NumiDatePickerRow.displayText(for: date, calendar: calendar)
+    }
+
+    private func accountRow(_ id: UUID?, title: String) -> some View {
+        let account = accounts.first { $0.id == id }
+        return detailRow(title, icon: account?.type.picnicSymbol ?? "wallet.pass") {
+            Text(account?.localizedDisplayName ?? NumiLocalized.string("empty.no.selection"))
+        }
+    }
+
+    private func detailRow<Value: View>(
+        _ title: String, icon: String, stacked: Bool = false, @ViewBuilder value: () -> Value
+    ) -> some View {
+        let vertical = stacked || typeSize.isAccessibilitySize
+        let layout = vertical ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                              : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            HStack(spacing: 8) {
+                NumiSymbol(systemName: icon, size: 22).accessibilityHidden(true)
+                Text(NumiLocalized.string(title))
+                    .font(NumiFont.bodySmall)
+                    .foregroundStyle(NumiColor.textSecondary)
+            }
+            .fixedSize(horizontal: !vertical, vertical: true)
+            if !vertical { Spacer(minLength: 0) }
+            value()
                 .font(NumiFont.body)
-                .foregroundStyle(NumiColor.textSecondary)
-            Spacer()
-            Text(value)
-                .font(NumiFont.bodyStrong)
                 .foregroundStyle(NumiColor.textPrimary)
-                .multilineTextAlignment(.trailing)
+                .multilineTextAlignment(vertical ? .leading : .trailing)
         }
-        .padding(NumiSpacing.s4)
-    }
-
-    private var typeText: String {
-        switch transaction.type {
-        case .expense: NumiLocalized.string( "record.expense")
-        case .income: NumiLocalized.string( "record.income")
-        case .transfer: NumiLocalized.string( "record.transfer")
-        }
-    }
-
-    private var amountColor: Color {
-        NumiColor.textPrimary
-    }
-
-    private var dateText: String {
-        NumiDatePickerRow.displayText(for: transaction.occurredAt)
-    }
-
-    private var accountText: String {
-        guard transaction.type == .transfer else {
-            return RuntimeLocalizedDisplay.accountName(for: transaction.accountID, accounts: accounts)
-        }
-        return RuntimeLocalizedDisplay.transferAccountFlowText(
-            sourceAccountID: transaction.accountID,
-            targetAccountID: transaction.targetAccountID,
-            accounts: accounts
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 11)
     }
 
     private var resolvedCategoryName: String {

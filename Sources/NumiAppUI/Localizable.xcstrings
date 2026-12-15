@@ -1,6 +1,60 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "edit.discard.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "放弃这次修改？" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Discard your changes?" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "放棄這次修改？" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "変更を破棄しますか？" } }
+      }
+    },
+    "edit.discard.action": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "放弃修改" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Discard changes" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "放棄修改" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "変更を破棄" } }
+      }
+    },
+    "edit.discard.keep": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "继续编辑" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Keep editing" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "繼續編輯" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "編集を続ける" } }
+      }
+    },
+    "edit.transfer.missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "转账需要两个不同的同币种账户" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Transfers need two different accounts in the same currency." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "轉帳需要兩個不同的同幣別帳戶" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "振替には同じ通貨の異なる口座が2つ必要です" } }
+      }
+    },
+    "edit.stale": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这笔账单已变更或删除，请关闭后重新查看。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "This transaction has changed or been deleted. Close and reopen it to review." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這筆帳目已變更或刪除，請關閉後重新查看。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "取引が変更または削除されました。閉じてから再度確認してください。" } }
+      }
+    },
+    "edit.missing.selection": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请选择可用的账户和分类" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Choose an available account and category." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請選擇可用的帳戶和分類" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "使用できる口座とカテゴリを選んでください" } }
+      }
+    },
     "search.results.count": {
       "extractionState": "manual",
       "localizations": {

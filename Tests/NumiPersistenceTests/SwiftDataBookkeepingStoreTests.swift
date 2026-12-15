@@ -1537,3 +1537,42 @@ extension SwiftDataBookkeepingStoreTests {
         XCTAssertEqual(store.visibleTransaction(id: deleted.id)?.id, deleted.id)
     }
 }
+
+extension SwiftDataBookkeepingStoreTests {
+    @MainActor
+    func testSingleRecordChangesRefreshHistoryAndPreserveCapturedConversion() async throws {
+        let store = try SwiftDataBookkeepingStore(inMemory: true)
+        let ledger = try store.createLedger(name: "Home", currencyCode: "CNY")
+        let cash = try store.createAccount(name: "Cash", type: .cash, balance: .zero(currencyCode: "USD"))
+        let amount = Money(minorUnits: 500, currencyCode: "USD")
+        let captured = Money(minorUnits: 3521, currencyCode: "CNY")
+        let initial = store.changeRevision
+        let record = try store.createTransaction(type: .expense, amount: amount, categoryID: nil, accountID: cash.id,
+                                                 ledgerID: ledger.id, note: "Tea", convertedAmountAtRecord: captured)
+        XCTAssertEqual(store.changeRevision, initial + 1)
+        let balance = store.accounts.first?.balance
+        let updated = try store.updateTransaction(id: record.id, type: record.type, amount: record.amount,
+                                                  categoryID: nil, accountID: cash.id, note: "Coffee")
+        XCTAssertEqual(store.changeRevision, initial + 2)
+        XCTAssertEqual(store.accounts.first?.balance, balance)
+        XCTAssertEqual(updated.convertedAmountAtRecord, captured)
+        let afterEdit = try await store.transactionHistory(for: ledger.id)
+        XCTAssertEqual(afterEdit, [updated])
+
+        XCTAssertThrowsError(try store.updateTransaction(id: record.id, type: .expense, amount: amount,
+                                                         categoryID: nil, accountID: UUID(), note: "Invalid"))
+        XCTAssertEqual(store.changeRevision, initial + 2)
+        XCTAssertEqual(store.visibleTransaction(id: record.id), updated)
+        try store.softDeleteTransaction(id: record.id)
+        try store.softDeleteTransaction(id: record.id)
+        XCTAssertEqual(store.changeRevision, initial + 3)
+        let deleted = try await store.transactionHistory(for: ledger.id)
+        XCTAssertTrue(deleted.isEmpty)
+        try store.restoreTransaction(id: record.id)
+        try store.restoreTransaction(id: record.id)
+        XCTAssertEqual(store.changeRevision, initial + 4)
+        let restored = try await store.transactionHistory(for: ledger.id)
+        XCTAssertEqual(restored, [updated])
+        XCTAssertEqual(store.accounts.first?.balance, balance)
+    }
+}

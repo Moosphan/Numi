@@ -89,8 +89,7 @@ struct RootShellView: View {
     @State private var initializationError: String?
     @State private var lastDeletedTransactionID: UUID?
     @State private var lastBatchCategoryChanges: [BatchTransactionCategoryChange] = []
-    @State private var selectedTransactionID: UUID?
-    @State private var editingTransactionID: UUID?
+    @State private var recordRoute: RecordRoute?
     @State private var isTransactionSearchPresented = false
     @State private var shareSheetPayload: ShareSheetPayload?
     @State private var selectedHomePeriod: HomePeriod = .month
@@ -443,65 +442,15 @@ struct RootShellView: View {
 
     private var presentedPages: some View {
         pagesWithEntry
-        .numiSheet(item: selectedTransactionBinding) { transaction in
-            let category = category(for: transaction)
-            RecordDetailView(
-                transaction: transaction,
-                categories: store.categories,
-                accounts: store.accounts,
-                fallbackCategoryName: category.localizedName,
-                fallbackIconName: category.icon,
-                onClose: {
-                    selectedTransactionID = nil
-                },
-                onEdit: {
-                    let transactionID = transaction.id
-                    selectedTransactionID = nil
-                    DispatchQueue.main.async {
-                        editingTransactionID = transactionID
-                    }
-                }
-            )
-            .environment(
-                \.privacyAmountDisplayPolicy,
-                PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden)
-            )
-            .presentationDetents([.medium, .large])
-        }
-        .numiSheet(item: editingTransactionBinding) { transaction in
-            EditRecordView(transaction: transaction, categories: store.categories, accounts: store.accounts) { type, money, category, account, targetAccount, occurredAt, note in
-                guard let accountID = account?.id ?? transaction.accountID ?? store.accounts.first?.id else { return }
-                let targetAccountID = type == .transfer ? (targetAccount?.id ?? transaction.targetAccountID) : nil
-                do {
-                    try store.updateTransaction(
-                        id: transaction.id,
-                        type: type,
-                        amount: money,
-                        categoryID: type == .transfer ? nil : category?.id,
-                        accountID: accountID,
-                        targetAccountID: targetAccountID,
-                        note: note,
-                        occurredAt: occurredAt,
-                        convertedAmountAtRecord: convertedAmountCapturedAtRecord(for: money, occurredAt: occurredAt),
-                        replaceConvertedAmountAtRecord: true
-                    )
-                    editingTransactionID = nil
-                    selectedTransactionID = nil
-                } catch {
-                    initializationError = error.localizedDescription
-                }
-            }
-            .presentationDetents([.large])
+        .numiSheet(item: $recordRoute) { route in
+            RecordPanel(route: route, store: store, save: saveEdit(for: route.transaction))
         }
         .sheet(item: $shareSheetPayload) { payload in
             NumiShareSheet(items: [payload.text])
         }
         .fullScreenCover(isPresented: $isTransactionSearchPresented) {
             NavigationStack {
-                LedgerSearchPage(store: store, ledger: currentLedger) { transaction in
-                    isTransactionSearchPresented = false
-                    selectedTransactionID = transaction.id
-                }
+                LedgerSearchPage(store: store, ledger: currentLedger, saveEdit: saveEdit)
             }
             .numiProtectPresentation()
         }
@@ -637,14 +586,14 @@ struct RootShellView: View {
                     isTransactionSearchPresented = true
                 },
                 onSelect: { transaction in
-                    selectedTransactionID = transaction.id
+                    recordRoute = RecordRoute(transaction: transaction)
                 },
                 onPrimaryAction: {
                     isAddingRecord = true
                 },
                 onEdit: { transaction in
                     undoableSave = nil
-                    editingTransactionID = transaction.id
+                    recordRoute = RecordRoute(transaction: transaction, editImmediately: true)
                 },
                 onShare: { transaction in
                     shareSheetPayload = ShareSheetPayload(text: shareText(for: transaction))
@@ -1172,18 +1121,23 @@ struct RootShellView: View {
         }
     }
 
-    private var selectedTransactionBinding: Binding<NumiCore.Transaction?> {
-        Binding(
-            get: { transaction(id: selectedTransactionID) },
-            set: { value in selectedTransactionID = value?.id }
-        )
-    }
-
-    private var editingTransactionBinding: Binding<NumiCore.Transaction?> {
-        Binding(
-            get: { transaction(id: editingTransactionID) },
-            set: { value in editingTransactionID = value?.id }
-        )
+    private func saveEdit(for original: NumiCore.Transaction) -> EditRecordView.SaveAction {
+        { type, money, category, account, target, date, note in
+            guard let account, original.ledgerID == currentLedger?.id,
+                  store.visibleTransaction(id: original.id) == original else {
+                throw EditRecordView.SaveError.changed
+            }
+            let recalculate = original.amount != money || original.occurredAt != date
+            try store.updateTransaction(
+                id: original.id, type: type, amount: money,
+                categoryID: type == .transfer ? nil : category?.id,
+                accountID: account.id, targetAccountID: type == .transfer ? target?.id : nil,
+                note: note, occurredAt: date,
+                convertedAmountAtRecord: recalculate ? convertedAmountCapturedAtRecord(for: money, occurredAt: date) : nil,
+                replaceConvertedAmountAtRecord: recalculate
+            )
+            undoableSave = nil
+        }
     }
 
     private func transaction(id: UUID?) -> NumiCore.Transaction? {
@@ -1956,12 +1910,55 @@ private struct ShareSheetPayload: Identifiable {
     let text: String
 }
 
+private struct RecordRoute: Identifiable {
+    let transaction: NumiCore.Transaction
+    var editImmediately = false
+    var id: UUID { transaction.id }
+}
+
+/// One presentation stays attached to the screen that opened the record.
+private struct RecordPanel: View {
+    let route: RecordRoute
+    @ObservedObject var store: SwiftDataBookkeepingStore
+    let save: EditRecordView.SaveAction
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var editing = false
+
+    var body: some View {
+        let editor = route.editImmediately || editing
+        let record = route.transaction
+        let compactHeight: CGFloat = record.type == .transfer || record.convertedAmountAtRecord != nil ? 416 : 384
+        let transition: AnyTransition = reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12))
+        Group {
+            if editor {
+                EditRecordView(transaction: route.transaction, categories: store.categories, accounts: store.accounts,
+                               onCancel: {
+                    if route.editImmediately { dismiss() } else { editing = false }
+                }, onSave: save)
+                .transition(transition)
+            } else {
+                RecordDetailView(transaction: route.transaction, categories: store.categories, accounts: store.accounts,
+                                 onClose: { dismiss() }, onEdit: { editing = true })
+                    .transition(transition)
+            }
+        }
+        .animation(NumiMotion.panel(reduce: reduceMotion), value: editor)
+        .presentationDetents(editor || typeSize.isAccessibilitySize ? [.large] : [.height(compactHeight), .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 private struct LedgerSearchPage: View {
     @ObservedObject var store: SwiftDataBookkeepingStore
     let ledger: Ledger?
-    let select: (NumiCore.Transaction) -> Void
+    let saveEdit: (NumiCore.Transaction) -> EditRecordView.SaveAction
+    @State private var recordRoute: RecordRoute?
     @Environment(\.locale) private var locale
     @State private var rows: [TransactionSearchRow] = []
+    @State private var loaded: Load?
+    @State private var savedID: UUID?
     @State private var loading = true
     @State private var failed = false
     @State private var retry = 0
@@ -1971,6 +1968,12 @@ private struct LedgerSearchPage: View {
         let revision: Int
         let locale: Locale
         let retry: Int
+
+        func follows(_ previous: Load?) -> Bool {
+            guard let previous else { return false }
+            return ledgerID == previous.ledgerID && locale == previous.locale && retry == previous.retry
+                && revision == previous.revision + 1
+        }
     }
 
     var body: some View {
@@ -1978,26 +1981,49 @@ private struct LedgerSearchPage: View {
         let accounts = store.accounts
         let load = Load(ledgerID: ledger?.id, revision: store.changeRevision, locale: locale, retry: retry)
         TransactionSearchView(rows: rows, categories: categories, accounts: accounts,
-                              currency: ledger?.currencyCode, loading: loading, onSelect: select)
-            .task(id: load) {
-                loading = true
+                              currency: ledger?.currencyCode, loading: loading) { transaction in
+            recordRoute = RecordRoute(transaction: transaction)
+        }
+        .numiSheet(item: $recordRoute) { route in
+            let save = saveEdit(route.transaction)
+            RecordPanel(route: route, store: store) { type, money, category, account, target, date, note in
+                try save(type, money, category, account, target, date, note)
+                savedID = route.id
+            }
+        }
+        .task(id: load) {
+            guard let ledgerID = load.ledgerID else {
                 rows = []
-                defer { if !Task.isCancelled { loading = false } }
-                guard let ledgerID = load.ledgerID else { return }
-                do {
+                loading = false
+                loaded = nil
+                return
+            }
+            let builder = TransactionListBuilder(categories: categories, accounts: accounts)
+            let editedID = savedID
+            savedID = nil
+            loading = true
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                if let editedID, load.follows(loaded), let edited = store.visibleTransaction(id: editedID),
+                   edited.ledgerID == ledgerID, let result = try await builder.applyingEdit(edited, to: rows) {
+                    try Task.checkCancellation()
+                    rows = result
+                } else {
+                    rows = []
                     let records = try await store.transactionHistory(for: ledgerID)
                     try Task.checkCancellation()
-                    let builder = TransactionListBuilder(categories: categories, accounts: accounts)
                     let result = try await builder.prepareSearchRows(records)
                     try Task.checkCancellation()
                     rows = result
-                } catch {
-                    if !Task.isCancelled { failed = true }
                 }
+                loaded = load
+            } catch {
+                if !Task.isCancelled { failed = true }
             }
-            .alert(NumiLocalized.string("search.load.failed"), isPresented: $failed) {
-                Button(NumiLocalized.string("search.load.retry")) { retry += 1 }
-                Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-            }
+        }
+        .alert(NumiLocalized.string("search.load.failed"), isPresented: $failed) {
+            Button(NumiLocalized.string("search.load.retry")) { retry += 1 }
+            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
+        }
     }
 }

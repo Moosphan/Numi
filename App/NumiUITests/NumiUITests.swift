@@ -1129,6 +1129,149 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
     }
 
+    func testDirectRecordEditCancelReturnsHome() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        food.press(forDuration: 1)
+        app.buttons["action.context.editRecord"].tap()
+        let cancel = app.buttons["action.cancelRecordEdit"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(app.buttons["action.openTransactionSearch"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.scrollViews["page.recordDetail"].exists)
+        XCTAssertFalse(app.scrollViews["page.editRecord"].exists)
+    }
+
+    func testSearchDetailPreservesScrollPosition() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["action.openTransactionSearch"].tap()
+        let cancel = app.buttons["action.cancelSearch"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        let list = app.descendants(matching: .any)["list.transactionSearchResults"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        list.swipeUp()
+        let salary = searchRecordElement("工资", in: app)
+        XCTAssertTrue(salary.waitForExistence(timeout: 5))
+        let before = salary.frame.midY
+        salary.tap()
+        let close = app.buttons["action.closeRecordDetail"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        saveScreenshot(named: "detail-income")
+        close.tap()
+        XCTAssertTrue(salary.waitForExistence(timeout: 5))
+        XCTAssertLessThan(abs(salary.frame.midY - before), 8)
+    }
+
+    func testDetailLargeTextStaysWithinSheet() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "light",
+                            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        food.tap()
+        let amount = app.staticTexts["detail.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.frame.contains(amount.frame))
+        XCTAssertTrue(app.buttons["action.closeRecordDetail"].isHittable)
+        saveScreenshot(named: "detail-large")
+    }
+
+    func testSearchDetailRoundTripAndEditRefresh() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "light")
+        app.buttons["action.openTransactionSearch"].tap()
+        let field = app.textFields["input.transactionSearch"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("三明治")
+        app.buttons["action.openTransactionFilters"].tap()
+        app.buttons["search.period.week"].tap()
+        app.buttons["action.applyTransactionFilters"].tap()
+        let result = searchRecordElement("餐饮", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+        let date = app.staticTexts["detail.dateTime"]
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        XCTAssertTrue(date.label.contains(":"))
+        XCTAssertTrue(app.staticTexts["现金"].exists)
+        saveScreenshot(named: "detail-expense")
+        app.buttons["action.closeRecordDetail"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "三明治")
+        XCTAssertTrue(app.buttons["search.remove.date"].exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        result.tap()
+        app.buttons["action.editRecord"].tap()
+        let note = app.textFields["input.editRecordNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        clearEditingNote(in: app)
+        note.typeText("新早餐")
+        XCTAssertEqual(note.value as? String, "新早餐")
+        let save = app.buttons["action.keyboardSubmitRecord"]
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let empty = app.descendants(matching: .any)["search.empty"]
+        let refreshed = empty.waitForExistence(timeout: 6)
+        saveScreenshot(named: "detail-refresh")
+        XCTAssertTrue(refreshed, app.debugDescription)
+        XCTAssertEqual(field.value as? String, "三明治")
+        XCTAssertTrue(app.buttons["search.remove.date"].exists)
+        app.buttons["action.clearSearch"].tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.contains("新早餐"))
+    }
+
+    func testDetailDiscardKeepsOriginalNote() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "dark")
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        food.tap()
+        app.buttons["action.editRecord"].tap()
+        let note = app.textFields["input.editRecordNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["action.submitRecord"].isEnabled)
+        saveScreenshot(named: "detail-editor")
+        note.tap()
+        clearEditingNote(in: app)
+        note.typeText("临时修改")
+        let cancel = app.buttons["action.cancelRecordEdit"]
+        cancel.tap()
+        let keep = app.buttons["继续编辑"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        saveScreenshot(named: "detail-discard")
+        keep.tap()
+        XCTAssertEqual(note.value as? String, "临时修改")
+        cancel.tap()
+        app.buttons["放弃修改"].tap()
+        XCTAssertTrue(app.staticTexts["早餐 三明治和美式"].waitForExistence(timeout: 5))
+        app.buttons["action.closeRecordDetail"].tap()
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        XCTAssertTrue(food.label.contains("三明治"))
+    }
+
+    func testTransferDetailShowsBothAccountsAndMasksAmount() {
+        let app = launchApp(seedProfile: "screenshot_showcase", theme: "iris", mode: "dark",
+                            arguments: ["-app.privacy.hideAmounts", "YES"])
+        app.buttons["action.openTransactionSearch"].tap()
+        let field = app.textFields["input.transactionSearch"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("应急金")
+        let transfer = searchRecordElement("转账", in: app)
+        XCTAssertTrue(transfer.waitForExistence(timeout: 5))
+        transfer.tap()
+        let amount = app.staticTexts["detail.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.label, "••••")
+        XCTAssertTrue(app.staticTexts["招商银行卡"].exists)
+        XCTAssertTrue(app.staticTexts["应急金"].exists)
+        saveScreenshot(named: "detail-transfer")
+        app.buttons["action.closeRecordDetail"].tap()
+        XCTAssertTrue(transfer.waitForExistence(timeout: 5))
+        XCTAssertTrue(transfer.label.contains("••••"))
+    }
+
     func testSearchAmountValidationAndReset() {
         let app = launchApp(seedProfile: "screenshot_showcase", mode: "light")
         app.buttons["action.openTransactionSearch"].tap()
@@ -1334,7 +1477,7 @@ final class NumiUITests: XCTestCase {
         let editNoteField = app.textFields["input.editRecordNote"]
         XCTAssertTrue(editNoteField.waitForExistence(timeout: 5))
         editNoteField.tap()
-        app.buttons["action.clearEditRecordNote"].tap()
+        clearEditingNote(in: app)
         editNoteField.typeText("地铁通勤")
         app.buttons["action.submitRecord"].tap()
 
@@ -2136,6 +2279,15 @@ final class NumiUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    private func clearEditingNote(in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["action.keyboardSubmitRecord"].waitForExistence(timeout: 5))
+        let clearNote = app.buttons["action.clearEditRecordNote"]
+        XCTAssertTrue(clearNote.isHittable)
+        clearNote.tap()
+        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: clearNote)
+        wait(for: [cleared], timeout: 3)
     }
 
     private func addFoodExpense(in app: XCUIApplication) {

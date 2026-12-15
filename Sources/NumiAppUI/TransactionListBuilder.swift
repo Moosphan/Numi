@@ -53,6 +53,27 @@ public struct TransactionListBuilder: Sendable {
         return rows
     }
 
+    /// Replace a committed edit without fetching or rebuilding the rest of the ledger.
+    /// A missing row or a different ledger requires a fresh snapshot.
+    public func applyingEdit(
+        _ record: NumiCore.Transaction, to rows: [TransactionSearchRow]
+    ) async throws -> [TransactionSearchRow]? {
+        try Task.checkCancellation()
+        guard let index = rows.firstIndex(where: { $0.id == record.id }),
+              rows[index].transaction.ledgerID == record.ledgerID else { return nil }
+        let row = makeSearchRow()(record)
+        var result = rows
+        try Task.checkCancellation()
+        if rows[index].transaction.occurredAt == record.occurredAt {
+            result[index] = row
+        } else {
+            result.remove(at: index)
+            let position = result.firstIndex { $0.transaction.occurredAt < record.occurredAt } ?? result.endIndex
+            result.insert(row, at: position)
+        }
+        return result
+    }
+
     public func searchRows(_ transactions: [NumiCore.Transaction], ledgerID: UUID?) -> [TransactionSearchRow] {
         // Stable sort lightweight offsets for imports and other unordered collections.
         var indices = transactions.indices.filter { ledgerID == nil || transactions[$0].ledgerID == ledgerID }
