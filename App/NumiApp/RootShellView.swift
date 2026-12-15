@@ -291,6 +291,8 @@ struct RootShellView: View {
         .onChange(of: isLocked || isBlurred) { _, shielded in
             if !shielded { finishWidgetRoute() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshWidget() }
+        .onChange(of: rateService.history) { _, _ in refreshWidget() }
         .onChange(of: widgetRevision, initial: true) { _, _ in refreshWidget() }
         .onReceive(NotificationCenter.default.publisher(for: .init("NumiIncomingURL"))) { notification in
             if let url = notification.object as? URL {
@@ -1442,43 +1444,37 @@ struct RootShellView: View {
 
     // MARK: - URL Scheme 处理
 
-    /// numi://record?text=午饭35块
     private var widgetRevision: String {
-        "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(isAmountDisplayHidden)"
+        "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(isAmountDisplayHidden)-\(NumiLocalized.currentLocale.identifier)"
     }
 
     private func refreshWidget() {
-        guard let shared = UserDefaults(suiteName: "group.com.numi.shared") else { return }
-        var info = ["quick": "＋ " + NumiLocalized.string("nm.quick"),
-                    "templates": NumiLocalized.string("record.templates.title")]
-        if showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger {
-            let today = calendar.startOfDay(for: Date())
-            let start = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-            let rows = store.visibleTransactions(for: ledger.id, in: DateInterval(start: start, end: Date()))
-                .filter { $0.reportingType == .expense }
-            if rows.allSatisfy({ $0.amount.currencyCode == ledger.currencyCode }) {
-                var week = Array(repeating: Money.zero(currencyCode: ledger.currencyCode), count: 7)
-                for tx in rows {
-                    let index = calendar.dateComponents([.day], from: start, to: tx.occurredAt).day ?? -1
-                    guard week.indices.contains(index) else { continue }
-                    if let sum = try? tx.isRefundReceipt ? week[index].subtracting(tx.amount) : week[index].adding(tx.amount) {
-                        week[index] = sum
-                    }
-                }
-                info["today"] = NumiLocalized.string("nm.today", week[6].formatted())
-                let peak = Double(max(1, week.map(\.minorUnits).max() ?? 1))
-                let bars = Array("▁▂▃▄▅▆▇█")
-                info["trend"] = String(week.map { bars[max(0, min(7, Int(Double($0.minorUnits) / peak * 7)))] })
+        guard let shared = UserDefaults(suiteName: WidgetSnapshot.group) else { return }
+        let now = Date(), locale = NumiLocalized.currentLocale
+        let day = calendar.startOfDay(for: now)
+        var snapshot = WidgetSnapshot(day: day, locale: locale.identifier, metrics: nil)
+        if showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger,
+           let month = calendar.dateInterval(of: .month, for: day),
+           let weekStart = calendar.date(byAdding: .day, value: -6, to: day) {
+            let budget = store.budgetSettings.first {
+                $0.ledgerID == ledger.id && $0.isEnabled && $0.period == .month && $0.accountID == nil && $0.categoryID == nil
             }
-            if let budget = allowance(for: budgetCards(calendar: calendar)), let amount = budget.available {
-                info["plans"] = NumiLocalized.string("nm.left", amount.formatted())
-                if let next = budget.items.first {
-                    info["plans"]? += "\n" + next.title + " · " + next.amount.formatted()
-                }
-            }
+            let monthStart = budget?.isRolloverEnabled == true
+                ? calendar.date(byAdding: .month, value: -1, to: month.start) ?? month.start : month.start
+            let interval = DateInterval(start: min(monthStart, weekStart), end: now)
+            snapshot = WidgetSnapshot.make(ledger: ledger, ledgerIDs: Set(store.ledgers.map(\.id)),
+                records: store.visibleTransactions(for: ledger.id, in: interval), budget: budget,
+                subscriptions: store.subscriptions, plans: store.installmentPlans, periods: store.installmentPeriods,
+                rates: rateService.history, now: now, calendar: calendar, locale: locale)
         }
-        shared.set(info, forKey: "widget.info")
-        shared.set(calendar.startOfDay(for: Date()), forKey: "widget.day")
+        snapshot.protected = isLockEnabled || isAmountDisplayHidden
+        shared.removeObject(forKey: "widget.info")
+        shared.removeObject(forKey: "widget.day")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try? encoder.encode(snapshot)
+        guard data != shared.data(forKey: WidgetSnapshot.key) else { return }
+        shared.set(data, forKey: WidgetSnapshot.key)
         WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
     }
 

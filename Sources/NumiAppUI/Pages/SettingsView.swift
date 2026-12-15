@@ -68,6 +68,7 @@ public struct SettingsView: View {
     @AppStorage("app.privacy.lockEnabled") private var isLockEnabled = false
     @AppStorage("app.privacy.autoBlur") private var isAutoBlurEnabled = false
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
+    @AppStorage("widget.showAmounts") private var showWidgetAmounts = false
     @AppStorage("app.privacy.hideAmounts") private var isAmountDisplayHidden = false
     @AppStorage("app.privacy.lockMethod") private var lockMethod: String = "biometric"
     @AppStorage("app.privacy.passcode") private var storedPasscode: String = ""
@@ -331,6 +332,18 @@ public struct SettingsView: View {
         case .plans:
             Button { onOpenPlans() } label: { settingsRow(title, icon: "calendar.badge.clock") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.plans")
+        case .widget:
+            HStack(spacing: NumiSpacing.s3) {
+                NumiSymbol(systemName: "square.grid.2x2", size: 22).numiIconTile()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(NumiFont.bodyStrong)
+                    Text(NumiLocalized.string(isLockEnabled || isAmountDisplayHidden ? "nm.widget.blocked" : "nm.widget.info"))
+                        .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle(title, isOn: $showWidgetAmounts).toggleStyle(NumiSwitchStyle(showsLabel: false))
+                    .accessibilityIdentifier("toggle.widget.amounts")
+            }.padding(NumiSpacing.s4)
         case .planSettings:
             NavigationLink { PlanSettingsView() } label: { settingsRow(title, icon: "slider.horizontal.3") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.planSettings")

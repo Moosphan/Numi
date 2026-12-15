@@ -178,6 +178,7 @@ public struct PlanSettingsView: View {
 /// The same ordered rows drive category pages and search results.
 enum SettingsItem: String, CaseIterable {
     case plans = "setting.category.plans"
+    case widget = "nm.widget.title"
     case planSettings = "setting.category.planSettings"
     case ledgers = "setting.ledger"
     case categories = "setting.category"
@@ -211,7 +212,7 @@ enum SettingsItem: String, CaseIterable {
 extension SettingsCategory {
     var items: [SettingsItem] {
         switch self {
-        case .featureExtensions: [.plans, .planSettings]
+        case .featureExtensions: [.plans, .planSettings, .widget]
         case .dataManagement: [.ledgers, .categories, .accounts, .currency, .sync, .importExport, .backup]
         case .appearance: [.language, .theme]
         case .security: [.privacyLock, .unlockMethod, .changePassword, .autoBlur, .hideAmounts]

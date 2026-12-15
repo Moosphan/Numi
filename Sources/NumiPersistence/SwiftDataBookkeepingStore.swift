@@ -251,14 +251,14 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     public init(inMemory: Bool = false, enableCloudSync: Bool = false) throws {
         let configuration: ModelConfiguration
         if inMemory {
-            configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+            configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         } else if enableCloudSync {
             configuration = ModelConfiguration(
                 "NumiCloud",
                 cloudKitDatabase: .private("iCloud.com.local.Numi")
             )
         } else {
-            configuration = ModelConfiguration(isStoredInMemoryOnly: false)
+            configuration = ModelConfiguration(isStoredInMemoryOnly: false, cloudKitDatabase: .none)
         }
         self.container = try ModelContainer(
             for: LedgerEntity.self,
@@ -275,7 +275,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     public init(storeURL: URL) throws {
-        let configuration = ModelConfiguration(url: storeURL)
+        let configuration = ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
         self.container = try ModelContainer(
             for: LedgerEntity.self,
             CategoryEntity.self,

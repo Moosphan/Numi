@@ -52,7 +52,7 @@ public final class TransactionService: @unchecked Sendable {
 
     private static func makeStore(at url: URL) -> (container: ModelContainer?, context: ModelContext?) {
         do {
-            let config = ModelConfiguration(url: url)
+            let config = ModelConfiguration(url: url, cloudKitDatabase: .none)
             let container = try ModelContainer(
                 for: LedgerEntity.self,
                 CategoryEntity.self,

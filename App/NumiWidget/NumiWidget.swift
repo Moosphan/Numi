@@ -2,21 +2,45 @@ import WidgetKit
 import SwiftUI
 
 private struct Entry: TimelineEntry {
-    let date = Date()
-    var values: [String: String] = [:]
+    var date: Date
+    var locale: Locale
+    var metrics: WidgetSnapshot.Metrics?
+    var sample = false
+    var stale = false
+    var protected = false
+
+    static func example() -> Entry {
+        let now = Date()
+        return Entry(date: now, locale: .autoupdatingCurrent,
+            metrics: .init(today: "¥38.50", available: "¥1,286.00", weekly: "¥306.50",
+                           dailyAmounts: [2400, 6200, 3100, 8800, 1600, 4700, 3850],
+                           nextDate: Calendar.current.date(byAdding: .day, value: 2, to: now), nextAmount: "¥18.00"),
+            sample: true)
+    }
 }
 
 private struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> Entry { Entry() }
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry()) }
+    func placeholder(in context: Context) -> Entry { .example() }
+
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
+        completion(context.isPreview ? .example() : entry(at: Date()))
+    }
+
+    private func entry(at now: Date) -> Entry {
+        let defaults = UserDefaults(suiteName: WidgetSnapshot.group)
+        guard let data = defaults?.data(forKey: WidgetSnapshot.key),
+              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else {
+            return Entry(date: now, locale: .autoupdatingCurrent, stale: true)
+        }
+        let metrics = snapshot.validMetrics(at: now, calendar: .current)
+        return Entry(date: now, locale: Locale(identifier: snapshot.locale), metrics: metrics,
+                     stale: metrics == nil && snapshot.metrics != nil, protected: snapshot.protected)
+    }
+
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let defaults = UserDefaults(suiteName: "group.com.numi.shared")
         let now = Date()
-        let day = Calendar.current.startOfDay(for: now)
-        let current = defaults?.object(forKey: "widget.day") as? Date == day
-        let values = defaults?.dictionary(forKey: "widget.info") as? [String: String] ?? [:]
-        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? now.addingTimeInterval(3600)
-        completion(Timeline(entries: [Entry(values: current ? values : [:])], policy: .after(midnight)))
+        let midnight = Calendar.current.dateInterval(of: .day, for: now)?.end ?? now.addingTimeInterval(3600)
+        completion(Timeline(entries: [entry(at: now), entry(at: midnight)], policy: .after(midnight)))
     }
 }
 
@@ -24,39 +48,208 @@ private struct QuickView: View {
     @Environment(\.widgetFamily) var family
     @Environment(\.colorScheme) var scheme
     let entry: Entry
-    let quick = URL(string: "numi://quick")!
+    private let quick = URL(string: "numi://quick")!
+    private let templates = URL(string: "numi://templates")!
+    private var small: Bool { family == .systemSmall }
+    private var large: Bool { family == .systemLarge }
+    private var dark: Bool { scheme == .dark }
+    private var paper: Color { dark ? Color(0x302922) : Color(0xFFF8E8) }
+    private var ink: Color { dark ? Color(0xFFF2D7) : Color(0x492F22) }
+    private var muted: Color { dark ? Color(0xD6C3A6) : Color(0x805D47) }
+    private var butter: Color { Color(0xFFD36C) }
+    private var green: Color { dark ? Color(0xB5D499) : Color(0x8AB77B) }
+    private var accent: Color { dark ? Color(0xFFB87E) : Color(0xAE481E) }
+    private func font(_ size: CGFloat) -> Font { .custom("NumiPicnic-Bold", fixedSize: size) }
+
+    private func label(_ key: String) -> String {
+        let locale = entry.locale
+        let code = locale.language.languageCode?.identifier
+        let lang = code == "zh" ? (locale.language.script?.identifier == "Hant" ? "zh-Hant" : "zh-Hans") : (code == "ja" ? "ja" : "en")
+        let bundle = Bundle.main.path(forResource: lang, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+
+    private func art(_ name: String) -> some View {
+        let file = Bundle.main.url(forResource: "picnic-" + name, withExtension: "png")
+        let image = file.flatMap { UIImage(contentsOfFile: $0.path) }
+        return Image(uiImage: image ?? UIImage()).renderingMode(.original).resizable().scaledToFit()
+            .accessibilityHidden(true)
+    }
+
     var body: some View {
         Group {
             if family == .accessoryCircular {
-                Image(systemName: "plus.circle.fill").font(.title)
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Image(systemName: "square.and.pencil").font(.system(size: 28, weight: .semibold, design: .rounded))
+                }.accessibilityLabel(label("record"))
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Image("picnic-sticker1").resizable().scaledToFit().frame(width: 40, height: 40)
-                        Spacer()
-                        Text(entry.date, format: .dateTime.month().day()).font(.caption.bold())
+                VStack(alignment: .leading, spacing: large ? 10 : 5) {
+                    if let metrics = entry.metrics {
+                        overview(metrics).privacySensitive()
+                        if large {
+                            chart(metrics).privacySensitive()
+                            payment(metrics).privacySensitive()
+                        }
+                    } else {
+                        privateView
                     }
-                    Text(family == .systemMedium ? (entry.values["plans"] ?? "Numi  ••••") : (entry.values["today"] ?? "Numi  ••••")).font(.headline).privacySensitive()
-                    if family == .systemLarge {
-                        Text(entry.values["plans"] ?? "···").privacySensitive()
-                        if let trend = entry.values["trend"] { Text(trend).font(.title2).privacySensitive() }
-                        Spacer()
+                    Spacer(minLength: 0)
+                    actions
+                }
+                .lineLimit(1).minimumScaleFactor(0.65)
+                .foregroundStyle(ink)
+                .padding(.horizontal, small ? 13 : 16)
+                .padding(.vertical, large ? 16 : 12)
+            }
+        }
+        .widgetURL(quick)
+        .containerBackground(for: .widget) { paper }
+    }
+
+    private var stamp: some View {
+        HStack(spacing: 5) {
+            Text(entry.date, format: .dateTime.month(.defaultDigits).day().locale(entry.locale))
+                .font(font(12)).foregroundStyle(muted)
+            if entry.sample {
+                Text(label("sample")).font(font(10)).foregroundStyle(accent)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 5))
+            }
+        }
+    }
+
+    private func overview(_ metrics: WidgetSnapshot.Metrics) -> some View {
+        VStack(alignment: .leading, spacing: small ? 4 : 7) {
+            stamp
+            HStack(spacing: 10) {
+                metric("today", metrics.today, highlighted: true)
+                if !small {
+                    metric(metrics.available == nil ? "month" : "budget", metrics.available ?? metrics.monthly, highlighted: false)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            art("scene0").frame(width: small ? 57 : 82)
+                .offset(x: 4, y: small ? 1 : -6)
+        }
+    }
+
+    private func metric(_ title: String, _ value: String?, highlighted: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label(title)).font(font(13)).foregroundStyle(muted)
+            Text(value ?? label("missing"))
+                .font(font(small ? 24 : 23)).minimumScaleFactor(0.48)
+                .background(alignment: .bottom) {
+                    if highlighted {
+                        RoundedRectangle(cornerRadius: 4).fill(butter.opacity(dark ? 0.32 : 0.75))
+                            .frame(height: 8).rotationEffect(.degrees(-2)).offset(y: -2)
                     }
-                    HStack {
-                        Link(entry.values["quick"] ?? "＋ Numi", destination: quick)
-                            .padding(8).background(Color(red: 1, green: 0.85, blue: 0.49), in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(.black)
-                        if family != .systemSmall {
-                            Spacer()
-                            Link(entry.values["templates"] ?? "☆", destination: URL(string: "numi://templates")!)
+                }
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+    }
+
+    private func chart(_ metrics: WidgetSnapshot.Metrics) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(label("week")).font(font(13)).foregroundStyle(muted)
+                Spacer()
+                Text(metrics.weekly ?? label("missing")).font(font(16))
+            }
+            if metrics.dailyAmounts.count == 7 {
+                let values = metrics.dailyAmounts.map(Double.init)
+                let high = max(0, values.max() ?? 0)
+                let low = min(0, values.min() ?? 0)
+                let scale = max(1, high - low)
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { i in
+                        let value = values[i]
+                        let day = Calendar.current.date(byAdding: .day, value: i - 6, to: entry.date) ?? entry.date
+                        VStack(spacing: 3) {
+                            GeometryReader { box in
+                                let range = max(0, box.size.height - 3)
+                                let height = max(3, range * abs(value) / scale)
+                                let baseline = high == 0 && low == 0 ? range : range * high / scale
+                                let fill = value < 0 ? accent : (i == 6 ? butter : green)
+                                RoundedRectangle(cornerRadius: 5)
+                                    .fill(value == 0 ? muted.opacity(0.25) : fill)
+                                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(ink.opacity(0.75), lineWidth: 1.2))
+                                    .frame(width: 19, height: height)
+                                    .position(x: box.size.width / 2, y: baseline + 1.5 + (value < 0 ? 1 : -1) * (height - 3) / 2)
+                            }
+                            Text(day, format: .dateTime.day().locale(entry.locale)).font(font(11))
+                                .foregroundStyle(i == 6 ? ink : muted)
                         }
                     }
-                }.font(.system(.subheadline, design: .rounded, weight: .bold)).minimumScaleFactor(0.65)
+                }.accessibilityHidden(true)
             }
-        }.widgetURL(quick)
-        .containerBackground(for: .widget) {
-            scheme == .dark ? Color(red: 0.14, green: 0.13, blue: 0.12) : Color(red: 1, green: 0.97, blue: 0.9)
         }
+        .padding(11)
+        .background(ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func payment(_ metrics: WidgetSnapshot.Metrics) -> some View {
+        HStack(spacing: 8) {
+            art("scene2").frame(width: 47)
+            if let date = metrics.nextDate, let amount = metrics.nextAmount {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(label("next"))
+                        Text(date, format: .dateTime.month(.defaultDigits).day().locale(entry.locale))
+                    }.font(font(11)).foregroundStyle(muted)
+                    Text(metrics.nextName ?? label("music")).font(font(15))
+                }
+                Spacer(minLength: 2)
+                Text(amount).font(font(16)).foregroundStyle(accent).layoutPriority(1)
+            } else {
+                Text(label("none")).font(font(13)).foregroundStyle(muted)
+            }
+        }.frame(height: 43)
+    }
+
+    private var privateView: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            stamp
+            if large {
+                art("scene3").frame(maxWidth: .infinity, maxHeight: 140)
+            }
+            Text(label(entry.stale ? "refresh" : entry.protected ? "lock" : "hidden"))
+                .font(font(small ? 15 : 19)).lineLimit(2).padding(.trailing, small ? 51 : 0)
+            if !entry.protected && !entry.stale && !small {
+                Text(label("hint")).font(font(12)).foregroundStyle(muted).lineLimit(2).padding(.trailing, large ? 0 : 88)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .trailing) {
+            if !large { art("scene3").frame(width: small ? 58 : 90).offset(x: 4, y: 5) }
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            Link(destination: quick) {
+                Text("＋ " + label("record")).font(font(15)).foregroundStyle(Color(0x472C1C))
+                    .frame(maxWidth: .infinity).frame(height: 35)
+                    .background(butter, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(0x664027), lineWidth: 1.5))
+            }
+            if !small {
+                Link(destination: templates) {
+                    HStack(spacing: 5) {
+                        art("bookmark").frame(width: 17, height: 17)
+                        Text(label("template")).font(font(14)).foregroundStyle(ink)
+                    }.frame(maxWidth: .infinity).frame(height: 35)
+                     .background(ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(muted.opacity(0.6), lineWidth: 1.3))
+                }
+            }
+        }
+    }
+}
+
+private extension Color {
+    init(_ rgb: Int) {
+        self.init(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
     }
 }
 
@@ -65,6 +258,8 @@ struct NumiWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NumiQuick", provider: Provider()) { QuickView(entry: $0) }
             .configurationDisplayName("Numi")
+            .description("desc")
+            .contentMarginsDisabled()
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular])
     }
 }
