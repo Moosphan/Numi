@@ -4,7 +4,13 @@ import Foundation
 import NumiCore
 import Security
 
-private struct BackupKeychain: Sendable {
+protocol AutomaticBackupCredentials: Sendable {
+    func read() async throws -> String
+    func save(_ password: String) async throws
+    func clear() async throws
+}
+
+private struct BackupKeychain: AutomaticBackupCredentials {
     let account: String
 
     private var query: [String: Any] {
@@ -52,10 +58,16 @@ public final class AutomaticBackupController: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var failed = false
     private let store: AutomaticBackupStore
-    private let keychain: BackupKeychain
+    private let keychain: any AutomaticBackupCredentials
     private let preference: String
+    private let defaults: UserDefaults
+    private let access: @MainActor () -> Access
 
-    private init() {
+    enum Access { case checking, paused, migrating, available }
+
+    var availability: Access { access() }
+
+    private convenience init() {
         let environment = ProcessInfo.processInfo.environment
         let namespace = ["NUMI_UI_TEST_STORE_ID", "NUMI_DEV_STORE_ID"].compactMap { key -> String? in
             guard let id = environment[key], !id.isEmpty else { return nil }
@@ -63,54 +75,92 @@ public final class AutomaticBackupController: ObservableObject {
         }.first
         let account = namespace ?? "primary"
         let base = namespace == nil ? BackupService.recoveryURL.deletingLastPathComponent() : FileManager.default.temporaryDirectory
-        store = AutomaticBackupStore(directory: base.appendingPathComponent("Automatic/\(account)", isDirectory: true))
-        keychain = BackupKeychain(account: account)
-        preference = "numi.automaticBackup.days." + account
-        days = UserDefaults.standard.integer(forKey: preference)
+        self.init(store: AutomaticBackupStore(directory: base.appendingPathComponent("Automatic/\(account)", isDirectory: true)),
+                  keychain: BackupKeychain(account: account), defaults: .standard,
+                  preference: "numi.automaticBackup.days." + account) {
+            let membership = MembershipController.shared
+            guard membership.hasResolvedStatus else { return .checking }
+            guard membership.decision(for: .openEncryptedBackup) == .granted else { return .paused }
+            return CloudMigrationTransferService.shared.isMigrationPending ? .migrating : .available
+        }
+    }
+
+    init(store: AutomaticBackupStore, keychain: any AutomaticBackupCredentials, defaults: UserDefaults,
+         preference: String, access: @escaping @MainActor () -> Access) {
+        self.store = store
+        self.keychain = keychain
+        self.defaults = defaults
+        self.preference = preference
+        self.access = access
+        days = defaults.integer(forKey: preference)
         refresh()
     }
 
-    func refresh() {
-        do { copies = try store.copies() }
-        catch { failed = true }
+    @discardableResult
+    func refresh() -> Bool {
+        do {
+            copies = try store.copies()
+            return true
+        } catch {
+            failed = true
+            return false
+        }
+    }
+
+    private var canWrite: Bool {
+        !busy && AutomaticBackupStore.intervals.contains(days) && availability == .available
     }
 
     public func runIfDue(export: () -> BookkeepingSnapshot) async {
-        guard !busy, days > 0, MembershipController.shared.hasResolvedStatus,
-              MembershipController.shared.decision(for: .openEncryptedBackup) == .granted,
-              !CloudMigrationTransferService.shared.isMigrationPending,
+        guard canWrite, refresh(),
               AutomaticBackupStore.schedule(days: days, copies: copies)?.isDue == true else { return }
         await write(export: export)
     }
 
+    func changeInterval(to newDays: Int) {
+        guard canWrite, AutomaticBackupStore.intervals.contains(newDays), newDays != days else { return }
+        defaults.set(newDays, forKey: preference)
+        days = newDays
+    }
+
+    @discardableResult
+    func backUpNow(export: () -> BookkeepingSnapshot) async -> Bool {
+        guard canWrite else { return false }
+        return await write(export: export)
+    }
+
     func enable(days: Int, password: String, export: () -> BookkeepingSnapshot) async {
-        guard self.days == 0, !busy, [7, 14, 30].contains(days), !password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              MembershipController.shared.decision(for: .openEncryptedBackup) == .granted,
-              !CloudMigrationTransferService.shared.isMigrationPending else { failed = true; return }
-        await write(export: export, newPassword: password)
-        guard !failed else { return }
-        UserDefaults.standard.set(days, forKey: preference)
+        guard self.days == 0, !busy else { return }
+        guard AutomaticBackupStore.intervals.contains(days),
+              !password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              availability == .available else { failed = true; return }
+        guard await write(export: export, newPassword: password) else { return }
+        defaults.set(days, forKey: preference)
         self.days = days
     }
 
-    private func write(export: () -> BookkeepingSnapshot, newPassword: String? = nil) async {
+    @discardableResult
+    private func write(export: () -> BookkeepingSnapshot, newPassword: String? = nil) async -> Bool {
         busy = true
         defer { busy = false }
         do {
-            let snapshot = try LedgerBackup().capture(export())
+            let snapshot = try LedgerBackup(defaults: defaults).capture(export())
             copies = try await Task.detached(priority: .utility) { [store, keychain] in
-                if let newPassword { try keychain.save(newPassword) }
+                if let newPassword { try await keychain.save(newPassword) }
                 do {
-                    return try store.create(snapshot, password: keychain.read())
+                    let password = try await keychain.read()
+                    return try store.create(snapshot, password: password)
                 } catch {
-                    if newPassword != nil { try? keychain.clear() }
+                    if newPassword != nil { try? await keychain.clear() }
                     throw error
                 }
             }.value
             failed = false
+            return true
         } catch {
             failed = true
             refresh()
+            return false
         }
     }
 
@@ -119,8 +169,8 @@ public final class AutomaticBackupController: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            try await Task.detached(priority: .utility) { [keychain] in try keychain.clear() }.value
-            UserDefaults.standard.removeObject(forKey: preference)
+            try await Task.detached(priority: .utility) { [keychain] in try await keychain.clear() }.value
+            defaults.removeObject(forKey: preference)
             days = 0
             failed = false
         } catch { failed = true }
