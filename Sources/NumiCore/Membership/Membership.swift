@@ -41,7 +41,7 @@ public enum MembershipCapability: String, CaseIterable, Codable, Hashable, Senda
     case advancedImportExport
 }
 
-/// The only benefits that the V1 paywall may present as available today.
+/// Benefits available for promotion on the Pro paywall.
 ///
 /// This deliberately differs from `MembershipCapability`: the capability list includes
 /// future integration points, while this catalogue protects the commercial promise from
@@ -53,6 +53,9 @@ public enum MembershipCommercialOffering: String, CaseIterable, Sendable {
     case installments
     case premiumThemes
     case encryptedBackup
+    case multiCurrency
+    case cloudSync
+    case aiQuickRecord
 }
 
 public enum MembershipStatusSource: String, Codable, Sendable {

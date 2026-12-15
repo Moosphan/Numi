@@ -163,20 +163,20 @@
         "ja": { "stringUnit": { "state": "translated", "value": "暗号化保存" } }
       }
     },
-    "membership.pass.preview": {
+    "membership.offer.restore": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "功能预览 · 不含在 Pro 中" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Previews · Not included in Pro" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "功能預覽 · 不含在 Pro 中" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "プレビュー（Pro 対象外）" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "恢复购买" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Restore" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "恢復購買" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "復元" } }
       }
     },
     "membership.pass.monthly": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "按月续订" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Monthly" } },
+        "en": { "stringUnit": { "state": "translated", "value": "1 month" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "按月續訂" } },
         "ja": { "stringUnit": { "state": "translated", "value": "月払い" } }
       }
@@ -185,7 +185,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "按年续订" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Yearly" } },
+        "en": { "stringUnit": { "state": "translated", "value": "1 year" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "按年續訂" } },
         "ja": { "stringUnit": { "state": "translated", "value": "年払い" } }
       }
@@ -586,7 +586,7 @@
         "ja": { "stringUnit": { "state": "translated", "value": "音楽の更新は毎月12日。パソコンの分割払いは残り3回。プランでまとめて確認できます。" } }
       }
     },
-    "membership.demo.currencyPreview": {
+    "membership.demo.multiCurrency": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "旅行午餐 ¥1,500 JPY，按示例汇率 0.05 折合 75 CNY。" } },
@@ -595,7 +595,7 @@
         "ja": { "stringUnit": { "state": "translated", "value": "旅行中の昼食は1,500円。レートを0.05とすると75人民元です。" } }
       }
     },
-    "membership.demo.cloudSyncPreview": {
+    "membership.demo.cloudSync": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "在手机记下早餐，同步完成后就能在另一台设备查看。" } },
@@ -604,7 +604,7 @@
         "ja": { "stringUnit": { "state": "translated", "value": "スマホで朝食を記録。同期が終わると別の端末でも確認できます。" } }
       }
     },
-    "membership.demo.aiQuickRecordPreview": {
+    "membership.demo.aiQuickRecord": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "输入「昨晚打车 32 元」，核对昨天的日期、交通分类和金额后再保存。" } },
@@ -17518,7 +17518,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "无限账本与账户" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Unlimited ledgers & accounts" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Ledgers & accounts" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "無限帳本與帳戶" } },
         "ja": { "stringUnit": { "state": "translated", "value": "無制限の帳簿と口座" } }
       }
@@ -17527,7 +17527,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "日常、旅行、装修各记一本，账户也不限量。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Keep separate ledgers for home, travel and more, with unlimited accounts." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Create as many of each as you need." } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "日常、旅行、裝修各記一本，帳戶也不限量。" } },
         "ja": { "stringUnit": { "state": "translated", "value": "日常や旅行ごとに帳簿を分けられます。口座数も無制限です。" } }
       }
@@ -17572,7 +17572,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "订阅与分期，不限数量" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Unlimited subscriptions and installments" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Bills & installments" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "訂閱與分期，不限數量" } },
         "ja": { "stringUnit": { "state": "translated", "value": "サブスクと分割払いが無制限" } }
       }
@@ -17581,7 +17581,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "房租每月自动记，分期还剩几期也能随时查。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Log rent automatically and see how many payments are left." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Track as many bills as you need." } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "房租每月自動記，隨時查看分期還剩幾期。" } },
         "ja": { "stringUnit": { "state": "translated", "value": "毎月の家賃を自動で記帳し、分割払いの残り回数も確認できます。" } }
       }
@@ -17590,7 +17590,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "多货币与自动汇率" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Multi-currency & rates" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Currencies & rates" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "多貨幣與自動匯率" } },
         "ja": { "stringUnit": { "state": "translated", "value": "複数通貨と自動為替レート" } }
       }
@@ -17598,10 +17598,10 @@
     "membership.benefit.currency.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "跨币种记录、自动更新汇率与统一汇总，让每一次出行和消费都更清楚。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Cross-currency records, automatic rates, and unified totals make every trip and purchase clearer." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "跨幣種記錄、自動更新匯率與統一彙總，讓每一次出行和消費都更清楚。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "複数通貨の記録、自動為替レート、統一した集計で、旅先でも日々の支出でも見通しよく。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "用不同货币记账，汇率自动更新。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Convert spending at up-to-date rates." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "用不同貨幣記帳，匯率自動更新。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "複数の通貨で記帳し、為替レートを自動更新。" } }
       }
     },
     "membership.benefit.sync.title": {
@@ -17616,10 +17616,10 @@
     "membership.benefit.sync.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在手机与其他设备之间延续同一本账，让记录始终随手可见。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Continue the same ledger across your phone and other devices, with every record close at hand." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在手機與其他裝置之間延續同一本帳，讓記錄始終隨手可見。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "スマートフォンと他のデバイスで同じ帳簿を続け、いつでも記録を手元に。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "通过 iCloud 在多台设备上同步账本。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sync your ledgers with iCloud." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "透過 iCloud 在多台裝置上同步帳本。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "iCloud で複数のデバイスの帳簿を同期。" } }
       }
     },
     "membership.benefit.ai.title": {
@@ -17634,10 +17634,10 @@
     "membership.benefit.ai.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "说一句或写一句，自动整理金额、分类与账户；保存前仍由你确认。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Say or type it once; AI prepares the amount, category, and account for your review before saving." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "說一句或寫一句，自動整理金額、分類與帳戶；儲存前仍由你確認。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "話すか入力するだけで、金額・カテゴリ・口座を下書きに整理。保存前に必ず確認できます。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自备 API 密钥，一句话记账，确认后保存。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Use your API key to draft entries." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自備 API 金鑰，一句話記帳，確認後儲存。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ご自身の API キーで取引を入力し、確認後に保存。" } }
       }
     },
     "membership.benefit.themes.title": {
@@ -17653,7 +17653,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "海湾蓝、鸢尾紫、暖杏，随心换个颜色。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Switch between Bay Blue, Iris and Warm Apricot." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Choose from all themes and icons." } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "海灣藍、鳶尾紫、暖杏，隨心換個顏色。" } },
         "ja": { "stringUnit": { "state": "translated", "value": "ベイブルー、アイリス、アプリコットを自由に切り替え。" } }
       }
@@ -17674,24 +17674,6 @@
         "en": { "stringUnit": { "state": "translated", "value": "Preview subscriptions and unpaid installments together to see what’s ahead." } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "集中預覽訂閱與待還分期，提前看清未來負擔。" } },
         "ja": { "stringUnit": { "state": "translated", "value": "サブスクと未払いの分割払いをまとめて確認し、これからの負担を見通せます。" } }
-      }
-    },
-    "membership.benefit.preview.badge": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "功能预览" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Preview" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "功能預覽" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "プレビュー" } }
-      }
-    },
-    "membership.benefit.preview.notIncluded": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "功能预览 · 暂未包含在 Pro 中" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Preview · not included in Pro" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "功能預覽 · 尚未包含在 Pro 中" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "プレビュー・現在はPro対象外" } }
       }
     },
     "membership.benefit.pager.position": {
@@ -17716,7 +17698,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "给本地备份加上密码，恢复时用密码解锁。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Protect your local backup with a password and use it to restore your data." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Lock backups with a password." } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "為本機備份加上密碼，還原時用密碼解鎖。" } },
         "ja": { "stringUnit": { "state": "translated", "value": "端末のバックアップをパスワードで保護し、復元時に解除できます。" } }
       }
@@ -17887,7 +17869,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "订阅与循环记账" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Subscriptions & recurring entries" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Recurring bills" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "訂閱與循環記帳" } },
         "ja": { "stringUnit": { "state": "translated", "value": "サブスクと繰り返し記帳" } }
       }
@@ -17896,7 +17878,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "分期计划" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Installment plans" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Installments" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "分期計畫" } },
         "ja": { "stringUnit": { "state": "translated", "value": "分割払いプラン" } }
       }
@@ -18184,7 +18166,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "高级主题与图标" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Premium themes & icons" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Themes & icons" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "進階主題與圖示" } },
         "ja": { "stringUnit": { "state": "translated", "value": "プレミアムテーマとアイコン" } }
       }
@@ -18337,7 +18319,7 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "一次购买" } },
-        "en": { "stringUnit": { "state": "translated", "value": "One-time purchase" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Pay once" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "一次購買" } },
         "ja": { "stringUnit": { "state": "translated", "value": "買い切り" } }
       }
@@ -18462,19 +18444,19 @@
     "membership.limit.currency": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "多货币与自动汇率目前仅供预览，暂未包含在 Pro 中。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Multi-currency and automatic rates are in preview and are not included in Pro." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "多貨幣與自動匯率目前僅供預覽，暫未包含在 Pro 中。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "複数通貨と自動為替レートはプレビュー機能で、現在 Pro には含まれません。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "升级 Pro，即可使用多货币账户和自动汇率。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Pro unlocks multiple currencies and automatic exchange rates." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "升級 Pro，即可使用多貨幣帳戶和自動匯率。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Pro で複数通貨の口座と為替レートの自動更新が使えます。" } }
       }
     },
     "membership.limit.sync": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "iCloud 同步目前仅供预览，暂未包含在 Pro 中。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "iCloud sync is in preview and is not included in Pro." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "iCloud 同步目前僅供預覽，暫未包含在 Pro 中。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "iCloud 同期はプレビュー機能で、現在 Pro には含まれません。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "升级 Pro，即可通过 iCloud 在设备间同步账本。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sync your ledgers across devices with iCloud and Pro." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "升級 Pro，即可透過 iCloud 在裝置間同步帳本。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Pro では iCloud で帳簿をデバイス間で同期できます。" } }
       }
     },
     "membership.limit.backup": {
@@ -18498,10 +18480,10 @@
     "membership.limit.ai": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 记账目前仅供预览，暂未包含在 Pro 中。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "AI entry is in preview and is not included in Pro." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 記帳目前僅供預覽，暫未包含在 Pro 中。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "AI 記帳はプレビュー機能で、現在 Pro には含まれません。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "升级 Pro 即可使用 AI 快速记账，需自备 API 密钥。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Pro unlocks AI quick entry with your own API key." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "升級 Pro 即可使用 AI 快速記帳，需自備 API 金鑰。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Pro で AI クイック記帳が使えます。ご自身の API キーが必要です。" } }
       }
     },
     "membership.limit.themes": {

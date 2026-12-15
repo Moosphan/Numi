@@ -13,16 +13,14 @@ final class PicnicSceneTests: XCTestCase {
         }
     }
 
-    func testAllBenefitExamplesExistAndPreviewOnlyCardsKeepDisclaimer() {
+    func testAllBenefitExamplesHaveLocalizedCopyAndArtwork() {
         NumiAppUILocalization.registerBundle()
         for benefit in MembershipBenefit.paywallBenefits {
             let key = "membership.demo." + benefit.id
             for language in ["en", "zh-Hans", "zh-Hant", "ja"] {
                 XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
             }
-            if benefit.availability == .preview {
-                XCTAssertNotNil(benefit.availability.previewBadgeKey)
-            }
+            XCTAssertNotNil(PicnicArt.bitmap(benefit.palette.scene))
         }
     }
 }

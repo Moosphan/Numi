@@ -142,19 +142,19 @@ final class AppUILocalizationBundleTests: XCTestCase {
         }
     }
 
-    func testCurrencyPreviewBadgeCoversAllSupportedRuntimeLanguages() {
+    func testCurrencyProBenefitCoversAllSupportedRuntimeLanguages() {
         let expectedValues = [
-            "zh-Hans": "功能预览",
-            "en": "Preview",
-            "zh-Hant": "功能預覽",
-            "ja": "プレビュー"
+            "zh-Hans": "多货币与自动汇率",
+            "en": "Currencies & rates",
+            "zh-Hant": "多貨幣與自動匯率",
+            "ja": "複数通貨と自動為替レート"
         ]
 
         for (language, expected) in expectedValues {
             XCTAssertEqual(
-                NumiLocalized.lookup("membership.benefit.preview.badge", locale: Locale(identifier: language)),
+                NumiLocalized.lookup("membership.benefit.currency.title", locale: Locale(identifier: language)),
                 expected,
-                "Missing currency-preview badge for \(language)"
+                "Missing Pro currency benefit for \(language)"
             )
         }
     }
@@ -615,12 +615,12 @@ final class AppUILocalizationBundleTests: XCTestCase {
         )
     }
 
-    func testMembershipBannerCopySeparatesReleasedBenefitsFromFeaturePreviews() {
+    func testMembershipBannerCopyIncludesSyncAndAI() {
         let expectedValues = [
-            "zh-Hans": (bills: "订阅与分期，不限数量", sync: "跨设备同步", ai: "AI 快速记账", preview: "功能预览 · 暂未包含在 Pro 中"),
-            "en": (bills: "Unlimited subscriptions and installments", sync: "Cross-device sync", ai: "AI quick record", preview: "Preview · not included in Pro"),
-            "zh-Hant": (bills: "訂閱與分期，不限數量", sync: "跨裝置同步", ai: "AI 快速記帳", preview: "功能預覽 · 尚未包含在 Pro 中"),
-            "ja": (bills: "サブスクと分割払いが無制限", sync: "デバイス間同期", ai: "AIクイック記帳", preview: "プレビュー・現在はPro対象外")
+            "zh-Hans": (bills: "订阅与分期，不限数量", sync: "跨设备同步", ai: "AI 快速记账"),
+            "en": (bills: "Bills & installments", sync: "Cross-device sync", ai: "AI quick record"),
+            "zh-Hant": (bills: "訂閱與分期，不限數量", sync: "跨裝置同步", ai: "AI 快速記帳"),
+            "ja": (bills: "サブスクと分割払いが無制限", sync: "デバイス間同期", ai: "AIクイック記帳")
         ]
 
         for (language, expected) in expectedValues {
@@ -628,7 +628,6 @@ final class AppUILocalizationBundleTests: XCTestCase {
             XCTAssertEqual(NumiLocalized.lookup("membership.benefit.scheduledBills.title", locale: locale), expected.bills)
             XCTAssertEqual(NumiLocalized.lookup("membership.benefit.sync.title", locale: locale), expected.sync)
             XCTAssertEqual(NumiLocalized.lookup("membership.benefit.ai.title", locale: locale), expected.ai)
-            XCTAssertEqual(NumiLocalized.lookup("membership.benefit.preview.notIncluded", locale: locale), expected.preview)
         }
     }
 

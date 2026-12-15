@@ -3,7 +3,7 @@ import XCTest
 
 final class MembershipFeatureGateTests: XCTestCase {
 
-    func testCommercialOfferingExcludesAIQuickRecordUntilItsProFlowIsShippable() {
+    func testCommercialOfferingsIncludeCurrenciesSyncAndAIQuickRecord() {
         XCTAssertEqual(
             MembershipCommercialOffering.allCases.map(\.rawValue),
             [
@@ -12,7 +12,10 @@ final class MembershipFeatureGateTests: XCTestCase {
                 "plannedSpendingForecast",
                 "installments",
                 "premiumThemes",
-                "encryptedBackup"
+                "encryptedBackup",
+                "multiCurrency",
+                "cloudSync",
+                "aiQuickRecord"
             ]
         )
     }
@@ -61,10 +64,19 @@ final class MembershipFeatureGateTests: XCTestCase {
         XCTAssertEqual(gate.decision(for: .openMultiCurrency), .granted)
     }
 
-    func testV1CommercialOfferingOnlyContainsReleasedProBenefits() {
-        XCTAssertEqual(
-            Set(MembershipCommercialOffering.allCases.map(\.rawValue)),
-            ["unlimitedOrganization", "subscriptions", "plannedSpendingForecast", "installments", "premiumThemes", "encryptedBackup"]
-        )
+    func testCurrencySyncAndAIRequireProAndWorkForEveryPaidPlan() {
+        let requests: [(MembershipFeatureRequest, MembershipPaywallContext)] = [
+            (.openMultiCurrency, .multiCurrency), (.openAutoExchangeRate, .autoExchangeRate),
+            (.openICloudSync, .sync), (.openAIRecord, .aiRecord)
+        ]
+        let free = MembershipFeatureGate(status: .free)
+        for (request, context) in requests {
+            XCTAssertEqual(free.decision(for: request), .blocked(context: context))
+            for plan in MembershipPlan.allCases {
+                let tier: MembershipTier = plan == .lifetimePro ? .proLifetime : .proRecurring(plan: plan, expiresAt: .distantFuture)
+                let gate = MembershipFeatureGate(status: MembershipStatus(tier: tier))
+                XCTAssertEqual(gate.decision(for: request), .granted)
+            }
+        }
     }
 }

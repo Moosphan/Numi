@@ -5,12 +5,11 @@ import NumiCore
 final class MembershipCommerceTests: XCTestCase {
     func testCarouselShowsOnlyIncludedBenefitsWithTranslatedCopy() {
         NumiAppUILocalization.registerBundle()
-        XCTAssertEqual(MembershipBenefit.included.map(\.id),
-                       ["unlimitedOrganization", "scheduledBills", "premiumThemes", "encryptedBackup"])
-        XCTAssertEqual(MembershipBenefit.previews.map(\.id),
-                       ["currencyPreview", "cloudSyncPreview", "aiQuickRecordPreview"])
+        XCTAssertEqual(MembershipBenefit.paywallBenefits.map(\.id),
+                       ["unlimitedOrganization", "scheduledBills", "multiCurrency", "cloudSync",
+                        "aiQuickRecord", "premiumThemes", "encryptedBackup"])
         for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
-            for benefit in MembershipBenefit.included {
+            for benefit in MembershipBenefit.paywallBenefits {
                 for key in [benefit.titleKey, benefit.detailKey] {
                     XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
                 }
@@ -22,7 +21,8 @@ final class MembershipCommerceTests: XCTestCase {
         NumiAppUILocalization.registerBundle()
         let rows = MembershipComparisonRow.highlights
         XCTAssertEqual(rows.map(\.id), ["ledgers", "accounts", "subscriptions", "installments",
-                                       "premiumThemes", "insightsReport", "encryptedBackup"])
+                                       "premiumThemes", "insightsReport", "encryptedBackup",
+                                       "multiCurrency", "cloudSync", "aiQuickRecord"])
         let policy = MembershipPolicy.default
         let limits = [policy.maxFreeLedgers, policy.maxFreeAccounts, policy.maxFreeSubscriptions, policy.maxFreeInstallments]
         for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
@@ -52,18 +52,18 @@ final class MembershipCommerceTests: XCTestCase {
         XCTAssertEqual(product.price, 8)
     }
 
-    func testPaywallBenefitsPresentSevenFocusedCoreBenefitsAndFeaturePreviews() throws {
+    func testPaywallBenefitsPresentSevenIncludedScenes() throws {
         let scheduledBills = try XCTUnwrap(
             MembershipBenefit.paywallBenefits.first { $0.id == "scheduledBills" }
         )
         let currency = try XCTUnwrap(
-            MembershipBenefit.paywallBenefits.first { $0.id == "currencyPreview" }
+            MembershipBenefit.paywallBenefits.first { $0.id == MembershipCommercialOffering.multiCurrency.rawValue }
         )
         let cloudSync = try XCTUnwrap(
-            MembershipBenefit.paywallBenefits.first { $0.id == "cloudSyncPreview" }
+            MembershipBenefit.paywallBenefits.first { $0.id == MembershipCommercialOffering.cloudSync.rawValue }
         )
         let aiRecord = try XCTUnwrap(
-            MembershipBenefit.paywallBenefits.first { $0.id == "aiQuickRecordPreview" }
+            MembershipBenefit.paywallBenefits.first { $0.id == MembershipCommercialOffering.aiQuickRecord.rawValue }
         )
         let themes = try XCTUnwrap(
             MembershipBenefit.paywallBenefits.first { $0.id == MembershipCommercialOffering.premiumThemes.rawValue }
@@ -71,27 +71,34 @@ final class MembershipCommerceTests: XCTestCase {
 
         XCTAssertEqual(MembershipBenefit.paywallBenefits.count, 7)
         XCTAssertNil(MembershipBenefit.paywallBenefits.first { $0.id == MembershipCommercialOffering.plannedSpendingForecast.rawValue })
-        XCTAssertEqual(scheduledBills.availability, .included)
         XCTAssertEqual(scheduledBills.icon, "calendar.badge.checkmark")
         XCTAssertEqual(scheduledBills.titleKey, "membership.benefit.scheduledBills.title")
         XCTAssertEqual(scheduledBills.palette.illustration, "pro-membership-subscription")
-        XCTAssertEqual(currency.availability, .preview)
         XCTAssertEqual(currency.titleKey, "membership.benefit.currency.title")
-        XCTAssertEqual(cloudSync.availability, .preview)
         XCTAssertEqual(cloudSync.palette.illustration, "pro-membership-sync")
-        XCTAssertEqual(aiRecord.availability, .preview)
         XCTAssertEqual(aiRecord.palette.illustration, "pro-membership-ai")
-        XCTAssertEqual(themes.availability, .included)
         XCTAssertEqual(themes.titleKey, "membership.benefit.themes.title")
-        XCTAssertEqual(MembershipCommercialOffering.allCases.count, 6)
+        XCTAssertEqual(MembershipCommercialOffering.allCases.count, 9)
     }
 
-    func testFeaturePreviewsUseTheExplicitNotIncludedBadge() {
-        XCTAssertEqual(
-            MembershipBenefitAvailability.preview.previewBadgeKey,
-            "membership.benefit.preview.notIncluded"
-        )
-        XCTAssertNil(MembershipBenefitAvailability.included.previewBadgeKey)
+    func testCurrencySyncAndAIHaveProOnlyRowsAndContextualCopy() throws {
+        NumiAppUILocalization.registerBundle()
+        let contexts: [(MembershipCommercialOffering, MembershipPaywallContext)] = [
+            (.multiCurrency, .multiCurrency), (.multiCurrency, .autoExchangeRate),
+            (.cloudSync, .sync), (.aiQuickRecord, .aiRecord)
+        ]
+        for (offering, context) in contexts {
+            let row = try XCTUnwrap(MembershipComparisonRow.highlights.first { $0.id == offering.rawValue })
+            XCTAssertEqual(MembershipBenefit.ordered(for: context).first?.id, offering.rawValue)
+            XCTAssertEqual(Set(MembershipBenefit.ordered(for: context).map(\.id)), Set(MembershipBenefit.paywallBenefits.map(\.id)))
+            XCTAssertNil(row.freeKey)
+            XCTAssertEqual(row.proKey, "membership.comparison.included")
+            for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+                let copy = NumiLocalized.lookup(context.messageKey, locale: Locale(identifier: language))
+                XCTAssertTrue(copy.contains("Pro"))
+                XCTAssertFalse(copy.localizedCaseInsensitiveContains("preview"))
+            }
+        }
     }
 
     func testLifetimeWinsRegardlessOfRecurringOrder() {

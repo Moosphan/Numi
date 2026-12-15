@@ -2250,7 +2250,8 @@ final class NumiUITests: XCTestCase {
         app.buttons["settings.membership"].tap()
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["membership.example.unlimitedOrganization"].isHittable)
-        for id in ["ledgers", "accounts", "subscriptions", "installments", "premiumThemes", "insightsReport", "encryptedBackup"] {
+        for id in ["ledgers", "accounts", "subscriptions", "installments", "premiumThemes", "insightsReport",
+                   "encryptedBackup", "multiCurrency", "cloudSync", "aiQuickRecord"] {
             let row = app.descendants(matching: .any)["membership.comparison." + id]
             XCTAssertTrue(row.isHittable, "Expected visible benefit: " + id)
         }
@@ -2268,7 +2269,8 @@ final class NumiUITests: XCTestCase {
         yearly.tap()
         XCTAssertTrue(yearly.isSelected)
         saveScreenshot(named: "pro-membership")
-        for id in ["unlimitedOrganization", "scheduledBills", "premiumThemes", "encryptedBackup"] {
+        for id in ["unlimitedOrganization", "scheduledBills", "multiCurrency", "cloudSync",
+                   "aiQuickRecord", "premiumThemes", "encryptedBackup"] {
             app.buttons["membership.page." + id].tap()
             let entry = app.buttons["membership.example." + id]
             XCTAssertTrue(entry.waitForExistence(timeout: 5))
@@ -2277,14 +2279,7 @@ final class NumiUITests: XCTestCase {
             saveScreenshot(named: "pro-example-" + id.lowercased())
             app.buttons["membership.demo.close"].tap()
         }
-        let preview = app.buttons["membership.example.aiQuickRecordPreview"]
-        for _ in 0..<5 where !preview.isHittable { app.swipeUp() }
-        XCTAssertTrue(preview.isHittable)
-        saveScreenshot(named: "pro-preview-list")
-        preview.tap()
-        XCTAssertTrue(app.staticTexts["membership.demo.aiQuickRecordPreview"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["功能预览 · 暂未包含在 Pro 中"].exists)
-        saveScreenshot(named: "pro-preview-example")
+        XCTAssertFalse(app.staticTexts["功能预览 · 不含在 Pro 中"].exists)
     }
 
     func testMembershipCarouselAdvancesAndSwipes() {
@@ -2319,6 +2314,40 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "pro-activated")
     }
 
+    func testPicnicProCurrencyContext() {
+        let app = launchApp(theme: "default", mode: "light")
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.currency"].tap()
+        let toggle = app.switches["toggle.currency.auto.update"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["membership.page.multiCurrency"].isSelected)
+        XCTAssertTrue(app.buttons["membership.example.multiCurrency"].isHittable)
+        saveScreenshot(named: "pro-currency-context")
+        app.buttons["取消"].tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    func testPicnicProAIContext() {
+        let app = launchApp(arguments: ["-app.ai.claudeAPIKey", "", "-app.ai.qwenAPIKey", "", "-app.ai.deepseekAPIKey", ""])
+        tapAddRecord(in: app)
+        let quickRecord = app.buttons["action.aiQuickRecord"]
+        XCTAssertTrue(quickRecord.waitForExistence(timeout: 5))
+        quickRecord.tap()
+        let input = app.textViews["input.aiQuickRecordPrompt"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Lunch 18")
+        app.buttons["action.submitAIQuickRecord"].tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 7))
+        XCTAssertTrue(app.buttons["membership.page.aiQuickRecord"].isSelected)
+        XCTAssertTrue(app.buttons["membership.example.aiQuickRecord"].isHittable)
+        saveScreenshot(named: "pro-ai-context")
+    }
+
     func testPicnicSyncSwitchOpensContextualPassWithoutEnablingSync() {
         let app = launchApp(theme: "ocean", mode: "dark")
         app.buttons["tab.settings"].tap()
@@ -2329,11 +2358,40 @@ final class NumiUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.tap()
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["iCloud 同步目前仅供预览，暂未包含在 Pro 中。"].exists)
+        XCTAssertTrue(app.staticTexts["升级 Pro，即可通过 iCloud 在设备间同步账本。"].exists)
+        XCTAssertTrue(app.buttons["membership.page.cloudSync"].isSelected)
+        XCTAssertTrue(app.buttons["membership.example.cloudSync"].isHittable)
         saveScreenshot(named: "pro-sync-context")
         app.buttons["取消"].tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    private func assertProColumns(in app: XCUIApplication) {
+        let free = app.staticTexts["membership.column.free"]
+        let pro = app.staticTexts["membership.column.pro"]
+        XCTAssertTrue(free.waitForExistence(timeout: 4))
+        XCTAssertTrue(pro.exists)
+        XCTAssertLessThan(free.frame.midX, pro.frame.midX)
+        XCTAssertEqual(free.frame.midY, pro.frame.midY, accuracy: 3)
+        let plans = ["monthlyPro", "yearlyPro", "lifetimePro"].map { app.buttons["membership.plan." + $0].frame }
+        XCTAssertLessThan(plans[0].midX, plans[1].midX)
+        XCTAssertLessThan(plans[1].midX, plans[2].midX)
+        XCTAssertEqual(plans[0].midY, plans[2].midY, accuracy: 2)
+    }
+
+    func testPicnicEnglishProLayout() {
+        let app = launchApp(languageCode: "en", theme: "default", mode: "light")
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.membership"].tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        assertProColumns(in: app)
+        for id in ["multiCurrency", "cloudSync", "aiQuickRecord"] {
+            let row = app.descendants(matching: .any)["membership.comparison." + id]
+            XCTAssertTrue(row.isHittable)
+            XCTAssertTrue(row.label.hasSuffix("Pro Included"))
+        }
+        saveScreenshot(named: "pro-english")
     }
 
     func testPicnicLargeTextProPass() {
@@ -2343,6 +2401,7 @@ final class NumiUITests: XCTestCase {
         app.buttons["settings.membership"].tap()
 
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        assertProColumns(in: app)
         saveScreenshot(named: "pro-large-text")
         let plan = app.buttons["membership.plan.monthlyPro"]
         for _ in 0..<5 where !plan.isHittable { app.swipeUp() }
