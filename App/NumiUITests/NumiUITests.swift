@@ -1366,6 +1366,73 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "detail-large")
     }
 
+    func testForeignConversionCorrectionAndPrivacy() {
+        let options = ["-app.currency.autoUpdate", "NO", "-app.privacy.hideAmounts", "NO"]
+        let app = launchApp(seedProfile: "foreign_expense", theme: "default", mode: "light", arguments: options)
+        let row = recordElement("餐饮", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        row.tap()
+        let adjust = app.buttons["detail.adjustConversion"]
+        XCTAssertTrue(adjust.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["detail.amount"].label.contains("12.50"))
+        waitForLabel("缺少历史汇率", on: app.staticTexts["detail.conversionSource"])
+        XCTAssertFalse(app.staticTexts["detail.convertedAmount"].exists)
+        saveScreenshot(named: "fx-before")
+        adjust.tap()
+        let save = app.buttons["conversion.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        saveScreenshot(named: "fx-editor")
+        app.buttons["conversion.cancel"].tap()
+        XCTAssertTrue(adjust.waitForExistence(timeout: 5))
+        adjust.tap()
+        let input = app.textFields["conversion.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("89.25")
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let converted = app.staticTexts["detail.convertedAmount"]
+        XCTAssertTrue(converted.waitForExistence(timeout: 5))
+        XCTAssertTrue(converted.label.contains("89.25"))
+        XCTAssertTrue(app.staticTexts["detail.amount"].label.contains("12.50"))
+        saveScreenshot(named: "fx-after")
+        app.buttons["action.closeRecordDetail"].tap()
+        XCTAssertTrue(app.staticTexts["summary.home.expense.value"].label.contains("89.25"))
+        app.terminate()
+
+        let darkMode = ["-app.colorSchemeMode", "dark", "-app.theme.id", "ocean"]
+        let hidden = launchApp(languageCode: "en",
+                               arguments: darkMode + ["-app.currency.autoUpdate", "NO", "-app.privacy.hideAmounts", "YES"])
+        XCTAssertEqual(hidden.staticTexts["app.theme.active"].value as? String, "dark")
+        recordElement("Dining", in: hidden).tap()
+        let masked = hidden.staticTexts["detail.convertedAmount"]
+        XCTAssertTrue(masked.waitForExistence(timeout: 5))
+        XCTAssertEqual(masked.label, "••••")
+        XCTAssertFalse(hidden.buttons["detail.adjustConversion"].exists)
+        XCTAssertFalse(hidden.debugDescription.contains("89.25"))
+        saveScreenshot(named: "fx-hidden")
+        hidden.terminate()
+
+        let reopened = launchApp(languageCode: "en", arguments: darkMode + options)
+        XCTAssertEqual(reopened.staticTexts["app.theme.active"].value as? String, "dark")
+        reopened.buttons["action.openTransactionSearch"].tap()
+        let result = searchRecordElement("Dining", in: reopened)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+        let button = reopened.buttons["detail.adjustConversion"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        saveScreenshot(named: "fx-en")
+        button.tap()
+        let revert = reopened.buttons["conversion.revert"]
+        XCTAssertTrue(revert.waitForExistence(timeout: 5))
+        revert.tap()
+        reopened.buttons["conversion.confirmRevert"].tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        waitForLabel("No historical rate", on: reopened.staticTexts["detail.conversionSource"])
+        XCTAssertFalse(reopened.staticTexts["detail.convertedAmount"].exists)
+    }
+
     func testSearchDetailRoundTripAndEditRefresh() {
         let app = launchApp(seedProfile: "screenshot_showcase", mode: "light")
         app.buttons["action.openTransactionSearch"].tap()
@@ -2538,6 +2605,35 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["membership.purchase"].exists)
         XCTAssertTrue(app.buttons["membership.restore"].exists)
         saveScreenshot(named: "pro-activated")
+    }
+
+    func testManualRatePersistsOfflineAndAppliesOnlyToNewRecords() {
+        let arguments = ["-app.currency.autoUpdate", "NO", "-app.currency.default", "CNY", "-app.privacy.hideAmounts", "NO"]
+        let app = launchApp(theme: "default", mode: "light", arguments: arguments)
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.currency"].tap()
+        let manual = app.buttons["currency.manualRate"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        manual.tap()
+        let input = app.textFields["input.currencyManualRate"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("0.125")
+        app.buttons["currency.manualSave"].tap()
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["currency.manualActive"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["toggle.currency.auto.update"].value as? String, "0")
+        app.terminate()
+        let reopened = launchApp(seedProfile: "foreign_expense", arguments: arguments)
+        let row = recordElement("餐饮", in: reopened)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let converted = reopened.staticTexts["detail.convertedAmount"]
+        XCTAssertTrue(converted.waitForExistence(timeout: 5))
+        XCTAssertTrue(converted.label.contains("100.00"))
+        XCTAssertTrue(reopened.staticTexts["detail.conversionSource"].label.contains("汇率"))
+        saveScreenshot(named: "fx-history")
     }
 
     func testPicnicProCurrencyContext() {

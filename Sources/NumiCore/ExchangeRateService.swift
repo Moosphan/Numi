@@ -134,7 +134,15 @@ public enum FetchRateFailure: Equatable {
 // MARK: - Exchange Rate Service
 
 public final class ExchangeRateService: ObservableObject {
-    public static let shared = ExchangeRateService()
+    public static let shared: ExchangeRateService = {
+        #if DEBUG
+        if let id = ProcessInfo.processInfo.environment["NUMI_UI_TEST_STORE_ID"], !id.isEmpty,
+           let defaults = UserDefaults(suiteName: "Numi.UITests.Rates." + id) {
+            return ExchangeRateService(defaults: defaults)
+        }
+        #endif
+        return ExchangeRateService()
+    }()
 
     private let cacheKey = "app.currency.exchangeRates"
     private let historyCacheKey = "app.currency.exchangeRateHistory"

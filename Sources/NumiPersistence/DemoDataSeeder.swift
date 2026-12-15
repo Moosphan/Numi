@@ -3,6 +3,7 @@ import NumiCore
 
 public enum DemoDataProfile: String, CaseIterable, Sendable {
     case empty
+    case foreignExpense = "foreign_expense"
     case showcase
     case screenshotShowcase = "screenshot_showcase"
     case plansFocus = "plans_focus"
@@ -24,6 +25,13 @@ public enum DemoDataSeeder {
         switch profile {
         case .empty:
             return
+        case .foreignExpense:
+            guard let ledger = store.defaultLedger(), store.visibleTransactions.isEmpty else { return }
+            let card = try store.createAccount(name: "Travel Card", type: .debitCard,
+                                               balance: .zero(currencyCode: "USD"))
+            let food = try category(icon: "acai-bowl", in: store)
+            _ = try store.createTransaction(type: .expense, amount: Money(minorUnits: 1250, currencyCode: "USD"),
+                                            categoryID: food.id, accountID: card.id, ledgerID: ledger.id, note: "Cafe")
         case .showcase:
             if isAlreadySeeded(store, marker: showcaseMarker) { return }
             try seedShowcase(into: store)

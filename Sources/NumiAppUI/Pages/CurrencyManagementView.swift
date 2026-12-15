@@ -238,6 +238,7 @@ public struct CurrencyManagementView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.rate.active"))
+                            .accessibilityIdentifier("currency.manualActive")
                             .font(NumiFont.rounded(size: 17, weight: .medium))
                             .foregroundStyle(NumiColor.textPrimary)
                         Text(NumiLocalized.string("currency.manual.rate.active.desc"))
@@ -546,6 +547,7 @@ private struct ManualExchangeRateEditor: View {
                         }
                     }
                     .disabled(parsedRate == nil)
+                    .accessibilityIdentifier("currency.manualSave")
                 }
             }
             #if os(iOS)

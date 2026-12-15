@@ -83,21 +83,9 @@ public enum BudgetSpendingCalculator {
             return true
         }
         func normalizedAmount(_ transaction: Transaction) throws -> Money {
-            let targetCurrencyCode = currencyCode.uppercased()
-            guard transaction.amount.currencyCode != targetCurrencyCode else { return transaction.amount }
-            if let convertedAmountAtRecord = transaction.convertedAmountAtRecord,
-               convertedAmountAtRecord.currencyCode == targetCurrencyCode {
-                return convertedAmountAtRecord
-            }
-            guard let exchangeRateHistory,
-                  let converted = exchangeRateHistory.convert(transaction.amount, to: currencyCode, on: transaction.occurredAt)
-            else {
-                throw TransactionSummaryError.missingExchangeRate(
-                    sourceCurrencyCode: transaction.amount.currencyCode,
-                    targetCurrencyCode: targetCurrencyCode
-                )
-            }
-            return converted
+            try TransactionSummary.normalizedAmount(
+                transaction, currencyCode: currencyCode, exchangeRateHistory: exchangeRateHistory
+            )
         }
         var result = Money.zero(currencyCode: currencyCode)
 

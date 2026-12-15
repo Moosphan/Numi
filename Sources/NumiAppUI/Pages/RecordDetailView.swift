@@ -5,6 +5,10 @@ public struct RecordDetailView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @Environment(\.dynamicTypeSize) private var typeSize
+    public typealias ConversionAction = (NumiCore.Transaction, String, Money?) throws -> Void
+    private let ledgerCurrency: String?
+    private let history: ExchangeRateHistory?
+    private let onConversion: ConversionAction?
     private let collectionRecords: [NumiCore.Transaction]
     private let onCollection: ((CollectionAction) throws -> Void)?
     private let transaction: NumiCore.Transaction
@@ -19,6 +23,9 @@ public struct RecordDetailView: View {
         transaction: NumiCore.Transaction,
         categories: [NumiCore.Category] = [],
         accounts: [Account] = [],
+        ledgerCurrency: String? = nil,
+        history: ExchangeRateHistory? = nil,
+        onConversion: ConversionAction? = nil,
         collectionRecords: [NumiCore.Transaction] = [],
         onCollection: ((CollectionAction) throws -> Void)? = nil,
         fallbackCategoryName: String? = nil,
@@ -26,6 +33,9 @@ public struct RecordDetailView: View {
         onClose: @escaping () -> Void = {},
         onEdit: @escaping () -> Void
     ) {
+        self.ledgerCurrency = ledgerCurrency
+        self.history = history
+        self.onConversion = onConversion
         self.collectionRecords = collectionRecords
         self.onCollection = onCollection
         self.transaction = transaction
@@ -129,7 +139,10 @@ public struct RecordDetailView: View {
                         .accessibilityIdentifier("detail.dateTime")
                 }
             }
-            if let converted = transaction.convertedAmountAtRecord {
+            if let ledgerCurrency, transaction.amount.currencyCode != ledgerCurrency, transaction.type != .transfer {
+                RecordConversionRow(transaction: transaction, currency: ledgerCurrency,
+                                    history: history, save: onConversion)
+            } else if ledgerCurrency == nil, let converted = transaction.convertedAmountAtRecord {
                 detailRow("record.converted.amount", icon: "centsign.circle") {
                     Text(privacyAmountDisplayPolicy.display(converted))
                         .accessibilityIdentifier("detail.convertedAmount")

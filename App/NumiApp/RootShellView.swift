@@ -472,7 +472,7 @@ struct RootShellView: View {
     private var presentedPages: some View {
         pagesWithEntry
         .numiSheet(item: $recordRoute) { route in
-            RecordPanel(route: route, store: store, save: saveEdit(for: route.transaction))
+            RecordPanel(route: route, store: store, history: rateService.history, saveEdit: saveEdit)
         }
         .sheet(item: $shareSheetPayload) { payload in
             NumiShareSheet(items: [payload.text])
@@ -2063,30 +2063,43 @@ private struct RecordRoute: Identifiable {
 private struct RecordPanel: View {
     let route: RecordRoute
     @ObservedObject var store: SwiftDataBookkeepingStore
-    let save: EditRecordView.SaveAction
+    let history: ExchangeRateHistory
+    let saveEdit: (NumiCore.Transaction) -> EditRecordView.SaveAction
+    var didSave: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var editing = false
+    @State private var editingRecord: NumiCore.Transaction?
 
     var body: some View {
-        let editor = route.editImmediately || editing
+        let editor = route.editImmediately || editingRecord != nil
         let record = route.transaction
-        let compactHeight: CGFloat = record.type == .transfer || record.convertedAmountAtRecord != nil ? 416 : 384
+        let currency = store.ledgers.first { $0.id == record.ledgerID }?.currencyCode
+        let foreign = currency != nil && currency != record.amount.currencyCode && record.type != .transfer
+        let compactHeight: CGFloat = foreign ? 490 : (record.type == .transfer ? 416 : 384)
         let transition: AnyTransition = reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12))
         Group {
             if editor {
-                EditRecordView(transaction: route.transaction, categories: store.categories, accounts: store.accounts,
+                let original = editingRecord ?? record
+                EditRecordView(transaction: original, categories: store.categories, accounts: store.accounts,
                                onCancel: {
-                    if route.editImmediately { dismiss() } else { editing = false }
-                }, onSave: save)
+                    if route.editImmediately { dismiss() } else { editingRecord = nil }
+                }, onSave: { type, money, category, account, target, date, note in
+                    try saveEdit(original)(type, money, category, account, target, date, note)
+                    didSave()
+                })
                 .transition(transition)
             } else {
                 let rows = store.visibleTransactions(for: record.ledgerID)
-                RecordDetailView(transaction: rows.first { $0.id == record.id } ?? record,
-                                 categories: store.categories, accounts: store.accounts,
+                let current = rows.first { $0.id == record.id } ?? record
+                RecordDetailView(transaction: current, categories: store.categories, accounts: store.accounts,
+                                 ledgerCurrency: currency, history: history,
+                                 onConversion: { expected, code, amount in
+                                     try store.setLedgerConversion(amount, for: expected, ledgerCurrency: code)
+                                     didSave()
+                                 },
                                  collectionRecords: rows, onCollection: { try store.updateCollection(expenseID: record.id, action: $0) },
-                                 onClose: { dismiss() }, onEdit: { editing = true })
+                                 onClose: { dismiss() }, onEdit: { editingRecord = current })
                     .transition(transition)
             }
         }
@@ -2133,9 +2146,7 @@ private struct LedgerSearchPage: View {
             recordRoute = RecordRoute(transaction: transaction)
         }
         .numiSheet(item: $recordRoute) { route in
-            let save = saveEdit(route.transaction)
-            RecordPanel(route: route, store: store) { type, money, category, account, target, date, note in
-                try save(type, money, category, account, target, date, note)
+            RecordPanel(route: route, store: store, history: history, saveEdit: saveEdit) {
                 savedID = route.id
             }
         }

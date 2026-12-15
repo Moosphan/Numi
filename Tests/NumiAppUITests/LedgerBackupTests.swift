@@ -82,6 +82,30 @@ final class LedgerBackupTests: XCTestCase {
         }
     }
 
+    func testEncryptedRestoreKeepsBothHistoricalQuoteAndSettlementOverride() throws {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let card = Account(name: "Travel", type: .debitCard, balance: .zero(currencyCode: "USD"))
+        let settled = Money(minorUnits: 8925, currencyCode: "CNY")
+        let record = Transaction(type: .expense, amount: .init(minorUnits: 1250, currencyCode: "USD"),
+                                 occurredAt: date, categoryID: category.id, accountID: card.id, ledgerID: daily.id,
+                                 convertedAmountAtRecord: settled)
+        let history = ExchangeRateHistory(snapshots: [
+            .init(baseCode: "USD", rates: ["USD": 1, "CNY": 7], effectiveDate: date)
+        ])
+        let snapshot = BookkeepingSnapshot(ledgers: [daily], categories: [category], accounts: [card],
+                                           transactions: [record], exchangeRateHistory: history)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".numibackup")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try BackupService.shared.protect(snapshot, password: "test", at: url)
+        guard case .success(let restored) = BackupService.shared.restoreBackup(from: url, password: "test") else {
+            return XCTFail("Cannot restore encrypted snapshot")
+        }
+        XCTAssertEqual(restored.exchangeRateHistory, history)
+        let restoredRecord = try XCTUnwrap(restored.transactions.first)
+        XCTAssertEqual(LedgerConversion(restoredRecord, currencyCode: daily.currencyCode,
+                                        history: restored.exchangeRateHistory), .fixed(settled))
+    }
+
     func testLegacyFileAndFailedWritesLeavePreferencesUntouched() throws {
         let device = try populated()
         let before = try device.capture(ledger)

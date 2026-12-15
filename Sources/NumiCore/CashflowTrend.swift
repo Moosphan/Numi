@@ -39,7 +39,7 @@ public enum CashflowTrend {
             guard let type = transaction.reportingType else { continue }
             let day = calendar.startOfDay(for: transaction.occurredAt)
             guard var dailyTotal = totals[day] else { continue }
-            let amount = try normalizedAmount(
+            let amount = try TransactionSummary.normalizedAmount(
                 transaction,
                 currencyCode: normalizedCurrencyCode,
                 exchangeRateHistory: exchangeRateHistory
@@ -59,25 +59,5 @@ public enum CashflowTrend {
             guard let total = totals[date] else { return nil }
             return CashflowTrendPoint(date: date, expense: total.expense, income: total.income)
         }
-    }
-
-    private static func normalizedAmount(
-        _ transaction: Transaction,
-        currencyCode: String,
-        exchangeRateHistory: ExchangeRateHistory?
-    ) throws -> Money {
-        guard transaction.amount.currencyCode != currencyCode else { return transaction.amount }
-        if let convertedAmount = transaction.convertedAmountAtRecord,
-           convertedAmount.currencyCode == currencyCode {
-            return convertedAmount
-        }
-        if let exchangeRateHistory,
-           let convertedAmount = exchangeRateHistory.convert(transaction.amount, to: currencyCode, on: transaction.occurredAt) {
-            return convertedAmount
-        }
-        throw TransactionSummaryError.missingExchangeRate(
-            sourceCurrencyCode: transaction.amount.currencyCode,
-            targetCurrencyCode: currencyCode
-        )
     }
 }

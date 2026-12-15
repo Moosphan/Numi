@@ -1374,6 +1374,32 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return transaction.domainModel
     }
 
+    /// A settlement correction changes reporting only. Never replay the
+    /// account movement or write back other fields from an old detail sheet.
+    public func setLedgerConversion(_ amount: Money?, for expected: Transaction, ledgerCurrency: String) throws {
+        guard let transaction = fetchTransactionEntity(id: expected.id), !transaction.isSoftDeleted,
+              transaction.domainModel == expected, expected.type != .transfer,
+              let ledger = fetchLedgerEntity(id: expected.ledgerID), ledger.currencyCode == ledgerCurrency,
+              expected.amount.currencyCode != ledgerCurrency else {
+            throw SwiftDataBookkeepingStoreError.invalidConversion
+        }
+        if let amount {
+            guard amount.currencyCode == ledgerCurrency, amount.minorUnits > 0 else {
+                throw SwiftDataBookkeepingStoreError.invalidConversion
+            }
+        }
+        guard amount != expected.convertedAmountAtRecord else { return }
+        transaction.convertedAmountMinorUnits = amount?.minorUnits
+        transaction.convertedCurrencyCode = amount?.currencyCode
+        do {
+            try save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        changeRevision += 1
+    }
+
     @discardableResult
     public func updateTransactionCategories(ids: Set<UUID>, categoryID: UUID) throws -> Int {
         try changeTransactionCategories(ids: ids, categoryID: categoryID).count
@@ -1762,6 +1788,7 @@ public enum SwiftDataBookkeepingStoreError: Error, Equatable {
     case invalidCategory
     case transactionNotFound
     case invalidCollection
+    case invalidConversion
     case duplicateTransaction
     case ledgerNotFound
     case transferTargetRequired

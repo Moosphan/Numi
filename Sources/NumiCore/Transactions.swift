@@ -211,14 +211,9 @@ public struct TransactionSummary: Equatable, Sendable {
         exchangeRateHistory: ExchangeRateHistory?
     ) throws -> Money {
         let normalizedCurrencyCode = currencyCode.uppercased()
-        guard transaction.amount.currencyCode != normalizedCurrencyCode else { return transaction.amount }
-        if let convertedAmountAtRecord = transaction.convertedAmountAtRecord,
-           convertedAmountAtRecord.currencyCode == normalizedCurrencyCode {
-            return convertedAmountAtRecord
-        }
-        guard let exchangeRateHistory,
-              let converted = exchangeRateHistory.convert(transaction.amount, to: normalizedCurrencyCode, on: transaction.occurredAt)
-        else {
+        guard let converted = LedgerConversion(
+            transaction, currencyCode: normalizedCurrencyCode, history: exchangeRateHistory
+        ).amount else {
             throw TransactionSummaryError.missingExchangeRate(
                 sourceCurrencyCode: transaction.amount.currencyCode,
                 targetCurrencyCode: normalizedCurrencyCode
@@ -275,21 +270,9 @@ public enum CategoryDistribution {
 
         for transaction in transactions where transaction.reportingType == type {
             guard let categoryID = transaction.reportingCategory else { continue }
-            let amount: Money
-            if transaction.amount.currencyCode == currencyCode.uppercased() {
-                amount = transaction.amount
-            } else if let convertedAmountAtRecord = transaction.convertedAmountAtRecord,
-                      convertedAmountAtRecord.currencyCode == currencyCode.uppercased() {
-                amount = convertedAmountAtRecord
-            } else if let exchangeRateHistory,
-                      let converted = exchangeRateHistory.convert(transaction.amount, to: currencyCode, on: transaction.occurredAt) {
-                amount = converted
-            } else {
-                throw TransactionSummaryError.missingExchangeRate(
-                    sourceCurrencyCode: transaction.amount.currencyCode,
-                    targetCurrencyCode: currencyCode.uppercased()
-                )
-            }
+            let amount = try TransactionSummary.normalizedAmount(
+                transaction, currencyCode: currencyCode, exchangeRateHistory: exchangeRateHistory
+            )
             let current = totals[categoryID] ?? .zero(currencyCode: currencyCode)
             totals[categoryID] = try transaction.isRefundReceipt ? current.subtracting(amount) : current.adding(amount)
         }
