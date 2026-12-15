@@ -58,6 +58,7 @@ public enum NumiCSVExporter {
 }
 
 public enum CSVImportErrorCode: Equatable, Sendable {
+    case walletReview
     case accountCurrencyMismatch
     case convertedAmountCurrencyMismatch
 }
@@ -177,7 +178,7 @@ public struct CSVImportMapping: Codable, Equatable, Sendable {
         case "amount", "total", "金额": return .amount
         case "currency", "币种": return .currency
         case "occurredat", "date", "day", "日期": return .date
-        case "category", "category_name", "分类": return .category
+        case "category", "categoryid", "category_name", "分类": return .category
         case "accountid", "account", "wallet", "账户": return .account
         case "targetaccountid", "targetaccount", "destinationaccount", "目标账户": return .targetAccount
         case "note", "memo", "备注": return .note
@@ -210,8 +211,20 @@ public struct CSVImportDocument: Equatable, Sendable {
     public let headers: [String]
     public let rows: [CSVImportRow]
 
+    public let wallet: Bool
+    public let skipped: [CSVImportError]
     public init(csv: String) throws {
-        let records = try Self.parseRecords(csv)
+        let records = try Self.parseRecords(csv.replacingOccurrences(of: "\r\n", with: "\n")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}")))
+        if let normalized = WalletCSV(records) {
+            headers = normalized.headers
+            rows = normalized.rows
+            wallet = true
+            skipped = normalized.skipped
+            return
+        }
+        wallet = false
+        skipped = []
         guard let header = records.first?.values, !header.isEmpty else {
             throw CSVImportDocumentError.missingHeader
         }
@@ -317,13 +330,15 @@ public enum NumiCSVImporter {
         mapping: CSVImportMapping,
         context: CSVImportContext,
         existing: [Transaction] = [],
-        keepLines: Set<Int> = []
+        keepLines: Set<Int> = [],
+        walletAccount: UUID? = nil,
+        merchantRules: [String: UUID] = [:]
     ) -> CSVImportResult {
         var seen = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var fingerprints = Set(existing.map(CSVFingerprint.init))
         var matches: [CSVReviewMatch] = []
         var transactions: [Transaction] = []
-        var errors: [CSVImportError] = []
+        var errors = document.skipped
 
         for row in document.rows {
             do {
@@ -336,12 +351,17 @@ public enum NumiCSVImporter {
                 let amount = try requiredValue(for: .amount, in: values, mapping: mapping)
                 let currency = value(for: .currency, in: values, mapping: mapping) ?? context.ledger.currencyCode
                 let money = try Money(decimalString: amount, currencyCode: currency)
-                let categoryID = type == .transfer ? nil : try resolvedCategoryID(
+                let merchant = value(for: .note, in: values, mapping: mapping) ?? ""
+                let rule = document.wallet && type == .expense ? merchantRules[merchant] : nil
+                if let rule, !context.categories.contains(where: { $0.id == rule && !$0.isHidden && $0.kind == .expense }) {
+                    throw ImportFailure("Unavailable category · " + merchant)
+                }
+                let categoryID = type == .transfer ? nil : try rule ?? resolvedCategoryID(
                     from: value(for: .category, in: values, mapping: mapping),
                     type: type,
                     categories: context.categories
                 )
-                let accountID = try resolvedAccountID(
+                let accountID = document.wallet ? walletAccount : try resolvedAccountID(
                     from: value(for: .account, in: values, mapping: mapping),
                     accounts: context.accounts
                 )

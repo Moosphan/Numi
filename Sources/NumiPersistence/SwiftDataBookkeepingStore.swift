@@ -40,6 +40,7 @@ final class CategoryEntity {
 
 @Model
 final class AccountEntity {
+    var checkData: Data?
     @Attribute(.unique) var id: UUID
     var name: String
     var builtInKey: String?
@@ -1036,6 +1037,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 balance: acc.balance, isIncludedInAssets: acc.isIncludedInAssets,
                 isHidden: acc.isHidden
             )
+            entity.checkData = try acc.checks.map { try JSONEncoder().encode($0) }
             context.insert(entity)
         }
 
@@ -1463,12 +1465,22 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         type: AccountType,
         balance: Money,
         isIncludedInAssets: Bool,
-        isHidden: Bool
+        isHidden: Bool,
+        checkReason: String? = nil
     ) throws -> Account {
         guard let account = fetchAccountEntity(id: id) else {
             throw SwiftDataBookkeepingStoreError.accountNotFound
         }
 
+        if let checkReason {
+            let previous = account.domainModel
+            guard previous.balance.currencyCode == balance.currencyCode else {
+                throw Money.ArithmeticError.currencyMismatch(left: previous.balance.currencyCode, right: balance.currencyCode)
+            }
+            var checks = previous.checks ?? []
+            checks.append(BalanceCheck(before: previous.balance, after: balance, reason: checkReason))
+            account.checkData = try JSONEncoder().encode(checks)
+        }
         account.name = name
         account.typeRawValue = type.rawValue
         account.builtInKey = NumiBuiltInCatalog.builtInAccountKey(name: name, type: type)
@@ -1796,7 +1808,7 @@ private extension CategoryEntity {
 
 private extension AccountEntity {
     var domainModel: Account {
-        Account(
+        var result = Account(
             id: id,
             name: name,
             builtInKey: builtInKey,
@@ -1805,6 +1817,8 @@ private extension AccountEntity {
             isIncludedInAssets: isIncludedInAssets,
             isHidden: isHidden
         )
+        result.checks = checkData.flatMap { try? JSONDecoder().decode([BalanceCheck].self, from: $0) }
+        return result
     }
 }
 

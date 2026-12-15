@@ -59,6 +59,7 @@ public enum AccountType: String, Codable, Sendable {
 }
 
 public struct Account: Codable, Equatable, Identifiable, Sendable {
+    public var checks: [BalanceCheck]?
     public let id: UUID
     public var name: String
     public var builtInKey: String?

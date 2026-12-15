@@ -59,7 +59,12 @@ public struct AccountManagementView: View {
                                     account: account,
                                     transactions: transactionsForAccount(account),
                                     categories: categories
-                                )
+                                ) { amount, reason in
+                                    var draft = AccountDraft.existing(account)
+                                    draft.balanceText = AccountDraft.decimalText(for: amount)
+                                    draft.checkReason = reason
+                                    save(draft)
+                                }
                             } label: {
                                 accountRow(account)
                             }
@@ -268,7 +273,8 @@ public struct AccountManagementView: View {
               !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
 
-        let sanitized = draft.sanitized(balance: balance)
+        var sanitized = draft.sanitized(balance: balance)
+        sanitized.checkReason = draft.checkReason
         if let sourceAccount = draft.sourceAccount {
             updateLocalAccount(sourceAccount, with: sanitized)
             onUpdate(sourceAccount, sanitized)
@@ -318,6 +324,7 @@ public struct AccountManagementView: View {
 public struct AccountDraft: Identifiable {
     public let id: UUID
     public let sourceAccount: Account?
+    public var checkReason: String?
     public var name: String
     public var type: AccountType
     public var balanceText: String
@@ -381,7 +388,7 @@ public struct AccountDraft: Identifiable {
         )
     }
 
-    private static func decimalText(for money: Money) -> String {
+    static func decimalText(for money: Money) -> String {
         let scale = Money.scale(for: money.currencyCode)
         let sign = money.minorUnits < 0 ? "-" : ""
         let absolute = abs(money.minorUnits)
@@ -572,6 +579,8 @@ struct AccountDetailView: View {
     let transactions: [NumiCore.Transaction]
     let categories: [NumiCore.Category]
 
+    let reconcile: (Money, String) -> Void
+
     private var expenseTotal: Money {
         let filtered = transactions.filter { $0.type == .expense }
         guard let first = filtered.first else { return .zero(currencyCode: account.balance.currencyCode) }
@@ -589,7 +598,7 @@ struct AccountDetailView: View {
     }
 
     var body: some View {
-        let history = try? AccountHistory(accountID: account.id, current: account.balance, newestFirst: transactions)
+        let history = try? AccountHistory(accountID: account.id, current: account.balance, newestFirst: transactions, checks: account.checks ?? [])
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                 // 账户信息卡片
@@ -631,6 +640,8 @@ struct AccountDetailView: View {
                 }
                 .padding(NumiSpacing.s5)
                 .numiCard()
+
+                ReconcileCard(account: account, transactions: transactions, save: reconcile)
 
                 // 最近交易记录
                 if !transactions.isEmpty {

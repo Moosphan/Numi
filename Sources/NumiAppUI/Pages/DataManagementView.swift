@@ -317,7 +317,9 @@ public struct DataManagementView: View {
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer { if accessing { url.stopAccessingSecurityScopedResource() } }
                 let data = try Data(contentsOf: url)
-                guard let csv = String(data: data, encoding: .utf8) else {
+                let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+                    CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+                guard let csv = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb) else {
                     throw CSVImportDocumentError.missingHeader
                 }
                 let snapshot = exportSnapshot()

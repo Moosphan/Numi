@@ -3,6 +3,12 @@ import NumiCore
 
 public struct CSVImportReviewSheet: View {
     @ObservedObject private var themeController = NumiThemeController.shared
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
+    @AppStorage("wallet.classification") private var rulesData = Data()
+    @State private var account: UUID?
+    private var rules: [String: UUID] {
+        (try? JSONDecoder().decode([String: UUID].self, from: rulesData)) ?? [:]
+    }
     @State private var keepLines = Set<Int>()
     private let existing: [NumiCore.Transaction]
     private let document: CSVImportDocument
@@ -43,10 +49,10 @@ public struct CSVImportReviewSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                    mappingSection
+                    if document.wallet { walletSettings } else { mappingSection }
                     reviewMatches(result)
                     previewSection(result)
-                    errorsSection
+                    errorsSection(result)
                 }
                 .padding(NumiSpacing.s5)
                 .padding(.bottom, NumiSpacing.s5)
@@ -96,7 +102,47 @@ public struct CSVImportReviewSheet: View {
     }
 
     private var preview: CSVImportResult {
-        NumiCSVImporter.preview(document: document, mapping: mapping, context: context, existing: existing, keepLines: keepLines)
+        NumiCSVImporter.preview(document: document, mapping: mapping, context: context, existing: existing, keepLines: keepLines, walletAccount: account, merchantRules: rules)
+    }
+
+    private var walletSettings: some View {
+        let merchants = Set(document.rows.filter { $0.values[1] == "支出" }.map { $0.values[5] })
+        let options = context.categories.filter { !$0.isHidden && $0.kind == .expense }
+        return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+            Text(NumiLocalized.string("nm.wallet")).numiSectionHeading()
+            Picker(NumiLocalized.string("account.title"), selection: $account) {
+                Text("—").tag(UUID?.none)
+                ForEach(context.accounts.filter { !$0.isHidden && $0.balance.currencyCode == "CNY" }) {
+                    Text($0.localizedDisplayName).tag(Optional($0.id))
+                }
+            }
+            DisclosureGroup(NumiLocalized.string("nm.rules")) {
+                LazyVStack(alignment: .leading) {
+                    ForEach(merchants.union(rules.keys).filter { !$0.isEmpty }.sorted(), id: \.self) { merchant in
+                        HStack {
+                            Text(merchant).lineLimit(2)
+                            Spacer()
+                            Menu {
+                                Button(NumiLocalized.string("common.delete")) { setRule(merchant, nil) }
+                                ForEach(options) { category in
+                                    Button(category.localizedDisplayName) { setRule(merchant, category.id) }
+                                }
+                            } label: {
+                                Text(options.first { $0.id == rules[merchant] }?.localizedDisplayName ??
+                                     (rules[merchant] == nil ? "＋" : NumiLocalized.string("nm.invalidRule")))
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                        }
+                    }
+                }
+            }
+        }.font(NumiFont.bodySmall).tint(NumiColor.accentDeep).padding(NumiSpacing.s3).numiCard()
+    }
+
+    private func setRule(_ merchant: String, _ category: UUID?) {
+        var next = rules
+        next[merchant] = category
+        if let data = try? JSONEncoder().encode(next) { rulesData = data }
     }
 
     private var mappingSection: some View {
@@ -169,11 +215,11 @@ public struct CSVImportReviewSheet: View {
                 ForEach(result.matches, id: \.line) { match in
                     let row = match.transaction
                     let key = match.kind == .similar ? "nm.keep" : (match.kind == .duplicate ? "nm.duplicate" : "nm.conflict")
-                    let title = "#\(match.line) · \(row.note) · \(row.amount.formatted())"
+                    let title = "#\(match.line) · \(row.note) · \(privacy.display(row.amount))"
                     if match.kind == .similar {
                         Toggle(isOn: Binding(get: { keepLines.contains(match.line) }, set: {
                             if $0 { keepLines.insert(match.line) } else { keepLines.remove(match.line) }
-                        })) { Text(title + "\n" + NumiLocalized.string(key)) }
+                        })) { Text(title + "\n" + NumiLocalized.string(key)) }.toggleStyle(NumiSwitchStyle())
                     } else {
                         Text(title + "\n" + NumiLocalized.string(key))
                     }
@@ -226,7 +272,7 @@ public struct CSVImportReviewSheet: View {
                                 .foregroundStyle(NumiColor.textTertiary)
                         }
                         Spacer()
-                        Text(transaction.amount.formatted())
+                        Text(privacy.display(transaction.amount))
                             .font(NumiFont.body)
                             .foregroundStyle(NumiColor.textPrimary)
                     }
@@ -243,7 +289,7 @@ public struct CSVImportReviewSheet: View {
     }
 
     @ViewBuilder
-    private var errorsSection: some View {
+    private func errorsSection(_ preview: CSVImportResult) -> some View {
         if !preview.errors.isEmpty {
             VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                 Text(NumiLocalized.string("io.import.csv.errors"))
@@ -295,6 +341,8 @@ public struct CSVImportReviewSheet: View {
 
     private func localizedMessage(for error: CSVImportError) -> String {
         switch error.code {
+        case .walletReview:
+            NumiLocalized.string("nm.skipWallet", error.message)
         case .accountCurrencyMismatch:
             NumiLocalized.string("io.import.csv.error.account.currency.mismatch")
         case .convertedAmountCurrencyMismatch:

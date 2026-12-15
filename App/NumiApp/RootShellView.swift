@@ -1053,7 +1053,7 @@ struct RootShellView: View {
                             type: draft.type,
                             balance: balance,
                             isIncludedInAssets: draft.isIncludedInAssets,
-                            isHidden: draft.isHidden
+                            isHidden: draft.isHidden, checkReason: draft.checkReason
                         )
                     } catch {
                         initializationError = error.localizedDescription
