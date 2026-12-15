@@ -833,11 +833,7 @@ private struct PlanSymbolBadge: View {
 
     var body: some View {
         NumiSymbol(systemName: iconName, size: size * 0.8)
-            .foregroundStyle(tint)
-            .symbolRenderingMode(.monochrome)
-            .frame(width: size, height: size)
-            .background(background)
-            .clipShape(Circle())
+            .numiIconTile(size: size, tint: tint, fill: background)
     }
 }
 
@@ -1088,14 +1084,8 @@ private struct BudgetProgressCard: View {
 
     private var statusBadge: some View {
         Text(stateLabel)
-            .font(NumiFont.caption)
-            .foregroundStyle(model.status.isOverBudget ? NumiColor.negativeText : NumiColor.accentDeep)
-            .padding(.horizontal, NumiSpacing.s2)
-            .padding(.vertical, 4)
-            .background(
-                (model.status.isOverBudget ? NumiColor.negativeBackground : NumiColor.accentPrimary.opacity(0.18))
-            )
-            .clipShape(Capsule())
+            .numiBadge(tint: model.status.isOverBudget ? NumiColor.negativeText : NumiColor.accentDeep,
+                       fill: model.status.isOverBudget ? NumiColor.negativeBackground : NumiColor.controlFill)
     }
 
     private var iconTint: Color {
@@ -1332,11 +1322,7 @@ private struct BudgetFormView: View {
                                     Text(NumiLocalized.string("budget.rollover.title"))
                                         .foregroundStyle(NumiColor.textPrimary)
                                     Text("Pro")
-                                        .font(NumiFont.caption.weight(.semibold))
-                                        .foregroundStyle(NumiColor.accentDeep)
-                                        .padding(.horizontal, NumiSpacing.s2)
-                                        .padding(.vertical, 2)
-                                        .background(NumiColor.controlFill, in: Capsule())
+                                        .numiBadge()
                                 }
                                 Text(NumiLocalized.string("budget.rollover.detail"))
                                     .font(NumiFont.footnote)
@@ -1393,12 +1379,12 @@ private struct BudgetFormView: View {
         }
         .numiPrompt(
             NumiLocalized.string("budget.scope.conflict.title"), isPresented: $showsScopeConflict,
-            message: NumiLocalized.string("budget.scope.conflict.message")
+            message: NumiLocalized.string("budget.scope.conflict.message"), icon: "alert"
         )
         .numiPrompt(
             NumiLocalized.string("budget.rollover.disable.title"), isPresented: $showsRolloverDisableConfirmation,
             message: NumiLocalized.string("budget.rollover.disable.message", draft.carriedOverAmount.formatted()),
-            confirm: NumiLocalized.string("budget.rollover.disable.confirm"), destructive: true,
+            confirm: NumiLocalized.string("budget.rollover.disable.confirm"), icon: "alert", destructive: true,
             action: { draft.isRolloverEnabled = false }
         )
         .membershipPaywall(context: $membershipPaywallContext)
@@ -1893,7 +1879,7 @@ private struct SubscriptionDetailView: View {
                         }
                     }
 
-                    Divider()
+                    NumiInsetDivider(leadingInset: 0, trailingInset: 0)
 
                     detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(subscription.amount))
                     detailRow(NumiLocalized.string( "subscription.cycle"), value: subscription.cycle.displayName)
@@ -2040,7 +2026,7 @@ private struct InstallmentDetailView: View {
                         }
                     }
 
-                    Divider()
+                    NumiInsetDivider(leadingInset: 0, trailingInset: 0)
 
                     detailRow(NumiLocalized.string( "installment.total"), value: privacyAmountDisplayPolicy.display(plan.totalAmount))
                     detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(plan.amountPerPeriod))
@@ -2100,13 +2086,10 @@ private struct InstallmentDetailView: View {
                                             .font(NumiFont.bodySmall)
                                             .foregroundStyle(NumiColor.textTertiary)
 
+                                        let overdue = !period.isPaid && !period.isSkipped && period.isOverdue()
                                         Text(period.isPaid ? NumiLocalized.string("installment.paid") : (period.isSkipped ? NumiLocalized.string("installment.skipped") : NumiLocalized.string("installment.pending")))
-                                            .font(NumiFont.caption)
-                                            .foregroundStyle(period.isPaid ? NumiColor.positiveText : (period.isSkipped ? NumiColor.textTertiary : (period.isOverdue() ? NumiColor.negativeText : NumiColor.textTertiary)))
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 2)
-                                            .background(period.isPaid ? NumiColor.positiveBackground : (period.isSkipped ? NumiColor.surfaceCardSubtle : (period.isOverdue() ? NumiColor.negativeBackground : NumiColor.surfaceCardSubtle)))
-                                            .clipShape(Capsule())
+                                            .numiBadge(tint: period.isPaid ? NumiColor.positiveText : (overdue ? NumiColor.negativeText : NumiColor.textSecondary),
+                                                       fill: period.isPaid ? NumiColor.positiveBackground : (overdue ? NumiColor.negativeBackground : NumiColor.surfaceCardSubtle))
                                     }
                                 }
                                 .buttonStyle(NumiPressStyle())
@@ -2151,7 +2134,7 @@ private struct InstallmentDetailView: View {
                             .padding(.vertical, 12)
 
                             if index < sortedPeriods.count - 1 {
-                                Divider().padding(.leading, NumiSpacing.s4)
+                                NumiInsetDivider(leadingInset: NumiSpacing.s4)
                             }
                         }
                     }

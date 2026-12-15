@@ -123,12 +123,12 @@ struct TransactionSearchFilterSheet: View {
             }
             Section(NumiLocalized.string("search.filter.scope")) {
                 let category = validCategories.first { $0.id == categoryID }
-                selectionMenu("search.filter.category", symbol: category?.icon ?? "square.grid.2x2",
+                selectionMenu("search.filter.category", symbol: "square.grid.2x2", category: category,
                               value: category?.localizedDisplayName ?? NumiLocalized.string("search.filter.allCategories")) {
                     Picker(NumiLocalized.string("search.filter.category"), selection: $categoryID) {
                         Text(NumiLocalized.string("search.filter.allCategories")).tag(UUID?.none)
                         ForEach(validCategories) { item in
-                            Label(item.localizedDisplayName, picnicSymbol: item.icon).tag(Optional(item.id))
+                            Label(category: item).tag(Optional(item.id))
                         }
                     }
                 }
@@ -207,13 +207,18 @@ struct TransactionSearchFilterSheet: View {
     }
 
     private func selectionMenu<Options: View>(
-        _ key: String, symbol: String, value: String, @ViewBuilder options: () -> Options
+        _ key: String, symbol: String, category: NumiCore.Category? = nil,
+        value: String, @ViewBuilder options: () -> Options
     ) -> some View {
         Menu {
             options().pickerStyle(.inline)
         } label: {
             HStack(spacing: NumiSpacing.s2) {
-                NumiSymbol(systemName: symbol, size: 21)
+                if let category {
+                    CategoryIconView(category: category, size: 24)
+                } else {
+                    NumiSymbol(systemName: symbol, size: 21)
+                }
                 Text(NumiLocalized.string(key)).foregroundStyle(NumiColor.textPrimary)
                 Spacer(minLength: 0)
                 Text(value).foregroundStyle(NumiColor.accentDeep).lineLimit(2)

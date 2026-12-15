@@ -98,9 +98,7 @@ struct RootShellView: View {
     @State private var isBlurred = false
     @State private var backgroundTime: Date?
     @State private var lockTimer: Timer?
-    @State private var aiRecordToast: String?
-    @State private var aiRecordToastIsError = false
-    @State private var showAIRecordToast = false
+    @State private var aiRecordToast: NumiToastMessage?
     @State private var pendingAIRecordText: String?
     @State private var pendingAIRecordProviderID: String?
     @State private var isAIPrivacyDisclosurePresented = false
@@ -224,7 +222,7 @@ struct RootShellView: View {
         }
         .overlay {
             if isAIRecordParsing {
-                Color.black.opacity(0.16)
+                NumiColor.modalScrim
                     .ignoresSafeArea()
                     .overlay {
                         VStack(spacing: NumiSpacing.s3) {
@@ -236,8 +234,8 @@ struct RootShellView: View {
                         }
                         .foregroundStyle(NumiColor.textPrimary)
                         .padding(NumiSpacing.s5)
-                        .background(NumiColor.surfaceFloatingSolid, in: RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                        .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
+                        .numiCard()
+                        .shadow(color: NumiColor.floatingShadow, radius: 18, y: 8)
                         .padding(NumiSpacing.s6)
                     }
                     .accessibilityElement(children: .combine)
@@ -292,14 +290,14 @@ struct RootShellView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let saved = undoableSave, !isLocked, !isBlurred, !isAddingRecord, !showAIRecordToast {
+            if let saved = undoableSave, !isLocked, !isBlurred, !isAddingRecord, aiRecordToast == nil {
                 saveConfirmation(saved)
-            } else if showAIRecordToast, let msg = aiRecordToast {
-                NumiToastView(message: msg, isError: aiRecordToastIsError)
-                    .padding(.bottom, 140)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: showAIRecordToast)
             }
+        }
+        .overlay {
+            NumiToastOverlay(message: $aiRecordToast, bottomInset: 140)
+                .opacity(isLocked || isBlurred ? 0 : 1)
+                .accessibilityHidden(isLocked || isBlurred)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             backgroundTime = Date()
@@ -309,7 +307,7 @@ struct RootShellView: View {
             lockTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in
                 if isLockEnabled {
                     DispatchQueue.main.async {
-                        withAnimation(.easeIn(duration: 0.3)) {
+                        withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                             isLocked = true
                         }
                     }
@@ -346,7 +344,7 @@ struct RootShellView: View {
             if isLockEnabled && shouldLock {
                 isLocked = true
             } else {
-                withAnimation(.easeOut(duration: 0.4)) {
+                withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                     isBlurred = false
                 }
             }
@@ -496,7 +494,7 @@ struct RootShellView: View {
             NumiLocalized.string("ai.record.privacy.title"),
             isPresented: $isAIPrivacyDisclosurePresented,
             message: NumiLocalized.string("ai.record.privacy.message", aiProviderDisplayName(for: pendingAIRecordProviderID)),
-            confirm: NumiLocalized.string("ai.record.privacy.continue"),
+            confirm: NumiLocalized.string("ai.record.privacy.continue"), icon: "sticker19",
             onCancel: {
                 pendingAIRecordText = nil
                 pendingAIRecordProviderID = nil
@@ -513,7 +511,7 @@ struct RootShellView: View {
             NumiLocalized.string("ai.quickRecord.configure.title"),
             isPresented: $isAIQuickRecordConfigurationPresented,
             message: NumiLocalized.string("ai.quickRecord.configure.message"),
-            confirm: NumiLocalized.string("ai.quickRecord.configure.settings"),
+            confirm: NumiLocalized.string("ai.quickRecord.configure.settings"), icon: "sticker21",
             action: {
                 UserDefaults.standard.set(true, forKey: "app.settings.requestAIConfiguration")
                 selectedTab = .settings
@@ -523,7 +521,7 @@ struct RootShellView: View {
             NumiLocalized.string("ai.quickRecord.failure.title"),
             isPresented: $isAIQuickRecordFailurePresented,
             message: aiQuickRecordFailureMessage,
-            confirm: NumiLocalized.string("ai.quickRecord.failure.retry"),
+            confirm: NumiLocalized.string("ai.quickRecord.failure.retry"), icon: "alert",
             alternative: NumiLocalized.string("ai.quickRecord.failure.edit"),
             onAlternative: {
                 guard failedAIQuickRecordPrompt != nil else { return }
@@ -1639,12 +1637,7 @@ struct RootShellView: View {
     }
 
     private func showToast(_ message: String, isError: Bool = false) {
-        aiRecordToast = message
-        aiRecordToastIsError = isError
-        withAnimation { showAIRecordToast = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation { showAIRecordToast = false }
-        }
+        aiRecordToast = NumiToastMessage(message, isError: isError)
     }
 
     private func consumePendingLanguageToastIfNeeded() {
@@ -1775,8 +1768,7 @@ struct RootShellView: View {
             .accessibilityIdentifier("action.undoSave")
         }
         .padding(.horizontal, 16)
-        .background(NumiColor.surfaceCard, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(NumiColor.textSecondary.opacity(0.25)))
+        .numiCard(radius: NumiRadius.xl)
         .padding(.bottom, 100)
         .transition(reduceMotion ? .identity : .scale(scale: 0.92).combined(with: .opacity))
         .accessibilityElement(children: .contain)
@@ -1858,7 +1850,7 @@ private extension RootShellView {
                 NumiLockScreen(isLocked: Binding(
                     get: { isLocked },
                     set: { newValue in
-                        withAnimation(.easeOut(duration: 0.4)) {
+                        withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                             isLocked = newValue
                             if !newValue {
                                 isBlurred = false
@@ -2021,9 +2013,10 @@ private struct LedgerSearchPage: View {
                 if !Task.isCancelled { failed = true }
             }
         }
-        .alert(NumiLocalized.string("search.load.failed"), isPresented: $failed) {
-            Button(NumiLocalized.string("search.load.retry")) { retry += 1 }
-            Button(NumiLocalized.string("common.cancel"), role: .cancel) {}
-        }
+        .numiPrompt(
+            NumiLocalized.string("search.load.failed"), isPresented: $failed,
+            confirm: NumiLocalized.string("search.load.retry"), icon: "alert",
+            action: { retry += 1 }
+        )
     }
 }

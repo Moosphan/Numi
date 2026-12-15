@@ -69,32 +69,8 @@ public struct AddRecordView: View {
                 .padding(.horizontal, NumiSpacing.s5)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NumiSpacing.s3), count: 4), spacing: NumiSpacing.s4) {
-                        ForEach(visibleCategories) { category in
-                            Button {
-                                selectedCategoryID = category.id
-                            } label: {
-                                VStack(spacing: NumiSpacing.s2) {
-                                    CategoryIconView(category: category, size: 62)
-                                        .background(category.id == selectedCategoryID ? NumiColor.accentPrimary.opacity(0.52) : NumiColor.surfaceCard)
-                                        .overlay {
-                                            if category.id == selectedCategoryID {
-                                                RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous)
-                                                    .stroke(NumiColor.accentDeep.opacity(0.32), lineWidth: 1)
-                                            }
-                                        }
-                                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
-                                    Text(category.localizedDisplayName)
-                                        .font(NumiFont.footnote)
-                                        .foregroundStyle(category.id == selectedCategoryID ? NumiColor.textPrimary : NumiColor.textSecondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .buttonStyle(NumiPressStyle())
-                            .accessibilityLabel(category.localizedDisplayName)
-                            .accessibilityAddTraits(category.id == selectedCategoryID ? [.isSelected] : [])
-                            .accessibilityIdentifier("category.\(category.id.uuidString)")
-                        }
+                    NumiCategoryGrid(categories: visibleCategories, selectedID: selectedCategoryID) { category in
+                        selectedCategoryID = category.id
                     }
                     .padding(.horizontal, NumiSpacing.s5)
                     .padding(.bottom, NumiSpacing.s5)
@@ -202,26 +178,16 @@ public struct AddRecordView: View {
                 inputState.apply(.clear)
             } label: {
                 Text(NumiLocalized.string("addRecord.action.saveAndContinue"))
-                    .font(NumiFont.bodyStrong)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(NumiColor.accentPrimary.opacity(0.62))
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                    .foregroundStyle(NumiColor.textPrimary)
             }
-            .buttonStyle(NumiPressStyle())
+            .buttonStyle(NumiActionStyle(primary: false))
             .accessibilityIdentifier("action.saveAndContinue")
 
             Button {
                 save()
             } label: {
                 Text(NumiLocalized.string("record.new"))
-                    .font(NumiFont.bodyStrong)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(NumiColor.accentPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                    .foregroundStyle(NumiColor.textPrimary)
             }
-            .buttonStyle(NumiPressStyle())
+            .buttonStyle(NumiActionStyle())
             .accessibilityIdentifier("action.saveRecord")
         }
         .padding(.horizontal, NumiSpacing.s4)

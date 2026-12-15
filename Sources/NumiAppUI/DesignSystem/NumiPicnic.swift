@@ -97,14 +97,25 @@ enum PicnicArt {
             .renderingMode(templateNames.contains(name) ? .template : .original)
     }
 
+    // "book" means education in the category catalog and ledger in the UI.
+    static func artwork(for key: String, category: Bool = false) -> String? {
+        category ? categories[key] ?? symbols[key] : symbols[key] ?? categories[key]
+    }
+
     static func symbol(_ key: String, size: CGFloat) -> Image {
-        if let name = symbols[key] { return image(name, size: size) }
+        if let name = artwork(for: key) { return image(name, size: size) }
         return Image(systemName: key)
     }
 }
 
 // Native context menus extract the Image directly and ignore SwiftUI frame modifiers.
 extension Label where Title == Text, Icon == Image {
+    init(category: NumiCore.Category) {
+        self.init { Text(category.localizedDisplayName) } icon: {
+            CategoryIconView(category: category, size: 20).menuImage
+        }
+    }
+
     init(_ title: String, picnicSymbol key: String) {
         self.init { Text(title) } icon: { PicnicArt.symbol(key, size: 20) }
     }
@@ -123,6 +134,16 @@ public struct PicnicIcon: View {
         PicnicArt.image(name, size: size)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+struct NumiLedgerIcon: View {
+    let current: Bool
+
+    var body: some View {
+        NumiSymbol(systemName: current ? "book.fill" : "book", size: 22)
+            .numiIconTile(tint: current ? NumiColor.accentDeep : NumiColor.textTertiary,
+                          fill: current ? NumiColor.tabMark : NumiColor.surfaceCardSubtle)
     }
 }
 
@@ -267,6 +288,7 @@ struct NumiTabs<Value: Hashable>: View {
     @Binding var selection: Value
     let values: [Value]
     var prefix: String = ""
+    var scrollable = false
     var title: (Value) -> String
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -298,7 +320,9 @@ struct NumiTabs<Value: Hashable>: View {
             }
         }
         .padding(.horizontal, 4)
-        .background(NumiPaper(radius: NumiRadius.rail))
+        .background {
+            if !scrollable { NumiPaper(radius: NumiRadius.rail) }
+        }
         .animation(NumiMotion.tab(reduce: reduce), value: selection)
         .sensoryFeedback(.selection, trigger: selection) { _, _ in !reduce }
     }

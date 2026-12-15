@@ -4,6 +4,8 @@ import NumiCore
 // MARK: - NumiColor
 
 public enum NumiColor {
+    public static var modalScrim: Color { Color.black.opacity(isDark ? 0.32 : 0.16) }
+    public static var floatingShadow: Color { Color.black.opacity(isDark ? 0.18 : 0.08) }
     public static var surfacePage: Color { hexColor(palette.background) }
     public static var surfaceCard: Color { derivedCard }
     public static var surfaceCardSubtle: Color { derivedCardSubtle }
@@ -164,7 +166,7 @@ public enum NumiColor {
 
     // MARK: - Helpers
 
-    private static func hexColor(_ hex: String) -> Color {
+    static func hexColor(_ hex: String) -> Color {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         guard cleaned.count == 6, let value = Int(cleaned, radix: 16) else {
             return .clear

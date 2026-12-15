@@ -36,16 +36,7 @@ public struct RecordDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     amountHeader
-                    Canvas { context, size in
-                        var line = Path()
-                        line.move(to: CGPoint(x: 0, y: 0.5))
-                        line.addLine(to: CGPoint(x: size.width, y: 0.5))
-                        context.stroke(line, with: .color(NumiColor.strongStroke),
-                                       style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
-                    }
-                    .frame(height: 1)
-                        .padding(.horizontal, NumiSpacing.s4)
-                        .accessibilityHidden(true)
+                    NumiInsetDivider(leadingInset: NumiSpacing.s4, trailingInset: NumiSpacing.s4)
                     detailRows
                 }
                 .numiCard()

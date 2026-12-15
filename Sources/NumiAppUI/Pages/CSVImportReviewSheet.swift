@@ -115,7 +115,7 @@ public struct CSVImportReviewSheet: View {
                     .padding(.vertical, NumiSpacing.s2)
 
                     if header != document.headers.last {
-                        Divider().padding(.leading, NumiSpacing.s4)
+                        NumiInsetDivider(leadingInset: NumiSpacing.s4)
                     }
                 }
             }
@@ -179,7 +179,7 @@ public struct CSVImportReviewSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(NumiSpacing.s3)
-                .background(NumiColor.expenseBackground, in: RoundedRectangle(cornerRadius: NumiRadius.lg))
+                .background(NumiPaper(fill: NumiColor.expenseBackground))
                 .accessibilityIdentifier("io.import.csv.currency.warning")
             }
 
@@ -208,7 +208,7 @@ public struct CSVImportReviewSheet: View {
                     .padding(.vertical, NumiSpacing.s3)
 
                     if index < min(preview.transactions.count, 20) - 1 {
-                        Divider().padding(.leading, NumiSpacing.s4)
+                        NumiInsetDivider(leadingInset: NumiSpacing.s4)
                     }
                 }
             }

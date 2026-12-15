@@ -84,7 +84,7 @@ public struct LedgerManagementView: View {
                         ForEach(sortedLedgers) { ledger in
                             ledgerRow(ledger)
                             if ledger.id != sortedLedgers.last?.id {
-                                Divider().padding(.leading, 36 + NumiSpacing.s3)
+                                NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
                             }
                         }
                     }
@@ -161,13 +161,7 @@ public struct LedgerManagementView: View {
         let count = transactionCounts[ledger.id] ?? 0
 
         HStack(spacing: NumiSpacing.s3) {
-            ZStack {
-                Circle()
-                    .fill(isCurrent ? NumiColor.accentPrimary.opacity(0.15) : NumiColor.surfaceCardSubtle)
-                    .frame(width: 36, height: 36)
-                NumiSymbol(systemName: isCurrent ? "book.fill" : "book", size: 22)
-                    .foregroundStyle(isCurrent ? NumiColor.accentDeep : NumiColor.textTertiary)
-            }
+            NumiLedgerIcon(current: isCurrent)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: NumiSpacing.s1) {
@@ -176,12 +170,7 @@ public struct LedgerManagementView: View {
                         .foregroundStyle(NumiColor.textPrimary)
                     if isCurrent {
                         Text(NumiLocalized.string("ledger.current"))
-                            .font(NumiFont.rounded(size: 10, weight: .medium))
-                            .foregroundStyle(NumiColor.accentDeep)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(NumiColor.accentPrimary.opacity(0.15))
-                            .clipShape(Capsule())
+                            .numiBadge()
                     }
                 }
                 Text("\(ledger.currencyCode) · \(NumiLocalized.string("insight.transaction.count", count))")

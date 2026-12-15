@@ -72,7 +72,7 @@ public struct AddRecordFlowView: View {
                     .allowsHitTesting(selectedDraft == nil)
                     .overlay {
                         if selectedDraft != nil {
-                            Color.black.opacity(0.14)
+                            NumiColor.modalScrim
                                 .ignoresSafeArea()
                                 .transition(.opacity)
                         }
@@ -417,7 +417,7 @@ private struct AIQuickRecordComposer: View {
                         .foregroundStyle(NumiColor.textSecondary)
                         .padding(NumiSpacing.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NumiColor.iconBackground, in: RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                        .background(NumiPaper(fill: NumiColor.iconBackground))
 
                     Label(NumiLocalized.string("ai.quickRecord.review"), picnicSymbol: "checkmark.shield")
                         .font(NumiFont.footnote)
@@ -425,7 +425,7 @@ private struct AIQuickRecordComposer: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(NumiSpacing.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NumiColor.controlFill, in: RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                        .background(NumiPaper(fill: NumiColor.controlFill))
                 }
                 .padding(NumiSpacing.s4)
                 .padding(.bottom, NumiSpacing.s6)
@@ -457,7 +457,7 @@ private struct AIQuickRecordComposer: View {
                 .overlay(alignment: .top) {
                     Divider().overlay(NumiColor.separator)
                 }
-                .shadow(color: .black.opacity(0.05), radius: 8, y: -3)
+                .shadow(color: NumiColor.floatingShadow, radius: 8, y: -3)
                 .accessibilityIdentifier("action.submitAIQuickRecord")
             }
             .onAppear { isPromptFocused = true }
@@ -533,6 +533,7 @@ private struct AddRecordEditorOverlay: View {
     var body: some View {
         GeometryReader { proxy in
             let bottomInset = proxy.safeAreaInsets.bottom
+            let panel = UnevenRoundedRectangle(topLeadingRadius: NumiRadius.sheet, topTrailingRadius: NumiRadius.sheet)
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -595,34 +596,13 @@ private struct AddRecordEditorOverlay: View {
                         )
                     }
                     .background(NumiColor.surfacePage)
-                    .clipShape(
-                        UnevenRoundedRectangle(
-                            cornerRadii: RectangleCornerRadii(
-                                topLeading: 30,
-                                bottomLeading: 0,
-                                bottomTrailing: 0,
-                                topTrailing: 30
-                            ),
-                            style: .continuous
-                        )
-                    )
-                    .overlay(
-                        UnevenRoundedRectangle(
-                            cornerRadii: RectangleCornerRadii(
-                                topLeading: 30,
-                                bottomLeading: 0,
-                                bottomTrailing: 0,
-                                topTrailing: 30
-                            ),
-                            style: .continuous
-                        )
-                        .strokeBorder(.white.opacity(0.26), lineWidth: 0.8)
-                    )
+                    .clipShape(panel)
+                    .overlay(panel.strokeBorder(NumiColor.paperStroke, lineWidth: 1).allowsHitTesting(false))
                 }
                 .offset(y: dragOffset)
                 .contentShape(Rectangle())
                 .highPriorityGesture(dismissGesture)
-                .shadow(color: .black.opacity(0.08), radius: 18, y: -2)
+                .shadow(color: NumiColor.floatingShadow, radius: 18, y: -2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .ignoresSafeArea(edges: .bottom)

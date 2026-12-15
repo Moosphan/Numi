@@ -83,8 +83,7 @@ public struct NumiRecordRow: View {
     private var rowBackground: some View {
         if style.usesOwnBackground {
             if style == .card {
-                NumiColor.surfaceCard
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                NumiPaper(radius: NumiRadius.card)
             } else {
                 NumiColor.surfaceCard
             }

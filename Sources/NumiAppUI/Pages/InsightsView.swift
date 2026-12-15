@@ -210,7 +210,7 @@ public struct InsightsView: View {
                         .foregroundStyle(NumiColor.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(NumiSpacing.s3)
-                        .background(NumiColor.surfaceCardSubtle, in: RoundedRectangle(cornerRadius: NumiRadius.lg))
+                        .background(NumiPaper(fill: NumiColor.surfaceCardSubtle))
                         .accessibilityIdentifier("insights.currencySummaryUnavailable")
                 }
 
@@ -475,7 +475,7 @@ public struct InsightsView: View {
                 get: { insightsReportExportError != nil },
                 set: { if !$0 { insightsReportExportError = nil } }
             ),
-            message: insightsReportExportError
+            message: insightsReportExportError, icon: "alert"
         )
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
@@ -681,9 +681,10 @@ public struct InsightsView: View {
             .font(NumiFont.bodySmall)
             .foregroundStyle(NumiColor.accentDeep)
             .padding(.horizontal, NumiSpacing.s3)
-            .frame(height: 32)
-            .background(NumiColor.surfaceCardSubtle)
-            .clipShape(Capsule())
+            .frame(minHeight: 34)
+            .background(NumiPaper(fill: NumiColor.surfaceCardSubtle))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(NumiPressStyle())
         .padding(.horizontal, NumiSpacing.s4)
@@ -912,9 +913,7 @@ public struct CategoryTransactionsDetailView: View {
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     HStack(spacing: NumiSpacing.s3) {
                         CategoryIconView(iconName: iconName, size: 48)
-                            .foregroundStyle(NumiColor.textPrimary)
-                            .background(NumiColor.surfaceCardSubtle)
-                            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                            .numiIconTile(size: 48, tint: NumiColor.textPrimary, fill: NumiColor.surfaceCardSubtle)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(categoryName)
@@ -966,13 +965,8 @@ public struct CategoryTransactionsDetailView: View {
 
                             if let dayTotal {
                                 Text(privacyAmountDisplayPolicy.display(dayTotal, prefix: totalPrefix))
-                                    .font(NumiFont.caption)
-                                    .foregroundStyle(accentColor)
                                     .monospacedDigit()
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(transactionType == .income ? NumiColor.incomeBackground : NumiColor.expenseBackground)
-                                    .clipShape(Capsule())
+                                    .numiBadge(tint: accentColor, fill: transactionType == .income ? NumiColor.incomeBackground : NumiColor.expenseBackground)
                             } else {
                                 Text(NumiLocalized.string("insight.exchange.rate.unavailable"))
                                     .font(NumiFont.caption)
@@ -987,7 +981,7 @@ public struct CategoryTransactionsDetailView: View {
                             ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, tx in
                                 InsightsTransactionRow(tx: tx, categoryName: categoryName, iconName: iconName)
                                 if index < group.transactions.count - 1 {
-                                    Divider().padding(.leading, 48 + NumiSpacing.s3)
+                                    NumiInsetDivider(leadingInset: 48 + NumiSpacing.s3)
                                 }
                             }
                         }
@@ -1085,9 +1079,7 @@ struct InsightsTransactionRow: View {
 
         return HStack(spacing: NumiSpacing.s3) {
             CategoryIconView(iconName: iconName, size: 40)
-                .foregroundStyle(NumiColor.textPrimary)
-                .background(NumiColor.surfaceCardSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
+                .numiIconTile(size: 40, tint: NumiColor.textPrimary, fill: NumiColor.surfaceCardSubtle)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(categoryName)

@@ -86,7 +86,7 @@ public struct DataManagementView: View {
             isPresented: $showRestoreRecoveryConfirmation,
             message: NumiLocalized.string("io.import.restore.confirm.message"),
             confirm: NumiLocalized.string("io.import.restore.confirm.action"),
-            destructive: true, action: restoreRecoveryPoint
+            icon: "restore", destructive: true, action: restoreRecoveryPoint
         )
         .numiSheet(isPresented: $showCSVImportReview) {
             if let csvImportDocument, let csvImportSnapshot, let csvImportLedger {
@@ -121,7 +121,7 @@ public struct DataManagementView: View {
                 .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("io.export.json")
 
-                Divider().padding(.leading, 48)
+                NumiInsetDivider(leadingInset: 48)
 
                 // Export CSV
                 Button {
@@ -167,7 +167,7 @@ public struct DataManagementView: View {
                     handleImport(result)
                 }
 
-                Divider().padding(.leading, 48)
+                NumiInsetDivider(leadingInset: 48)
 
                 Button {
                     showImportCSV = true
@@ -187,7 +187,7 @@ public struct DataManagementView: View {
                     handleCSVImport(result)
                 }
 
-                Divider().padding(.leading, 48)
+                NumiInsetDivider(leadingInset: 48)
 
                 Button {
                     showRestoreRecoveryConfirmation = true
@@ -215,10 +215,7 @@ public struct DataManagementView: View {
     private func exportRow(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: icon, size: 25)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -449,10 +446,7 @@ public struct BackupView: View {
             // Info row
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "lock.doc", size: 25)
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NumiLocalized.string("backup.encrypted"))
@@ -505,10 +499,7 @@ public struct BackupView: View {
             VStack(spacing: 0) {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "bell.badge", size: 25)
-                        .frame(width: 36, height: 36)
-                        .background(NumiColor.iconBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                        .foregroundStyle(NumiColor.accentPrimary)
+                        .numiIconTile()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NumiLocalized.string("backup.reminder.enable"))
                             .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -530,7 +521,7 @@ public struct BackupView: View {
                 .padding(.vertical, 14)
 
                 if isBackupReminderEnabled {
-                    Divider().padding(.leading, 48)
+                    NumiInsetDivider(leadingInset: 48)
                     Picker(NumiLocalized.string("backup.reminder.interval"), selection: $backupReminderIntervalDays) {
                         Text(NumiLocalized.string("backup.reminder.interval.7")).tag(7)
                         Text(NumiLocalized.string("backup.reminder.interval.14")).tag(14)
@@ -576,10 +567,7 @@ public struct BackupView: View {
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "square.and.arrow.down", size: 25)
-                        .frame(width: 36, height: 36)
-                        .background(NumiColor.iconBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                        .foregroundStyle(NumiColor.accentPrimary)
+                        .numiIconTile()
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NumiLocalized.string("backup.restore.from"))

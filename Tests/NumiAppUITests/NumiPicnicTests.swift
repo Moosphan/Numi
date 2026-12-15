@@ -8,6 +8,7 @@ final class NumiPicnicTests: XCTestCase {
     func testAllBuiltInCategoriesAndControlAssetsResolve() throws {
         for category in NumiBuiltInCatalog.defaultExpenseCategories + NumiBuiltInCatalog.defaultIncomeCategories {
             let name = try XCTUnwrap(PicnicArt.categories[category.icon], category.icon)
+            XCTAssertEqual(PicnicArt.artwork(for: category.icon, category: true), name)
             XCTAssertNotNil(PicnicArt.bitmap(name), name)
         }
         let names = ["orange", "flower", "meadow", "erase", "digitdot", "again", "batch"]
@@ -15,6 +16,14 @@ final class NumiPicnicTests: XCTestCase {
         for name in names + Array(PicnicArt.symbols.values) + (0...31).map({ "sticker\($0)" }) {
             XCTAssertNotNil(PicnicArt.bitmap(name), name)
         }
+    }
+
+    func testCategoryAndControlArtworkUseTheirOwnNamespace() {
+        XCTAssertEqual(PicnicArt.artwork(for: "acai-bowl"), "sticker0")
+        XCTAssertEqual(PicnicArt.artwork(for: "book", category: true), "sticker11")
+        XCTAssertEqual(PicnicArt.artwork(for: "book"), "sticker28")
+        XCTAssertEqual(PicnicArt.artwork(for: "wallet.pass", category: true), "sticker22")
+        XCTAssertNil(PicnicArt.artwork(for: "custom.category", category: true))
     }
 
     func testDirectionalPairsMirrorTheSameStroke() throws {

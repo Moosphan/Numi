@@ -576,8 +576,12 @@ final class NumiUITests: XCTestCase {
                 app.buttons["取消"].tap()
             }
             app.navigationBars.buttons.firstMatch.tap()
+            // Wait for the destination before tapping back again during a navigation transition.
+            XCTAssertTrue(app.scrollViews["scroll.settingsCategory.dataManagement"].waitForExistence(timeout: 5))
         }
-        app.navigationBars.buttons.firstMatch.tap()
+        let backToProfile = app.navigationBars.buttons["我的"]
+        XCTAssertTrue(backToProfile.waitForExistence(timeout: 5))
+        backToProfile.tap()
         let notifications = app.buttons["settings.category.notifications"]
         XCTAssertTrue(notifications.waitForExistence(timeout: 5))
         revealSettingsEntry(notifications, in: app)
@@ -1237,13 +1241,18 @@ final class NumiUITests: XCTestCase {
         note.typeText("临时修改")
         let cancel = app.buttons["action.cancelRecordEdit"]
         cancel.tap()
-        let keep = app.buttons["继续编辑"]
+        let keep = app.buttons["prompt.dismiss"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        XCTAssertEqual(keep.label, "继续编辑")
+        XCTAssertTrue(keep.isHittable)
         saveScreenshot(named: "detail-discard")
         keep.tap()
         XCTAssertEqual(note.value as? String, "临时修改")
         cancel.tap()
-        app.buttons["放弃修改"].tap()
+        let discard = app.buttons["action.discardRecordEdit"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        XCTAssertEqual(discard.label, "放弃修改")
+        discard.tap()
         XCTAssertTrue(app.staticTexts["早餐 三明治和美式"].waitForExistence(timeout: 5))
         app.buttons["action.closeRecordDetail"].tap()
         XCTAssertTrue(food.waitForExistence(timeout: 5))
@@ -1301,6 +1310,23 @@ final class NumiUITests: XCTestCase {
         apply.tap()
         XCTAssertTrue(app.staticTexts["search.resultCount"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["search.remove.amount"].exists)
+    }
+
+    func testPicnicSearchCategoryMenuAndSelection() {
+        let app = launchApp(seedProfile: "screenshot_showcase", theme: "ocean", mode: "dark")
+        app.buttons["action.openTransactionSearch"].tap()
+        app.buttons["action.openTransactionFilters"].tap()
+        let category = app.buttons["picker.transactionFilterCategory"]
+        XCTAssertTrue(category.waitForExistence(timeout: 5))
+        category.tap()
+        let food = app.buttons["餐饮"].firstMatch
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        saveScreenshot(named: "picnic-category-menu")
+        food.tap()
+        XCTAssertEqual(category.value as? String, "餐饮")
+        saveScreenshot(named: "picnic-category-selected")
+        app.buttons["action.applyTransactionFilters"].tap()
+        XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
     }
 
     func testTransactionFiltersCanOpenApplyAndReset() {
@@ -2236,6 +2262,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         preview.tap()
         XCTAssertTrue(app.staticTexts["membership.demo.unlimitedOrganization"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "membership-demo")
         app.buttons["membership.demo.close"].tap()
         let pager = app.collectionViews["membership.benefit.pager"]
         for scene in ["ledgers", "currency", "security", "budget"] {

@@ -65,7 +65,7 @@ public struct AccountManagementView: View {
                             }
                             .buttonStyle(NumiPressStyle())
                             if account.id != visibleRows.last?.id {
-                                Divider().padding(.leading, 36 + NumiSpacing.s3)
+                                NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
                             }
                         }
                     }
@@ -186,10 +186,7 @@ public struct AccountManagementView: View {
     private func accountRow(_ account: Account) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: account.type.picnicSymbol, size: 22)
-                .foregroundStyle(NumiColor.toolbarIcon)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.surfaceCardSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
+                .numiIconTile(size: 36)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: NumiSpacing.s1) {
@@ -199,12 +196,7 @@ public struct AccountManagementView: View {
 
                     if isAccountHidden(account.id) {
                         Text(NumiLocalized.string("account.hidden"))
-                            .font(NumiFont.caption)
-                            .foregroundStyle(NumiColor.textTertiary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(NumiColor.surfaceCardSubtle)
-                            .clipShape(Capsule())
+                            .numiBadge(tint: NumiColor.textSecondary, fill: NumiColor.surfaceCardSubtle)
                     }
                 }
 
@@ -644,10 +636,7 @@ struct AccountDetailView: View {
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     HStack(spacing: NumiSpacing.s3) {
                         NumiSymbol(systemName: account.type.picnicSymbol, size: 34)
-                            .foregroundStyle(NumiColor.accentDeep)
-                            .frame(width: 48, height: 48)
-                            .background(NumiColor.surfaceCardSubtle)
-                            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                            .numiIconTile(size: 48)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(account.localizedDisplayName)
@@ -670,7 +659,7 @@ struct AccountDetailView: View {
                             .monospacedDigit()
                     }
 
-                    Divider()
+                    NumiInsetDivider(leadingInset: 0, trailingInset: 0)
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2),
                               alignment: .leading, spacing: NumiSpacing.s3) {
@@ -693,7 +682,7 @@ struct AccountDetailView: View {
                             ForEach(Array(transactions.prefix(20).enumerated()), id: \.element.id) { index, tx in
                                 transactionRow(tx)
                                 if index < min(transactions.count, 20) - 1 {
-                                    Divider().padding(.leading, 48 + NumiSpacing.s3)
+                                    NumiInsetDivider(leadingInset: 48 + NumiSpacing.s3)
                                 }
                             }
                         }
@@ -735,9 +724,7 @@ struct AccountDetailView: View {
 
         return HStack(spacing: NumiSpacing.s3) {
             CategoryIconView(iconName: tx.type == .transfer ? "arrow.left.arrow.right" : category?.icon ?? "ellipsis.circle", size: 36)
-                .foregroundStyle(NumiColor.textPrimary)
-                .background(NumiColor.surfaceCardSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
+                .numiIconTile(size: 36, tint: NumiColor.textPrimary, fill: NumiColor.surfaceCardSubtle)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(category?.localizedDisplayName ?? (tx.type == .transfer ? NumiLocalized.string( "record.transfer") : NumiLocalized.string( "other.fallback")))

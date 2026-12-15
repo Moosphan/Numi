@@ -89,3 +89,9 @@ def test_ui_tests_wait_for_the_simulator_to_boot(tmp_path: Path):
         "xcrun simctl bootstatus iPhone 15 -b",
     ]
     assert calls[2].startswith("xcodebuild -project Numi.xcodeproj")
+
+
+def test_picnic_style_stage_propagates_violations(tmp_path: Path):
+    result, calls = run_verify(tmp_path, "picnic-style", {"python3": 1})
+    assert result.returncode == 1
+    assert calls == ["python3 scripts/check_picnic_style.py"]

@@ -39,6 +39,25 @@ private struct NumiCardSurface: ViewModifier {
     }
 }
 
+private struct NumiChoiceSurface: ViewModifier {
+    @ObservedObject private var theme = NumiThemeController.shared
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        let outline = NumiPaperShape(radius: NumiRadius.field)
+        content
+            .background {
+                outline.fill(selected ? NumiColor.tabMark : NumiColor.surfaceCard)
+                    .overlay(outline.strokeBorder(selected ? NumiColor.accentDeep : NumiColor.paperStroke,
+                                                  lineWidth: selected ? 2 : 1))
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .animation(NumiMotion.press(reduce: reduce), value: selected)
+    }
+}
+
 private struct NumiFieldSurface: ViewModifier {
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -148,12 +167,31 @@ private struct NumiPanelStyle: ViewModifier {
             .toggleStyle(NumiSwitchStyle())
             .tint(NumiColor.accentDeep)
             .numiProtectPresentation()
-            .presentationCornerRadius(28)
+            .presentationCornerRadius(NumiRadius.sheet)
     }
 }
 
 extension View {
-    func numiCard(radius: CGFloat = NumiRadius.card) -> some View {
+    func numiChoice(selected: Bool) -> some View {
+        modifier(NumiChoiceSurface(selected: selected))
+    }
+
+    func numiIconTile(size: CGFloat = 36, tint: Color = NumiColor.accentDeep,
+                      fill: Color = NumiColor.iconBackground) -> some View {
+        foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(NumiPaper(fill: fill, radius: min(NumiRadius.xl, size / 3)))
+    }
+
+    func numiBadge(tint: Color = NumiColor.accentDeep, fill: Color = NumiColor.controlFill) -> some View {
+        font(NumiFont.caption.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, NumiSpacing.s2)
+            .padding(.vertical, 3)
+            .background(NumiPaper(fill: fill, radius: NumiRadius.sm))
+    }
+
+    public func numiCard(radius: CGFloat = NumiRadius.card) -> some View {
         modifier(NumiCardSurface(radius: radius))
     }
 

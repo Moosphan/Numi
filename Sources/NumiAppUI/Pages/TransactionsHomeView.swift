@@ -418,7 +418,7 @@ public struct TransactionsHomeView: View {
             .foregroundStyle(NumiColor.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(NumiSpacing.s3)
-            .background(NumiColor.surfaceCardSubtle, in: RoundedRectangle(cornerRadius: NumiRadius.lg))
+            .background(NumiPaper(fill: NumiColor.surfaceCardSubtle))
             .accessibilityIdentifier("home.currencySummaryUnavailable")
     }
 
@@ -446,7 +446,7 @@ public struct TransactionsHomeView: View {
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, NumiSpacing.s3)
         .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
-        .shadow(color: .black.opacity(0.08), radius: 14, x: 0, y: 8)
+        .shadow(color: NumiColor.floatingShadow, radius: 14, x: 0, y: 8)
     }
 
     private var batchUndoBar: some View {
@@ -475,7 +475,7 @@ public struct TransactionsHomeView: View {
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, NumiSpacing.s3)
         .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
-        .shadow(color: .black.opacity(0.08), radius: 14, x: 0, y: 8)
+        .shadow(color: NumiColor.floatingShadow, radius: 14, x: 0, y: 8)
     }
 
     private var searchToolbarButton: some View {
@@ -579,13 +579,7 @@ public struct TransactionsHomeView: View {
                         showsLedgerPicker = false
                     } label: {
                         HStack(spacing: NumiSpacing.s3) {
-                            ZStack {
-                                Circle()
-                                    .fill(ledger.id == currentLedger?.id ? NumiColor.accentPrimary.opacity(0.15) : NumiColor.surfaceCardSubtle)
-                                    .frame(width: 36, height: 36)
-                                NumiSymbol(systemName: ledger.id == currentLedger?.id ? "book.fill" : "book", size: 22)
-                                    .foregroundStyle(ledger.id == currentLedger?.id ? NumiColor.accentDeep : NumiColor.textTertiary)
-                            }
+                            NumiLedgerIcon(current: ledger.id == currentLedger?.id)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(ledger.localizedDisplayName)
                                     .font(NumiFont.bodyStrong)
@@ -603,13 +597,10 @@ public struct TransactionsHomeView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                         .padding(.horizontal, NumiSpacing.s4)
-                        .background(
-                            RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous)
-                                .fill(ledger.id == currentLedger?.id ? NumiColor.surfaceCardSubtle : NumiColor.surfaceCard)
-                        )
-                        .contentShape(Rectangle())
+                        .numiChoice(selected: ledger.id == currentLedger?.id)
                     }
                     .buttonStyle(NumiPressStyle())
+                    .accessibilityAddTraits(ledger.id == currentLedger?.id ? .isSelected : [])
                     .accessibilityIdentifier("ledger.option.\(ledger.id.uuidString)")
                 }
             }
@@ -654,13 +645,10 @@ public struct TransactionsHomeView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                         .padding(.horizontal, NumiSpacing.s4)
-                        .background(
-                            RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous)
-                                .fill(period == selectedPeriod ? NumiColor.surfaceCardSubtle : NumiColor.surfaceCard)
-                        )
-                        .contentShape(Rectangle())
+                        .numiChoice(selected: period == selectedPeriod)
                     }
                     .buttonStyle(NumiPressStyle())
+                    .accessibilityAddTraits(period == selectedPeriod ? .isSelected : [])
                     .accessibilityIdentifier("home.period.option.\(periodOptionIdentifier(period))")
                 }
             }
@@ -876,7 +864,7 @@ public struct TransactionsHomeView: View {
         }
         .padding(NumiSpacing.s3)
         .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
-        .shadow(color: .black.opacity(0.1), radius: 16, x: 0, y: 8)
+        .shadow(color: NumiColor.floatingShadow, radius: 16, x: 0, y: 8)
     }
 
     private func openBatchEditing(_ transaction: NumiCore.Transaction) {

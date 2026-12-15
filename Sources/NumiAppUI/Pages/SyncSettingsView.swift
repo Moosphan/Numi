@@ -381,12 +381,12 @@ public struct SyncSettingsView: View {
         .numiPrompt(
             NumiLocalized.string("sync.migration.prepare.failure.title"),
             isPresented: $showMigrationPreparationError,
-            message: NumiLocalized.string("sync.migration.prepare.failure.message")
+            message: NumiLocalized.string("sync.migration.prepare.failure.message"), icon: "alert"
         )
         .numiPrompt(
             NumiLocalized.string("sync.migration.resolve.failure.title"),
             isPresented: $showMigrationResolutionError,
-            message: NumiLocalized.string("sync.migration.resolve.failure.message")
+            message: NumiLocalized.string("sync.migration.resolve.failure.message"), icon: "alert"
         )
         .numiSheet(isPresented: $isMigrationConflictPresented) {
             if let migrationAssessment {
@@ -405,10 +405,7 @@ public struct SyncSettingsView: View {
         VStack(spacing: 0) {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "icloud", size: 26)
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NumiLocalized.string("sync.enable"))
@@ -432,16 +429,12 @@ public struct SyncSettingsView: View {
             .padding(.vertical, 14)
 
             if syncService.isSyncEnabled {
-                Divider()
-                    .padding(.leading, 36 + NumiSpacing.s3)
+                NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
 
                 // Cellular sync toggle
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "antenna.radiowaves.left.and.right", size: 23)
-                        .frame(width: 36, height: 36)
-                        .background(NumiColor.iconBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                        .foregroundStyle(NumiColor.accentPrimary)
+                        .numiIconTile()
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NumiLocalized.string("sync.cellular"))
@@ -496,10 +489,7 @@ public struct SyncSettingsView: View {
         HStack(alignment: .top, spacing: NumiSpacing.s3) {
             PicnicIcon(name: "cloud", size: 26)
                 .font(NumiFont.rounded(size: 17, weight: .semibold))
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
             VStack(alignment: .leading, spacing: 2) {
                 Text(NumiLocalized.string("sync.migration.restart.title"))
                     .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -517,10 +507,7 @@ public struct SyncSettingsView: View {
     private var storageRestartCard: some View {
         HStack(alignment: .top, spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "arrow.clockwise", size: 22)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
             VStack(alignment: .leading, spacing: 2) {
                 Text(NumiLocalized.string("sync.storage.restart.title"))
                     .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -540,10 +527,7 @@ public struct SyncSettingsView: View {
             HStack(spacing: NumiSpacing.s3) {
                 PicnicIcon(name: "cloud", size: 26)
                     .font(NumiFont.rounded(size: 17, weight: .semibold))
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NumiLocalized.string("sync.migration.review"))
@@ -594,10 +578,7 @@ public struct SyncSettingsView: View {
     private var networkStatusCard: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: syncService.networkType.icon, size: 23)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(NumiLocalized.string("sync.network.status"))
@@ -624,10 +605,7 @@ public struct SyncSettingsView: View {
     private var icloudStatusCard: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: syncService.isiCloudAvailable ? "checkmark.icloud" : "icloud.slash", size: 23)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(NumiLocalized.string("sync.icloud.connection"))
@@ -654,10 +632,7 @@ public struct SyncSettingsView: View {
     private var syncStatusCard: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: statusIcon, size: 23)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(statusColor)
+                .numiIconTile(tint: statusColor)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(NumiLocalized.string("sync.status"))

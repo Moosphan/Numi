@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-readonly DEFAULT_STAGES="swift-test,localization,xcode-project,xcode-build,ui-tests,references"
+readonly DEFAULT_STAGES="swift-test,localization,picnic-style,xcode-project,xcode-build,ui-tests,references"
 readonly REQUESTED_STAGES="${NUMI_VERIFY_STAGES:-$DEFAULT_STAGES}"
 readonly SIMULATOR_NAME="${SIMULATOR_NAME:-iPhone 15}"
 readonly DERIVED_DATA_PATH="${NUMI_DERIVED_DATA_PATH:-$ROOT/build/verify-derived-data}"
@@ -23,7 +23,7 @@ validate_stage_names() {
   local stage
   for stage in "${selected_stages[@]}"; do
     case "$stage" in
-      swift-test|localization|xcode-project|xcode-build|ui-tests|references) ;;
+      swift-test|localization|picnic-style|xcode-project|xcode-build|ui-tests|references) ;;
       *)
         echo "Unknown verification stage: $stage" >&2
         echo "Available stages: $DEFAULT_STAGES" >&2
@@ -114,6 +114,10 @@ fi
 
 if stage_is_selected localization; then
   run_stage localization "Localization catalog validation" python3 scripts/check_localization.py --allow-duplicates
+fi
+
+if stage_is_selected picnic-style; then
+  run_stage picnic-style "Picnic component rules" python3 scripts/check_picnic_style.py
 fi
 
 if stage_is_selected xcode-project; then

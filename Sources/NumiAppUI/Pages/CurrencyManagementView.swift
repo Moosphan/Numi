@@ -112,10 +112,7 @@ public struct CurrencyManagementView: View {
                 HStack(spacing: NumiSpacing.s3) {
                     Text(currency.symbol)
                         .font(NumiFont.rounded(size: 17, weight: .semibold))
-                        .frame(width: 36, height: 36)
-                        .background(NumiColor.iconBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                        .foregroundStyle(NumiColor.accentPrimary)
+                        .numiIconTile()
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(currency.name)
@@ -145,10 +142,7 @@ public struct CurrencyManagementView: View {
             // Auto update toggle
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "arrow.triangle.2.circlepath", size: 22)
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(NumiLocalized.string("currency.auto.update"))
@@ -171,24 +165,18 @@ public struct CurrencyManagementView: View {
             .padding(.horizontal, NumiSpacing.s4)
             .padding(.vertical, 14)
 
-            Divider()
-                .padding(.leading, 36 + NumiSpacing.s3)
+            NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
 
             // Manual refresh
             Button {
                 refreshRatesOnUserRequest()
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous)
-                            .fill(NumiColor.iconBackground)
-                            .frame(width: 36, height: 36)
-
-                        NumiSymbol(systemName: "arrow.clockwise", size: 22)
-                            .foregroundStyle(NumiColor.accentPrimary)
-                            .rotationEffect(.degrees(isRefreshing && !reduceMotion ? 360 : 0))
-                            .animation(isRefreshing && !reduceMotion ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: isRefreshing)
-                    }
+                    NumiSymbol(systemName: "arrow.clockwise", size: 22)
+                        .rotationEffect(.degrees(isRefreshing && !reduceMotion ? 360 : 0))
+                        .animation(isRefreshing && !reduceMotion ? .linear(duration: 1).repeatForever(autoreverses: false) : nil,
+                                   value: isRefreshing)
+                        .numiIconTile()
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.refresh"))
@@ -220,18 +208,14 @@ public struct CurrencyManagementView: View {
             .buttonStyle(NumiPressStyle())
             .disabled(isRefreshing)
 
-            Divider()
-                .padding(.leading, 36 + NumiSpacing.s3)
+            NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
 
             Button {
                 showsManualRateEditor = true
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "slider.horizontal.3", size: 23)
-                        .frame(width: 36, height: 36)
-                        .background(NumiColor.iconBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                        .foregroundStyle(NumiColor.accentPrimary)
+                        .numiIconTile()
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.rate"))
@@ -255,15 +239,11 @@ public struct CurrencyManagementView: View {
             .accessibilityIdentifier("currency.manualRate")
 
             if rateService.usesManualRate {
-                Divider()
-                    .padding(.leading, 36 + NumiSpacing.s3)
+                NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
 
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "checkmark.seal.fill", size: 23)
-                        .frame(width: 36, height: 36)
-                        .background(NumiColor.iconBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                        .foregroundStyle(NumiColor.accentPrimary)
+                        .numiIconTile()
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(NumiLocalized.string("currency.manual.rate.active"))
@@ -398,12 +378,7 @@ public struct CurrencyManagementView: View {
 
                             if isDefault {
                                 Text(NumiLocalized.string("currency.default.badge"))
-                                    .font(NumiFont.caption)
-                                    .foregroundStyle(NumiColor.accentDeep)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(NumiColor.iconBackground)
-                                    .clipShape(Capsule())
+                                    .numiBadge()
                             }
                         }
                         .padding(.horizontal, NumiSpacing.s4)
@@ -413,8 +388,7 @@ public struct CurrencyManagementView: View {
                     .buttonStyle(NumiPressStyle())
 
                     if index < filteredCurrencies.count - 1 {
-                        Divider()
-                            .padding(.leading, 20 + NumiSpacing.s3)
+                        NumiInsetDivider(leadingInset: 20 + NumiSpacing.s3)
                     }
                 }
             }

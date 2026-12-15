@@ -110,7 +110,7 @@ public struct ThemeSelectionView: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
 
                     if index < NumiTheme.allCases.count - 1 {
-                        Divider().padding(.leading, 54 + NumiSpacing.s3)
+                        NumiInsetDivider(leadingInset: 54 + NumiSpacing.s3)
                     }
                 }
             }
@@ -129,11 +129,11 @@ public struct ThemeSelectionView: View {
         let palette = theme.palette(for: colorSchemeMode.resolve(systemScheme: systemColorScheme))
         return HStack(spacing: 6) {
             Circle()
-                .fill(color(palette.primary))
+                .fill(NumiColor.hexColor(palette.primary))
             Circle()
-                .fill(color(palette.accent))
+                .fill(NumiColor.hexColor(palette.accent))
             Circle()
-                .fill(color(palette.background))
+                .fill(NumiColor.hexColor(palette.background))
         }
         .frame(width: 54, height: 24)
     }
@@ -175,11 +175,7 @@ public struct ThemeSelectionView: View {
 
     private func themeBadge(_ text: String) -> some View {
         Text(text)
-            .font(NumiFont.caption.weight(.semibold))
-            .foregroundStyle(NumiColor.accentDeep)
-            .padding(.horizontal, NumiSpacing.s2)
-            .padding(.vertical, 2)
-            .background(NumiColor.controlFill, in: Capsule())
+            .numiBadge()
     }
 
     private func themeAccessibilityValue(
@@ -191,19 +187,6 @@ public struct ThemeSelectionView: View {
         if isSelected { return NumiLocalized.string("theme.selected") }
         if isLocked { return NumiLocalized.string("theme.requires.pro") }
         return ""
-    }
-
-    private func color(_ hex: String) -> Color {
-        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        guard cleaned.count == 6, let value = Int(cleaned, radix: 16) else {
-            return .clear
-        }
-
-        return Color(
-            red: Double((value >> 16) & 0xFF) / 255.0,
-            green: Double((value >> 8) & 0xFF) / 255.0,
-            blue: Double(value & 0xFF) / 255.0
-        )
     }
 }
 

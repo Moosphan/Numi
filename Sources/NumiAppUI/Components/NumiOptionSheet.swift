@@ -64,10 +64,8 @@ public struct NumiOptionSheet: View {
                     } label: {
                         HStack(spacing: NumiSpacing.s3) {
                             NumiSymbol(systemName: option.icon, size: 27)
-                                .frame(width: 36, height: 36)
-                                .background(option.isDisabled ? Color.clear : NumiColor.surfaceCardSubtle)
-                                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                                .foregroundStyle(option.isDisabled ? NumiColor.textTertiary : NumiColor.toolbarIcon)
+                                .numiIconTile(tint: option.isDisabled ? NumiColor.textTertiary : NumiColor.accentDeep,
+                                              fill: option.isDisabled ? NumiColor.surfaceCardSubtle : NumiColor.iconBackground)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.title)
@@ -76,7 +74,7 @@ public struct NumiOptionSheet: View {
                                 if let subtitle = option.subtitle {
                                     Text(subtitle)
                                         .font(NumiFont.footnote)
-                                        .foregroundStyle(option.isDisabled ? NumiColor.textTertiary : NumiColor.textTertiary)
+                                        .foregroundStyle(NumiColor.textTertiary)
                                 }
                             }
 
@@ -90,16 +88,12 @@ public struct NumiOptionSheet: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                         .padding(.horizontal, NumiSpacing.s4)
-                        .background(
-                            RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous)
-                                .fill(option.id == selectedID && !option.isDisabled ? NumiColor.surfaceCardSubtle : NumiColor.surfaceCard)
-                        )
-                        .contentShape(Rectangle())
+                        .numiChoice(selected: option.id == selectedID && !option.isDisabled)
                     }
+                    .accessibilityAddTraits(option.id == selectedID ? .isSelected : [])
                     .accessibilityIdentifier("sheet.optionSheet.option.\(option.id)")
                     .accessibilityLabel(option.title)
                     .accessibilityHint(option.subtitle ?? "")
-                    .accessibilityValue(option.id == selectedID ? "selected" : "")
                     .buttonStyle(NumiPressStyle())
                     .disabled(option.isDisabled)
                 }

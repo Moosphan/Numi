@@ -42,7 +42,7 @@ public struct CategoryManagementView: View {
                         ForEach(visibleRows) { category in
                             categoryRow(category)
                             if category.id != visibleRows.last?.id {
-                                Divider().padding(.leading, 48 + NumiSpacing.s3)
+                                NumiInsetDivider(leadingInset: 48 + NumiSpacing.s3)
                             }
                         }
                     }
@@ -105,9 +105,7 @@ public struct CategoryManagementView: View {
     private func categoryRow(_ category: NumiCore.Category) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             CategoryIconView(category: category, size: 48)
-                .foregroundStyle(NumiColor.textPrimary)
-                .background(NumiColor.surfaceCardSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                .numiIconTile(size: 48, tint: NumiColor.textPrimary, fill: NumiColor.surfaceCardSubtle)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(category.localizedDisplayName)
@@ -305,11 +303,12 @@ private struct AddCategorySheet: View {
                         .numiSectionHeading()
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        NumiTabs(selection: $selectedCategory, values: categoryNames, prefix: "icon.group.") {
+                        NumiTabs(selection: $selectedCategory, values: categoryNames, prefix: "icon.group.", scrollable: true) {
                             displayName(for: $0)
                         }
                         .fixedSize(horizontal: true, vertical: false)
                     }
+                    .numiCard(radius: NumiRadius.rail)
 
                     // 图标网格
                     let icons = filteredIcons
@@ -356,14 +355,7 @@ private struct IconCell: View {
     var body: some View {
         Button(action: action) {
             CategoryIconView(iconName: iconName, size: 64)
-                .background(isSelected ? NumiColor.iconBackground : NumiColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
-                .overlay {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous)
-                            .strokeBorder(NumiColor.accentDeep, lineWidth: 2)
-                    }
-                }
+                .numiChoice(selected: isSelected)
         }
         .buttonStyle(NumiPressStyle())
         .accessibilityLabel(PicnicArt.categoryLabel(iconName))

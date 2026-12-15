@@ -286,6 +286,7 @@ public struct NumiPasscodeSheet: View {
 // MARK: - Lock Screen View
 
 public struct NumiLockScreen: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding private var isLocked: Bool
     @AppStorage("app.privacy.passcode") private var storedPasscode: String = ""
     @AppStorage("app.privacy.lockMethod") private var lockMethod: String = "biometric"
@@ -380,17 +381,13 @@ public struct NumiLockScreen: View {
                                     Text(biometricTitle)
                                         .font(NumiFont.bodyStrong)
                                 }
-                                .foregroundStyle(.white)
-                                .frame(width: 200, height: 48)
-                                .background(NumiColor.accentDeep)
-                                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
                             }
-                            .buttonStyle(NumiPressStyle())
+                            .buttonStyle(NumiActionStyle())
                         }
 
                         if lockMethod == "passcode" || lockMethod == "both" {
                             Button {
-                                withAnimation {
+                                withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                                     showPasscodeEntry = true
                                 }
                             } label: {
@@ -399,26 +396,26 @@ public struct NumiLockScreen: View {
                                     Text(NumiLocalized.string("security.passcode.unlock"))
                                         .font(NumiFont.bodyStrong)
                                 }
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .frame(width: 200, height: 48)
-                                .numiCard()
                             }
-                            .buttonStyle(NumiPressStyle())
+                            .buttonStyle(NumiActionStyle(primary: lockMethod == "passcode"))
                         }
 
                         if lockMethod == "biometric" {
                             Button {
-                                withAnimation {
+                                withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                                     showPasscodeEntry = true
                                 }
                             } label: {
                                 Text(NumiLocalized.string("security.use.passcode"))
                                     .font(NumiFont.bodySmall)
                                     .foregroundStyle(NumiColor.textSecondary)
+                                    .frame(minHeight: 44)
                             }
                             .buttonStyle(NumiPressStyle())
                         }
                     }
+                    .frame(maxWidth: 320)
+                    .padding(.horizontal, NumiSpacing.s5)
                 }
             }
         }
@@ -457,7 +454,7 @@ public struct NumiLockScreen: View {
 
     private func verifyPasscode() {
         if passcode == storedPasscode {
-            withAnimation(.easeOut(duration: 0.4)) {
+            withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                 isLocked = false
             }
         } else {
@@ -475,7 +472,7 @@ public struct NumiLockScreen: View {
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
                 DispatchQueue.main.async {
                     if success {
-                        withAnimation(.easeOut(duration: 0.4)) {
+                        withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
                             isLocked = false
                         }
                     }

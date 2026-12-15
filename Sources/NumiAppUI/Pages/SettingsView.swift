@@ -249,8 +249,7 @@ public struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, NumiSpacing.s4)
                     .padding(.vertical, NumiSpacing.s3)
-                    .background(NumiColor.controlFill)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                    .background(NumiPaper(fill: NumiColor.controlFill))
                 }
                 .buttonStyle(NumiPressStyle())
                 .accessibilityIdentifier("settings.debugProToggle")
@@ -476,7 +475,7 @@ public struct SettingsView: View {
                     .accessibilityIdentifier("language.\(option.id)")
 
                     if index < languageOptions.count - 1 {
-                        Divider().padding(.leading, NumiSpacing.s4)
+                        NumiInsetDivider(leadingInset: NumiSpacing.s4)
                     }
                 }
             }
@@ -571,10 +570,7 @@ public struct SettingsView: View {
     private var privacyLockRow: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: LAContext.numiBiometricSymbol, size: 23)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             Text(NumiLocalized.string("setting.privacy.lock"))
                 .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -605,10 +601,7 @@ public struct SettingsView: View {
         } label: {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "lock.shield", size: 22)
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 Text(NumiLocalized.string("setting.unlock.method"))
                     .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -652,10 +645,7 @@ public struct SettingsView: View {
         } label: {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "key", size: 23)
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 Text(NumiLocalized.string("setting.change.password"))
                     .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -677,10 +667,7 @@ public struct SettingsView: View {
     private var autoBlurRow: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "eye.slash", size: 22)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             Text(NumiLocalized.string("setting.auto.blur"))
                 .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -703,10 +690,7 @@ public struct SettingsView: View {
     private var hiddenAmountRow: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "eye.slash.circle", size: 22)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             Text(NumiLocalized.string("setting.hide.amounts"))
                 .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -802,10 +786,7 @@ public struct SettingsView: View {
     private func settingsRow(_ title: String, icon: String, trailingText: String? = nil) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: icon, size: 28)
-                .frame(width: 36, height: 36)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                .foregroundStyle(NumiColor.accentPrimary)
+                .numiIconTile()
 
             Text(title)
                 .font(NumiFont.rounded(size: 17, weight: .medium))
@@ -839,10 +820,7 @@ public struct SettingsView: View {
         VStack(spacing: 0) {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: icon, size: 28)
-                    .frame(width: 36, height: 36)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
-                    .foregroundStyle(NumiColor.accentPrimary)
+                    .numiIconTile()
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
@@ -878,8 +856,8 @@ public struct SettingsView: View {
                     .foregroundStyle(NumiColor.accentDeep)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 9)
-                    .background(NumiColor.iconBackground)
-                    .clipShape(Capsule())
+                    .frame(minHeight: 44)
+                    .background(NumiPaper(fill: NumiColor.iconBackground))
                 }
                 .accessibilityIdentifier(accessibilityID)
                 .accessibilityLabel(title)
@@ -891,8 +869,7 @@ public struct SettingsView: View {
             .background(NumiColor.surfaceCard)
 
             if showsDivider {
-                Divider()
-                    .padding(.leading, NumiSpacing.s4 + 36 + NumiSpacing.s3)
+                NumiInsetDivider(leadingInset: NumiSpacing.s4 + 36 + NumiSpacing.s3)
             }
         }
     }

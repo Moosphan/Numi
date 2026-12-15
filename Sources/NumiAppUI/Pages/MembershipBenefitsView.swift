@@ -5,6 +5,7 @@ import NumiCore
 public struct MembershipBenefitsView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @ObservedObject private var membership: MembershipController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     private let context: MembershipPaywallContext?
     private var status: MembershipStatus { membership.status }
@@ -29,7 +30,7 @@ public struct MembershipBenefitsView: View {
                         .foregroundStyle(NumiColor.accentDeep)
                         .padding(NumiSpacing.s3)
                         .frame(maxWidth: .infinity)
-                        .background(NumiColor.controlFill, in: RoundedRectangle(cornerRadius: NumiRadius.lg))
+                        .background(NumiPaper(fill: NumiColor.controlFill))
                 }
                 VStack(spacing: NumiSpacing.s1) {
                     benefitPager
@@ -55,7 +56,7 @@ public struct MembershipBenefitsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) { purchaseDock }
-        .sheet(item: $example) { benefit in
+        .numiSheet(item: $example) { benefit in
             NumiBottomSheet(
                 title: NumiLocalized.string(benefit.titleKey),
                 accessibilityPrefix: "membership.demo",
@@ -132,12 +133,12 @@ public struct MembershipBenefitsView: View {
             HStack(spacing: 0) {
                 ForEach(Array(benefits.enumerated()), id: \.offset) { index, benefit in
                     Button {
-                        selectedBenefitPage = index
+                        withAnimation(NumiMotion.tab(reduce: reduceMotion)) { selectedBenefitPage = index }
                     } label: {
                         Capsule()
                             .fill(NumiColor.textPrimary.opacity(selectedBenefitPage == index ? 0.8 : 0.25))
                             .frame(width: selectedBenefitPage == index ? 18 : 5, height: 5)
-                            .frame(width: 36, height: 44)
+                            .frame(maxWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(NumiPressStyle())
@@ -296,7 +297,7 @@ public struct MembershipBenefitsView: View {
         .background {
             NumiColor.surfaceFloatingSolid
                 .ignoresSafeArea(edges: .bottom)
-                .shadow(color: NumiColor.textPrimary.opacity(0.06), radius: 14, x: 0, y: -4)
+                .shadow(color: NumiColor.floatingShadow, radius: 14, x: 0, y: -4)
         }
     }
 
@@ -333,7 +334,7 @@ public struct MembershipBenefitsView: View {
         .foregroundStyle(NumiColor.accentDeep)
         .padding(NumiSpacing.s3)
         .frame(maxWidth: .infinity)
-        .background(NumiColor.controlFill, in: RoundedRectangle(cornerRadius: NumiRadius.lg))
+        .background(NumiPaper(fill: NumiColor.controlFill))
     }
 
     private var legalLinks: MembershipLegalLinks? {
@@ -479,19 +480,6 @@ enum MembershipHeroPalette: Equatable {
         case .teal: "scene3"
         }
     }
-
-    // Each illustration is a light canvas with its own high-contrast ink, independent of app theme.
-    var ink: Color {
-        switch self {
-        case .violet: Color(red: 0.29, green: 0.24, blue: 0.43)
-        case .sunset: Color(red: 0.43, green: 0.28, blue: 0.20)
-        case .mint: Color(red: 0.18, green: 0.35, blue: 0.28)
-        case .sky: Color(red: 0.16, green: 0.32, blue: 0.49)
-        case .teal: Color(red: 0.12, green: 0.34, blue: 0.32)
-        case .indigo: Color(red: 0.20, green: 0.25, blue: 0.49)
-        case .coral: Color(red: 0.48, green: 0.22, blue: 0.19)
-        }
-    }
 }
 
 private struct MembershipBenefitPagerCard: View {
@@ -499,33 +487,17 @@ private struct MembershipBenefitPagerCard: View {
     let isPro: Bool
 
     var body: some View {
-        ZStack {
-            NumiPaper(fill: NumiColor.sky, radius: NumiRadius.sheet)
-            content
-        }
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.sheet, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: NumiRadius.sheet, style: .continuous)
-                .stroke(NumiColor.textPrimary.opacity(0.06), lineWidth: 1)
-        }
+        content.background(NumiPaper(fill: NumiColor.sky, radius: NumiRadius.sheet))
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             HStack {
                 NumiSymbol(systemName: benefit.icon, size: 17)
-                    .foregroundStyle(NumiColor.textPrimary)
-                    .frame(width: 26, height: 26)
-                    .background(badgeBackground)
-                    .clipShape(Circle())
+                    .numiIconTile(size: 28, tint: NumiColor.textPrimary, fill: NumiColor.surfaceCard)
                 Spacer()
                 Text(badgeTitle)
-                    .font(NumiFont.rounded(size: 13, weight: .bold))
-                    .foregroundStyle(NumiColor.textPrimary)
-                    .padding(.horizontal, NumiSpacing.s2)
-                    .padding(.vertical, NumiSpacing.s1)
-                    .background(NumiColor.tabMark)
-                    .clipShape(Capsule())
+                    .numiBadge(tint: NumiColor.textPrimary, fill: NumiColor.tabMark)
             }
 
             Text(NumiLocalized.string(benefit.titleKey))
@@ -559,13 +531,6 @@ private struct MembershipBenefitPagerCard: View {
             isPro ? NumiLocalized.string("membership.pro.active") : "Pro"
         case .preview:
             NumiLocalized.string(benefit.availability.previewBadgeKey ?? "membership.benefit.preview.notIncluded")
-        }
-    }
-
-    private var badgeBackground: Color {
-        switch benefit.availability {
-        case .included: .white.opacity(0.65)
-        case .preview: benefit.palette.ink.opacity(0.12)
         }
     }
 }
@@ -617,12 +582,7 @@ private struct MembershipPlanCard: View {
         .padding(.horizontal, NumiSpacing.s2)
         .padding(.top, NumiSpacing.s4)
         .padding(.bottom, NumiSpacing.s3)
-        .background(isSelected ? NumiColor.controlFill : NumiColor.surfaceCard)
-        .overlay {
-            RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous)
-                .stroke(isSelected ? NumiColor.accentDeep.opacity(0.75) : NumiColor.separator, lineWidth: isSelected ? 1.5 : 1)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+        .numiChoice(selected: isSelected)
         .overlay(alignment: .top) {
             if plan == .yearlyPro {
                 HStack(spacing: NumiSpacing.s1) {
@@ -640,11 +600,7 @@ private struct MembershipPlanCard: View {
 
     private func membershipBadge(_ text: String) -> some View {
         Text(text)
-            .font(NumiFont.caption.weight(.semibold))
-            .foregroundStyle(NumiColor.onControlFillStrong)
-            .padding(.horizontal, NumiSpacing.s2)
-            .padding(.vertical, 3)
-            .background(NumiColor.controlFillStrong, in: Capsule())
+            .numiBadge(tint: NumiColor.onControlFillStrong, fill: NumiColor.controlFillStrong)
     }
 }
 

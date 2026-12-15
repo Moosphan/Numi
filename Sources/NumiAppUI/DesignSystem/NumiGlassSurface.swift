@@ -22,7 +22,7 @@ public struct NumiGlassSurface<Content: View>: View {
     public var body: some View {
         content
             .background(background)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .clipShape(NumiPaperShape(radius: radius))
     }
 
     @ViewBuilder

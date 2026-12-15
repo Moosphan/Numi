@@ -72,11 +72,6 @@ public struct EditRecordView: View {
                         if hasChanges { confirmingDiscard = true } else { cancel() }
                     }
                     .accessibilityIdentifier("action.cancelRecordEdit")
-                    .confirmationDialog(NumiLocalized.string("edit.discard.title"),
-                                        isPresented: $confirmingDiscard, titleVisibility: .visible) {
-                        Button(NumiLocalized.string("edit.discard.action"), role: .destructive, action: cancel)
-                        Button(NumiLocalized.string("edit.discard.keep"), role: .cancel) {}
-                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     saveButton
@@ -92,13 +87,17 @@ public struct EditRecordView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .alert(NumiLocalized.string("record.edit"), isPresented: Binding(
-                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
-            )) {
-                Button(NumiLocalized.string("common.confirm")) { saveError = nil }
-            } message: {
-                Text(saveError ?? "")
-            }
+            .numiPrompt(
+                NumiLocalized.string("edit.discard.title"), isPresented: $confirmingDiscard,
+                confirm: NumiLocalized.string("edit.discard.action"),
+                cancelTitle: NumiLocalized.string("edit.discard.keep"), icon: "restore",
+                destructive: true, identifier: "action.discardRecordEdit", action: cancel
+            )
+            .numiPrompt(
+                NumiLocalized.string("record.edit"), isPresented: Binding(
+                    get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+                ), message: saveError, icon: "alert"
+            )
             .onChange(of: selectedType) { _, _ in
                 ensureSelectedCategory()
                 ensureSelectedAccounts()
@@ -139,10 +138,7 @@ public struct EditRecordView: View {
             if selectedType == .transfer {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
-                        .foregroundStyle(NumiColor.accentDeep)
-                        .frame(width: 44, height: 44)
-                        .background(NumiColor.surfaceCardSubtle)
-                        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+                        .numiIconTile(size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NumiLocalized.string("record.transfer.title"))
                             .font(NumiFont.bodyStrong)
@@ -168,11 +164,7 @@ public struct EditRecordView: View {
                 Button {
                     selectedCategoryID = category.id
                 } label: {
-                    Label {
-                        Text(category.localizedDisplayName)
-                    } icon: {
-                        CategoryIconView(category: category, size: 20)
-                    }
+                    Label(category: category)
                 }
                 .accessibilityIdentifier("category.\(category.id.uuidString)")
             }
@@ -192,8 +184,7 @@ public struct EditRecordView: View {
             }
             .padding(.horizontal, NumiSpacing.s4)
             .frame(minHeight: 44)
-            .background(NumiColor.surfaceCardSubtle)
-            .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+            .background(NumiPaper(fill: NumiColor.surfaceCardSubtle))
         }
         .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier("picker.editRecordCategory")

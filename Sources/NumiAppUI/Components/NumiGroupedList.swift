@@ -46,8 +46,8 @@ public struct NumiInsetDivider: View {
             .stroke(NumiColor.textPrimary.opacity(0.17), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
         }
         .frame(height: 1)
-            .padding(.leading, leadingInset)
-            .padding(.trailing, trailingInset)
-            .accessibilityHidden(true)
+        .padding(.leading, leadingInset)
+        .padding(.trailing, trailingInset)
+        .accessibilityHidden(true)
     }
 }

@@ -32,8 +32,7 @@ public struct NumiToastView: View {
 
 /// 带 toast 的容器，提供 showToastMessage 方法
 public struct ToastContainer<Content: View>: View {
-    @State private var toastMessage: String?
-    @State private var showToast = false
+    @State private var toastMessage: NumiToastMessage?
 
     private let content: Content
 
@@ -42,56 +41,47 @@ public struct ToastContainer<Content: View>: View {
     }
 
     public var body: some View {
-        ZStack {
-            content
-
-            if showToast, let msg = toastMessage {
-                VStack {
-                    Spacer()
-                    NumiToastView(message: msg)
-                        .padding(.bottom, 100)
-                }
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 0.25), value: showToast)
-            }
-        }
+        content.overlay { NumiToastOverlay(message: $toastMessage) }
     }
 
     public func showToastMessage(_ message: String) {
-        toastMessage = message
-        withAnimation { showToast = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation { showToast = false }
-        }
+        toastMessage = NumiToastMessage(message)
     }
 }
 
-struct NumiToastMessage: Identifiable {
-    let id = UUID()
+public struct NumiToastMessage: Identifiable {
+    public let id = UUID()
     let text: String
     let isError: Bool
 
-    init(_ text: String, isError: Bool = false) {
+    public init(_ text: String, isError: Bool = false) {
         self.text = text
         self.isError = isError
     }
 }
 
-struct NumiToastOverlay: View {
+public struct NumiToastOverlay: View {
     @Binding var message: NumiToastMessage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    private let bottomInset: CGFloat
+
+    public init(message: Binding<NumiToastMessage?>, bottomInset: CGFloat = 100) {
+        _message = message
+        self.bottomInset = bottomInset
+    }
+
+    public var body: some View {
         VStack {
             Spacer()
             if let message {
                 NumiToastView(message: message.text, isError: message.isError)
-                    .padding(.bottom, 100)
+                    .padding(.bottom, bottomInset)
                     .transition(.opacity)
             }
         }
         .allowsHitTesting(false)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: message?.id)
+        .animation(NumiMotion.feedback(reduce: reduceMotion), value: message?.id)
         .task(id: message?.id) {
             guard let id = message?.id else { return }
             do { try await Task.sleep(for: .seconds(3)) } catch { return }

@@ -31,10 +31,7 @@ public struct SiriShortcutsGuideView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "mic.and.signal.meter", size: 36)
-                .foregroundStyle(NumiColor.accentDeep)
-                .frame(width: 64, height: 64)
-                .background(NumiColor.iconBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NumiRadius.xl, style: .continuous))
+                .numiIconTile(size: 64)
 
             Text(NumiLocalized.string("siri.shortcuts.title"))
                 .font(NumiFont.title)
@@ -87,17 +84,16 @@ public struct SiriShortcutsGuideView: View {
         }
         .padding(NumiSpacing.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NumiColor.iconBackground)
-        .clipShape(RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
+        .background(NumiPaper(fill: NumiColor.iconBackground))
     }
 
     private func guideStep(number: Int, textKey: String) -> some View {
         HStack(alignment: .top, spacing: NumiSpacing.s3) {
             Text("\(number)")
                 .font(NumiFont.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(NumiColor.onControlFillStrong)
                 .frame(width: 24, height: 24)
-                .background(NumiColor.accentDeep)
+                .background(NumiColor.controlFillStrong)
                 .clipShape(Circle())
 
             Text(NumiLocalized.string(textKey))

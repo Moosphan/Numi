@@ -21,13 +21,29 @@ public struct CategoryIconView: View {
         self.iconScale = iconScale ?? 0.6
     }
 
+    // A native menu extracts the Image and ignores SwiftUI frame and resizable modifiers.
+    var menuImage: Image {
+        if let name = PicnicArt.artwork(for: iconName, category: true) {
+            return PicnicArt.image(name, size: size)
+        }
+        if isSystemIcon { return Image(systemName: iconName) }
+        #if canImport(UIKit)
+        let bitmap = loadPlatformImage()?.cgImage
+        #elseif canImport(AppKit)
+        let bitmap = loadPlatformImage()?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        let bitmap: CGImage? = nil
+        #endif
+        guard let bitmap else { return PicnicArt.image("more", size: size) }
+        return Image(decorative: bitmap, scale: CGFloat(max(bitmap.width, bitmap.height)) / max(1, size))
+            .renderingMode(.original)
+    }
+
     public var body: some View {
         Group {
-            if let name = PicnicArt.categories[iconName] {
-                PicnicIcon(name: name, size: size * 0.86)
-                    .frame(width: size, height: size)
-            } else if let name = PicnicArt.symbols[iconName] {
-                PicnicIcon(name: name, size: size * 0.68)
+            if let name = PicnicArt.artwork(for: iconName, category: true) {
+                let scale: CGFloat = PicnicArt.categories[iconName] == nil ? 0.68 : 0.86
+                PicnicIcon(name: name, size: size * scale)
                     .frame(width: size, height: size)
             } else if isSystemIcon {
                 Image(systemName: iconName)
@@ -41,7 +57,7 @@ public struct CategoryIconView: View {
                     .frame(width: size, height: size)
             } else {
                 PicnicIcon(name: "more", size: size * 0.6)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(NumiColor.textSecondary)
                     .frame(width: size, height: size)
             }
         }
