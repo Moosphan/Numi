@@ -37,3 +37,12 @@ final class MoneyInputStateTests: XCTestCase {
         XCTAssertEqual(try state.money(), Money(minorUnits: 3_450, currencyCode: "CNY"))
     }
 }
+
+extension MoneyInputStateTests {
+    func testEditingLargeAmountsKeepsAllDigits() throws {
+        for code in ["CNY", "JPY"] {
+            let amount = Money(minorUnits: Int64.max, currencyCode: code)
+            XCTAssertEqual(try MoneyInputState(money: amount).money(), amount)
+        }
+    }
+}

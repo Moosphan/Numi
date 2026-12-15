@@ -9,6 +9,7 @@ public struct Money: Codable, Equatable, Hashable, Sendable {
 
     public enum ArithmeticError: Error, Equatable {
         case currencyMismatch(left: String, right: String)
+        case overflow
     }
 
     public let minorUnits: Int64
@@ -43,7 +44,9 @@ public struct Money: Codable, Equatable, Hashable, Sendable {
         let paddedFraction = fraction.padding(toLength: fractionDigits, withPad: "0", startingAt: 0)
         let fractionUnits = Int64(paddedFraction.isEmpty ? "0" : paddedFraction) ?? 0
         let scale = Self.scale(for: code)
-        let units = whole * scale + fractionUnits
+        let (scaled, scaleOverflow) = whole.multipliedReportingOverflow(by: scale)
+        let (units, sumOverflow) = scaled.addingReportingOverflow(fractionUnits)
+        guard !scaleOverflow, !sumOverflow else { throw ParseError.invalidCharacters }
         self.minorUnits = isNegative ? -units : units
         self.currencyCode = code
     }
@@ -52,14 +55,18 @@ public struct Money: Codable, Equatable, Hashable, Sendable {
         guard currencyCode == other.currencyCode else {
             throw ArithmeticError.currencyMismatch(left: currencyCode, right: other.currencyCode)
         }
-        return Money(minorUnits: minorUnits + other.minorUnits, currencyCode: currencyCode)
+        let (units, overflow) = minorUnits.addingReportingOverflow(other.minorUnits)
+        guard !overflow else { throw ArithmeticError.overflow }
+        return Money(minorUnits: units, currencyCode: currencyCode)
     }
 
     public func subtracting(_ other: Money) throws -> Money {
         guard currencyCode == other.currencyCode else {
             throw ArithmeticError.currencyMismatch(left: currencyCode, right: other.currencyCode)
         }
-        return Money(minorUnits: minorUnits - other.minorUnits, currencyCode: currencyCode)
+        let (units, overflow) = minorUnits.subtractingReportingOverflow(other.minorUnits)
+        guard !overflow else { throw ArithmeticError.overflow }
+        return Money(minorUnits: units, currencyCode: currencyCode)
     }
 
     public func formatted(locale: Locale = NumiLocalized.currentLocale) -> String {

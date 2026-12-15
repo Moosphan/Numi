@@ -32,3 +32,14 @@ final class MoneyTests: XCTestCase {
         }
     }
 }
+
+extension MoneyTests {
+    func testAmountsBeyondMinorUnitRangeAreRejected() throws {
+        let max = Money(minorUnits: .max, currencyCode: "CNY")
+        XCTAssertEqual(try Money(decimalString: "92233720368547758.07", currencyCode: "CNY"), max)
+        XCTAssertThrowsError(try Money(decimalString: "92233720368547758.08", currencyCode: "CNY"))
+        XCTAssertThrowsError(try Money(decimalString: "92233720368547759", currencyCode: "CNY"))
+        XCTAssertThrowsError(try max.adding(max))
+        XCTAssertThrowsError(try max.subtracting(Money(minorUnits: -1, currencyCode: "CNY")))
+    }
+}
