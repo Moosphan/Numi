@@ -666,6 +666,104 @@ final class NumiUITests: XCTestCase {
         }
     }
 
+    @MainActor
+    private func openAIEntry(_ text: String, language: String = "zh-Hans", approved: Bool = true) -> XCUIApplication {
+        let app = launchApp(languageCode: language, theme: language == "en" ? "ocean" : "default",
+                            mode: language == "en" ? "dark" : "light",
+                            arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO",
+                                        "-app.currency.autoUpdate", "NO", "-app.ai.provider", "qwen",
+                                        "-app.ai.qwenAPIKey", "offline-test",
+                                        "-app.ai.privacy.acknowledgedProvider", approved ? "qwen" : "none"])
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.transactions"].tap()
+        var url = URLComponents(string: "numi://record")!
+        url.queryItems = [URLQueryItem(name: "text", value: text)]
+        XCUIDevice.shared.system.open(url.url!)
+        let input = app.textViews["input.aiQuickRecordPrompt"]
+        XCTAssertTrue(input.waitForExistence(timeout: 8))
+        XCTAssertEqual(input.value as? String, text)
+        XCTAssertFalse(app.buttons["action.cancelAIRecord"].exists)
+        return app
+    }
+
+    @MainActor
+    func testAIEntryLinkRespectsLock() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCUIDevice.shared.system.open(URL(string: "numi://record?text=private")!)
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.textViews["input.aiQuickRecordPrompt"].exists)
+        XCTAssertFalse(app.buttons["prompt.confirm"].exists)
+        XCTAssertFalse(app.buttons["action.cancelAIRecord"].exists)
+    }
+
+    @MainActor
+    func testAIEntryRequiresApprovalAndAccountBeforeSave() {
+        let app = openAIEntry("午餐 18.50", approved: false)
+        saveScreenshot(named: "ai-entry")
+        app.buttons["action.submitAIQuickRecord"].tap()
+        let confirm = app.buttons["prompt.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '通义千问'")).firstMatch.exists)
+        saveScreenshot(named: "ai-consent")
+        confirm.tap()
+        let save = app.buttons["action.submitRecord"]
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        XCTAssertFalse(save.isEnabled)
+        saveScreenshot(named: "ai-choice")
+        app.buttons["picker.inlineRecordAccount"].tap()
+        accountButton("现金", in: app).tap()
+        XCTAssertTrue(save.isEnabled)
+        saveScreenshot(named: "ai-ready")
+        save.tap()
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'record.' AND label CONTAINS '18.50'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testAIEntryCancelRestoresText() {
+        let app = openAIEntry("Slow")
+        app.buttons["action.submitAIQuickRecord"].tap()
+        let cancel = app.buttons["action.cancelAIRecord"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 7))
+        cancel.tap()
+        let input = app.textViews["input.aiQuickRecordPrompt"]
+        XCTAssertTrue(input.waitForExistence(timeout: 7))
+        XCTAssertEqual(input.value as? String, "Slow")
+        XCTAssertFalse(app.buttons["action.submitRecord"].exists)
+        XCTAssertFalse(app.buttons["prompt.confirm"].exists)
+    }
+
+    @MainActor
+    func testAIEntryOfflineRetryAndEditInEnglish() {
+        let app = openAIEntry("Offline", language: "en")
+        app.buttons["action.submitAIQuickRecord"].tap()
+        let retry = app.buttons["prompt.confirm"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'connection'")).firstMatch.exists)
+        saveScreenshot(named: "ai-offline")
+        retry.tap()
+        let edit = app.buttons["Edit Input"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 7))
+        edit.tap()
+        let input = app.textViews["input.aiQuickRecordPrompt"]
+        XCTAssertTrue(input.waitForExistence(timeout: 7))
+        XCTAssertEqual(input.value as? String, "Offline")
+        input.tap()
+        input.typeText(" lunch")
+        app.buttons["action.submitAIQuickRecord"].tap()
+        let save = app.buttons["action.submitRecord"]
+        XCTAssertTrue(save.waitForExistence(timeout: 7))
+        let account = app.buttons["picker.inlineRecordAccount"]
+        XCTAssertEqual(account.value as? String, "Choose account")
+        XCTAssertFalse(save.isEnabled)
+        let keypad = app.buttons["keypad.0"]
+        let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: keypad)
+        wait(for: [visible], timeout: 5)
+        saveScreenshot(named: "ai-english")
+    }
+
     func testPicnicQuickRecordRoutesToConfigurationWithoutKey() {
         let app = launchApp(arguments: ["-app.ai.claudeAPIKey", "", "-app.ai.qwenAPIKey", "", "-app.ai.deepseekAPIKey", ""])
         app.buttons["tab.settings"].tap()

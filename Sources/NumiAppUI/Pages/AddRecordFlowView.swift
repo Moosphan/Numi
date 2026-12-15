@@ -89,7 +89,7 @@ public struct AddRecordFlowView: View {
                         categories: categories,
                         accounts: accounts,
                         currencyOptions: currencyOptions,
-                        reviewMessage: reviewMessage,
+                        reviewMessage: savedContext == nil ? reviewMessage : nil,
                         savedContext: savedContext,
                         onBack: {
                             withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
@@ -378,22 +378,16 @@ private struct AIQuickRecordComposer: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                     VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                        Label(NumiLocalized.string("ai.quickRecord.title"), picnicSymbol: "sparkles")
+                        Label(NumiLocalized.string("ai.quickRecord.prompt"), picnicSymbol: "sparkles")
                             .font(NumiFont.title)
                             .foregroundStyle(NumiColor.textPrimary)
-                        Text(NumiLocalized.string("ai.quickRecord.subtitle"))
+                        Text(NumiLocalized.string("ai.quickRecord.prompt.hint"))
                             .font(NumiFont.bodySmall)
                             .foregroundStyle(NumiColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Label(NumiLocalized.string("ai.quickRecord.byokey"), picnicSymbol: "key.fill")
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.accentDeep)
                     }
 
                     VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                        Text(NumiLocalized.string("ai.quickRecord.prompt"))
-                            .font(NumiFont.bodyStrong)
-                            .foregroundStyle(NumiColor.textPrimary)
                         ZStack(alignment: .topLeading) {
                             if prompt.isEmpty {
                                 Text(NumiLocalized.string("ai.quickRecord.placeholder"))
@@ -415,22 +409,26 @@ private struct AIQuickRecordComposer: View {
                                 .accessibilityIdentifier("input.aiQuickRecordPrompt")
                         }
                         .numiField(active: isPromptFocused)
+                        Label(NumiLocalized.string("ai.review.hint"), picnicSymbol: "text.bubble")
+                            .font(NumiFont.footnote)
+                            .foregroundStyle(NumiColor.textSecondary)
                     }
 
-                    Label(NumiLocalized.string("ai.quickRecord.example"), picnicSymbol: "text.bubble")
-                        .font(NumiFont.footnote)
-                        .foregroundStyle(NumiColor.textSecondary)
-                        .padding(NumiSpacing.s3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NumiPaper(fill: NumiColor.iconBackground))
-
-                    Label(NumiLocalized.string("ai.quickRecord.review"), picnicSymbol: "checkmark.shield")
-                        .font(NumiFont.footnote)
-                        .foregroundStyle(NumiColor.accentDeep)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(NumiSpacing.s3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NumiPaper(fill: NumiColor.controlFill))
+                    VStack(alignment: .leading, spacing: NumiSpacing.s2) {
+                        if let service = AIRecordService() {
+                            Label(NumiLocalized.string("ai.review.send", service.displayName),
+                                  picnicSymbol: "lock.fill")
+                        } else {
+                            Label(NumiLocalized.string("ai.quickRecord.byokey"), picnicSymbol: "key.fill")
+                        }
+                        Label(NumiLocalized.string("ai.quickRecord.review"), picnicSymbol: "checkmark.shield")
+                    }
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.accentDeep)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(NumiSpacing.s3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(NumiPaper(fill: NumiColor.controlFill))
                 }
                 .padding(NumiSpacing.s4)
                 .padding(.bottom, NumiSpacing.s6)
@@ -577,24 +575,13 @@ private struct AddRecordEditorOverlay: View {
                         .padding(.horizontal, NumiSpacing.s4)
                         .padding(.bottom, NumiSpacing.s2)
 
-                        if let reviewMessage {
-                            Label(reviewMessage, picnicSymbol: "sparkles")
-                                .font(NumiFont.footnote)
-                                .foregroundStyle(NumiColor.accentDeep)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, NumiSpacing.s4)
-                                .padding(.vertical, NumiSpacing.s2)
-                                .background(NumiColor.surfaceCardSubtle)
-                                .accessibilityIdentifier("aiRecord.reviewNotice")
-                        }
-
                         AddRecordEntryContent(
                             draft: draft,
                             categories: categories,
                             accounts: accounts,
                             currencyOptions: currencyOptions,
                             bottomSafeAreaInset: bottomInset,
-                            isReview: reviewMessage != nil,
+                            reviewMessage: reviewMessage,
                             savedContext: savedContext,
                             onSave: onSave,
                             onDone: onDone,
@@ -651,7 +638,8 @@ private struct AddRecordEntryContent: View {
     let accounts: [Account]
     let currencyOptions: [NumiCurrencyOption]
     let bottomSafeAreaInset: CGFloat
-    let isReview: Bool
+    let reviewMessage: String?
+    private var isReview: Bool { reviewMessage != nil }
     let savedContext: SavedRecordContext?
     let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool
     let onDone: () -> Void
@@ -673,7 +661,7 @@ private struct AddRecordEntryContent: View {
         accounts: [Account],
         currencyOptions: [NumiCurrencyOption],
         bottomSafeAreaInset: CGFloat = 0,
-        isReview: Bool = false,
+        reviewMessage: String? = nil,
         savedContext: SavedRecordContext? = nil,
         onSave: @escaping (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool,
         onDone: @escaping () -> Void = {},
@@ -684,7 +672,7 @@ private struct AddRecordEntryContent: View {
         self.accounts = accounts
         self.currencyOptions = currencyOptions
         self.bottomSafeAreaInset = bottomSafeAreaInset
-        self.isReview = isReview
+        self.reviewMessage = reviewMessage
         self.savedContext = savedContext
         self.onSave = onSave
         self.onDone = onDone
@@ -751,10 +739,18 @@ private struct AddRecordEntryContent: View {
                 Text(categoryTitle)
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
-                Text(summarySubtitle)
-                    .font(NumiFont.bodySmall)
-                    .foregroundStyle(NumiColor.textTertiary)
-                    .lineLimit(1)
+                if let reviewMessage {
+                    Label(reviewMessage, picnicSymbol: "sparkles")
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.accentDeep)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("aiRecord.reviewNotice")
+                } else {
+                    Text(summarySubtitle)
+                        .font(NumiFont.bodySmall)
+                        .foregroundStyle(NumiColor.textTertiary)
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 0)
@@ -847,9 +843,12 @@ private struct AddRecordEntryContent: View {
     }
 
     private var inlineMetaBar: some View {
-        VStack(spacing: NumiSpacing.s2) {
+        let layout = isReview
+            ? AnyLayout(VStackLayout(spacing: NumiSpacing.s2))
+            : AnyLayout(HStackLayout(spacing: NumiSpacing.s2))
+        return VStack(spacing: NumiSpacing.s2) {
             if draft.type == .transfer {
-                HStack(spacing: NumiSpacing.s2) {
+                layout {
                     inlineAccountMenu(
                         title: NumiLocalized.string( "record.transfer.from"),
                         selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
@@ -866,7 +865,7 @@ private struct AddRecordEntryContent: View {
                     )
                 }
             } else {
-                HStack(spacing: NumiSpacing.s2) {
+                layout {
                     inlineAccountMenu(
                         title: NumiLocalized.string( "record.account"),
                         selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
@@ -1053,6 +1052,8 @@ private struct AddRecordEntryContent: View {
             HStack(spacing: 6) {
                 Text(title)
                     .font(NumiFont.bodySmall)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundStyle(NumiColor.textSecondary)
                 Spacer(minLength: 8)
                 Text(selectedName)

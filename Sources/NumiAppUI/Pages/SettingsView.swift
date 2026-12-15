@@ -16,7 +16,7 @@ public struct SettingsView: View {
         case invalidURL
         case unauthorized
         case httpStatus(Int)
-        case transport(String)
+        case transport
 
         var displayMessage: String {
             switch self {
@@ -30,8 +30,8 @@ public struct SettingsView: View {
                 return NumiLocalized.string("setting.ai.error.unauthorized")
             case .httpStatus(let statusCode):
                 return NumiLocalized.string("setting.ai.test.fail", statusCode)
-            case .transport(let description):
-                return NumiLocalized.string("setting.ai.test.fail", description)
+            case .transport:
+                return NumiLocalized.string("ai.review.connection")
             }
         }
     }
@@ -984,12 +984,14 @@ public struct SettingsView: View {
 
                     // Test button
                     Button {
+                        let provider = editingProvider
+                        let key = currentEditingKey
                         isTestingKey = true
                         testResult = nil
                         Task {
-                            let result = await testCurrentAPIKey()
+                            let result = await testAPIKey(key, provider: provider)
                             isTestingKey = false
-                            testResult = result
+                            if editingProvider == provider, currentEditingKey == key { testResult = result }
                         }
                     } label: {
                         HStack(spacing: NumiSpacing.s2) {
@@ -1005,7 +1007,9 @@ public struct SettingsView: View {
                     }
                     .buttonStyle(NumiActionStyle())
                     .accessibilityIdentifier("settings.ai.test")
-                    .disabled(isTestingKey || currentEditingKey.isEmpty)
+                    .disabled(isTestingKey || currentEditingKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .onChange(of: editingProvider) { testResult = nil }
+                    .onChange(of: currentEditingKey) { testResult = nil }
 
                     // Test result
                     if let testResult {
@@ -1063,11 +1067,11 @@ public struct SettingsView: View {
         }
     }
 
-    private func testCurrentAPIKey() async -> TestResult {
-        let key = currentEditingKey
+    private func testAPIKey(_ input: String, provider: String) async -> TestResult {
+        let key = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return .failure(.emptyKey) }
 
-        switch editingProvider {
+        switch provider {
         case "claude":
             return await testClaude(key: key)
         case "qwen":
@@ -1148,7 +1152,7 @@ public struct SettingsView: View {
                 return .failure(.httpStatus(httpResponse.statusCode))
             }
         } catch {
-            return .failure(.transport(error.localizedDescription))
+            return .failure(.transport)
         }
     }
 }

@@ -106,8 +106,9 @@ struct RootShellView: View {
     @State private var backgroundTime: Date?
     @State private var lockTimer: Timer?
     @State private var aiRecordToast: NumiToastMessage?
-    @State private var pendingAIRecordText: String?
-    @State private var pendingAIRecordProviderID: String?
+    @State private var pendingAIRequest: AIRecordRequest?
+    @State private var aiComposerSeed: String?
+    @State private var pendingAIInput: String?
     @State private var isAIPrivacyDisclosurePresented = false
     private struct AIReview: Identifiable {
         let id = UUID()
@@ -118,7 +119,9 @@ struct RootShellView: View {
     @State private var aiRecordDraft: AIReview?
     @State private var membershipPaywallContext: MembershipPaywallContext?
     @State private var isAIQuickRecordConfigurationPresented = false
-    @State private var isAIRecordParsing = false
+    @State private var aiRecordTask: Task<Void, Never>?
+    @State private var activeAIInput: String?
+    private var isAIRecordParsing: Bool { aiRecordTask != nil }
     @State private var failedAIQuickRecordPrompt: String?
     @State private var aiQuickRecordFailureMessage = ""
     @State private var isAIQuickRecordFailurePresented = false
@@ -245,27 +248,13 @@ struct RootShellView: View {
         }
         .overlay {
             if isAIRecordParsing {
-                NumiColor.modalScrim
-                    .ignoresSafeArea()
-                    .overlay {
-                        VStack(spacing: NumiSpacing.s3) {
-                            ProgressView()
-                                .controlSize(.large)
-                            Text(NumiLocalized.string("ai.quickRecord.loading"))
-                                .font(NumiFont.bodyStrong)
-                                .multilineTextAlignment(.center)
-                        }
-                        .foregroundStyle(NumiColor.textPrimary)
-                        .padding(NumiSpacing.s5)
-                        .numiCard()
-                        .shadow(color: NumiColor.floatingShadow, radius: 18, y: 8)
-                        .padding(NumiSpacing.s6)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(NumiLocalized.string("ai.quickRecord.loading"))
-                    .accessibilityAddTraits(.isModal)
+                NumiProgressPanel(NumiLocalized.string("ai.quickRecord.loading"), cancelID: "action.cancelAIRecord") {
+                    cancelAIRecord(resumeEditing: true)
+                }
+                .transition(.opacity)
             }
         }
+        .animation(NumiMotion.feedback(reduce: reduceMotion), value: isAIRecordParsing)
         .tint(NumiColor.accentDeep)
         .task {
             await membership.start()
@@ -311,6 +300,7 @@ struct RootShellView: View {
         .onChange(of: isLocked || isBlurred) { _, shielded in
             if !shielded {
                 finishWidgetRoute()
+                finishAIInput()
                 checkAutomaticBackup()
             }
         }
@@ -334,6 +324,7 @@ struct RootShellView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             backgroundTime = Date()
+            cancelAIRecord(resumeEditing: !isLockEnabled)
             if isAutoBlurEnabled { isBlurred = true }
             // Start timer to check if we should lock after 2 minutes
             lockTimer?.invalidate()
@@ -382,6 +373,7 @@ struct RootShellView: View {
                 }
             }
             backgroundTime = nil
+            finishAIInput()
             checkAutomaticBackup()
         }
     }
@@ -390,6 +382,7 @@ struct RootShellView: View {
         pagesWithLifecycle
         .numiSheet(isPresented: $isAddingRecord, onDismiss: {
             entryDraft = nil
+            aiComposerSeed = nil
             if let justSaved {
                 withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = justSaved }
                 self.justSaved = nil
@@ -415,8 +408,8 @@ struct RootShellView: View {
                     failedAIQuickRecordPrompt = nil
                     beginAIQuickRecord(text: prompt, dismissingAddRecord: true)
                 },
-                initialAIQuickRecordPrompt: failedAIQuickRecordPrompt,
-                opensAIQuickRecordOnAppear: failedAIQuickRecordPrompt != nil
+                initialAIQuickRecordPrompt: aiComposerSeed,
+                opensAIQuickRecordOnAppear: aiComposerSeed != nil
             ) { type, money, category, account, targetAccount, occurredAt, note in
                 guard let accountID = account?.id ?? store.accounts.first?.id,
                       let ledgerID = currentLedger?.id else { return false }
@@ -450,7 +443,7 @@ struct RootShellView: View {
                 accounts: review.context.accounts,
                 currencyOptions: currencyOptions,
                 initialDraft: review.draft,
-                reviewMessage: review.context.ledger.localizedDisplayName + " · " + NumiLocalized.string("ai.record.review.message")
+                reviewMessage: review.context.ledger.localizedDisplayName + " · " + NumiLocalized.string("ai.review.title")
             ) { type, money, category, account, targetAccount, occurredAt, note in
                 saveAIRecordDraft(
                     context: review.context,
@@ -531,18 +524,13 @@ struct RootShellView: View {
         .numiPrompt(
             NumiLocalized.string("ai.record.privacy.title"),
             isPresented: $isAIPrivacyDisclosurePresented,
-            message: NumiLocalized.string("ai.record.privacy.message", aiProviderDisplayName(for: pendingAIRecordProviderID)),
+            message: NumiLocalized.string("ai.record.privacy.message", pendingAIRequest?.service.displayName ?? ""),
             confirm: NumiLocalized.string("ai.record.privacy.continue"), icon: "sticker19",
-            onCancel: {
-                pendingAIRecordText = nil
-                pendingAIRecordProviderID = nil
-            }
+            onCancel: { pendingAIRequest = nil }
         ) {
-            guard let text = pendingAIRecordText, let providerID = pendingAIRecordProviderID else { return }
-            acknowledgedAIPrivacyProviderID = providerID
-            pendingAIRecordText = nil
-            pendingAIRecordProviderID = nil
-            Task { await performAIRecord(text: text) }
+            guard let request = pendingAIRequest else { return }
+            pendingAIRequest = nil
+            startAIRecord(request, acknowledging: true)
         }
         .membershipPaywall(context: $membershipPaywallContext)
         .numiPrompt(
@@ -562,12 +550,16 @@ struct RootShellView: View {
             confirm: NumiLocalized.string("ai.quickRecord.failure.retry"), icon: "alert",
             alternative: NumiLocalized.string("ai.quickRecord.failure.edit"),
             onAlternative: {
-                guard failedAIQuickRecordPrompt != nil else { return }
-                isAddingRecord = true
+                guard let prompt = failedAIQuickRecordPrompt else { return }
+                failedAIQuickRecordPrompt = nil
+                pendingAIInput = prompt
+                finishAIInput()
             },
+            onCancel: { failedAIQuickRecordPrompt = nil },
             action: {
                 guard let prompt = failedAIQuickRecordPrompt else { return }
-                beginAIPrivacyCheckedRecord(text: prompt)
+                failedAIQuickRecordPrompt = nil
+                beginAIQuickRecord(text: prompt)
             }
         )
     }
@@ -1551,8 +1543,11 @@ struct RootShellView: View {
     }
 
     private func handleIncomingURL(_ url: URL) {
+        guard !isAddingRecord, recordRoute == nil, !isManagingLedgers, !isAIRecordParsing,
+              aiRecordDraft == nil, pendingAIRequest == nil, pendingAIInput == nil, afterAddRecordDismissal == nil,
+              !isAIQuickRecordFailurePresented, !isAIQuickRecordConfigurationPresented,
+              membershipPaywallContext == nil else { return }
         if let route = WidgetDestination(url: url) {
-            guard !isAddingRecord, recordRoute == nil, !isManagingLedgers, !isAIRecordParsing else { return }
             widgetRoute = route
             if isLockEnabled { isLocked = true }
             finishWidgetRoute()
@@ -1560,11 +1555,27 @@ struct RootShellView: View {
         }
         guard url.scheme == "numi", url.host == "record" else { return }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        guard let text = components?.queryItems?.first(where: { $0.name == "text" })?.value else {
+        guard !isTransactionSearchPresented, widgetRoute == nil else { return }
+        guard let value = components?.queryItems?.first(where: { $0.name == "text" })?.value,
+              let text = AIQuickRecordPrompt.normalized(value) else {
             showToast(NumiLocalized.string( "error.missing.text"), isError: true)
             return
         }
-        beginAIQuickRecord(text: text)
+        // External URLs are untrusted input, even for a previously approved provider.
+        pendingAIInput = text
+        if isLockEnabled { isLocked = true }
+        finishAIInput()
+    }
+
+    private var canPresentAI: Bool {
+        !isLocked && !isBlurred && UIApplication.shared.applicationState == .active
+    }
+
+    private func finishAIInput() {
+        guard let text = pendingAIInput, canPresentAI, !isAddingRecord else { return }
+        pendingAIInput = nil
+        aiComposerSeed = text
+        isAddingRecord = true
     }
 
     private func beginAIQuickRecord(text: String, dismissingAddRecord: Bool = false) {
@@ -1584,9 +1595,10 @@ struct RootShellView: View {
     }
 
     private func routeAIQuickRecord(_ text: String, dismissingAddRecord: Bool) {
+        guard canPresentAI, !isAIRecordParsing else { return }
         let destination = AIQuickRecordLaunchPolicy.destination(
             accessDecision: membership.decision(for: .openAIRecord),
-            hasConfiguredProvider: resolvedAIProviderID() != nil
+            hasConfiguredProvider: AIRecordService() != nil
         )
 
         switch destination {
@@ -1617,65 +1629,92 @@ struct RootShellView: View {
     }
 
     private func beginAIPrivacyCheckedRecord(text: String) {
-        guard let providerID = resolvedAIProviderID() else {
+        guard canPresentAI, !isAIRecordParsing else { return }
+        guard let service = AIRecordService() else {
             isAIQuickRecordConfigurationPresented = true
             return
         }
-
-        if AIRecordPrivacyPolicy.requiresDisclosure(
-            providerID: providerID,
-            acknowledgedProviderID: acknowledgedAIPrivacyProviderID
-        ) {
-            pendingAIRecordText = text
-            pendingAIRecordProviderID = providerID
-            isAIPrivacyDisclosurePresented = true
-            return
-        }
-
-        Task { await performAIRecord(text: text) }
-    }
-
-    private func performAIRecord(text: String) async {
-        let defaults = UserDefaults.standard
-        let claudeKey = defaults.string(forKey: "app.ai.claudeAPIKey") ?? ""
-        let qwenKey = defaults.string(forKey: "app.ai.qwenAPIKey") ?? ""
-        let dsKey = defaults.string(forKey: "app.ai.deepseekAPIKey") ?? ""
-
-        guard let provider = resolvedAIProviderID() else {
-            showToast(NumiLocalized.string("error.ai.no.key"), isError: true)
-            return
-        }
-
-        isAIRecordParsing = true
-        defer { isAIRecordParsing = false }
-
-        let parser: TransactionLLMService
-        switch provider {
-        case "qwen":
-            parser = QwenTransactionParser(apiKey: qwenKey)
-        case "deepseek":
-            parser = DeepSeekTransactionParser(apiKey: dsKey)
-        case "claude":
-            parser = ClaudeTransactionParser(apiKey: claudeKey)
-        default:
-            assertionFailure("Unsupported AI provider")
-            return
-        }
-
         guard let context = aiRecordContext else {
             presentAIQuickRecordFailure(message: NumiLocalized.string("error.ai.no.ledger"), prompt: text)
             return
         }
-        do {
-            let parsed = try await parser.parseTransaction(text, categories: context.categories.localizedCategoryNames(),
-                                                           accounts: context.accounts.localizedAccountNames())
-            guard context == aiRecordContext else { throw AIRecordContext.Failure.changed }
-            aiRecordDraft = AIReview(context: context, draft: try context.draft(for: parsed))
-        } catch {
-            let message = (error as? AIRecordContext.Failure)?.message ?? NumiLocalized.string("error.ai.parse.fail")
-            presentAIQuickRecordFailure(message: message, prompt: text)
+        let request = AIRecordRequest(text: text, service: service, context: context)
+        if AIRecordPrivacyPolicy.requiresDisclosure(
+            providerID: service.provider.rawValue,
+            acknowledgedProviderID: acknowledgedAIPrivacyProviderID
+        ) {
+            pendingAIRequest = request
+            isAIPrivacyDisclosurePresented = true
+            return
+        }
+        startAIRecord(request, acknowledging: false)
+    }
+
+    private func startAIRecord(_ request: AIRecordRequest, acknowledging: Bool) {
+        guard canPresentAI, !isAIRecordParsing, membership.decision(for: .openAIRecord) == .granted else { return }
+        guard request.service == AIRecordService() else {
+            presentAIQuickRecordFailure(message: NumiLocalized.string("ai.review.serviceChanged"), prompt: request.text)
+            return
+        }
+        if acknowledging { acknowledgedAIPrivacyProviderID = request.service.provider.rawValue }
+        activeAIInput = request.text
+        aiRecordTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    activeAIInput = nil
+                    aiRecordTask = nil
+                }
+            }
+            do {
+                let draft = try await request.execute(
+                    using: parser(for: request.service), currentService: { AIRecordService() },
+                    currentContext: { aiRecordContext },
+                    permitted: {
+                        canPresentAI && membership.decision(for: .openAIRecord) == .granted &&
+                            (acknowledging || acknowledgedAIPrivacyProviderID == request.service.provider.rawValue)
+                    }
+                )
+                aiRecordDraft = AIReview(context: request.context, draft: draft)
+            } catch {
+                guard !Task.isCancelled, canPresentAI else { return }
+                presentAIQuickRecordFailure(message: AIRecordRequest.feedback(for: error), prompt: request.text)
+            }
         }
     }
+
+    private func cancelAIRecord(resumeEditing: Bool) {
+        guard let task = aiRecordTask else { return }
+        task.cancel()
+        aiRecordTask = nil
+        if resumeEditing { pendingAIInput = activeAIInput }
+        activeAIInput = nil
+        if backgroundTime == nil { finishAIInput() }
+    }
+
+    private func parser(for service: AIRecordService) -> TransactionLLMService {
+        #if DEBUG
+        if let id = ProcessInfo.processInfo.environment["NUMI_UI_TEST_STORE_ID"], !id.isEmpty {
+            return UITestAIParser()
+        }
+        #endif
+        return service.parser
+    }
+
+    #if DEBUG
+    /// Isolated UI stores must never send test entries to a live provider.
+    private struct UITestAIParser: TransactionLLMService {
+        func parseTransaction(_ text: String, categories: [String], accounts: [String]) async throws -> ParsedTransaction {
+            if text == "Offline" { throw URLError(.notConnectedToInternet) }
+            if text == "Slow" {
+                // A busy simulator must not complete the fixture before the cancel tap.
+                while !Task.isCancelled { try await Task.sleep(for: .seconds(60)) }
+                throw CancellationError()
+            }
+            guard let category = categories.first else { throw LLMError.emptyResponse }
+            return ParsedTransaction(type: .expense, amount: 18.50, categoryName: category, note: text)
+        }
+    }
+    #endif
 
     private var aiRecordContext: AIRecordContext? {
         currentLedger.map { AIRecordContext(ledger: $0, categories: store.categories, accounts: store.accounts) }
@@ -1729,35 +1768,12 @@ struct RootShellView: View {
                 "error.ai.record.success",
                 categoryName,
                 symbol,
-                money.formatted(locale: NumiLocalized.currentLocale)
+                isAmountDisplayHidden ? "••••" : money.formatted(locale: NumiLocalized.currentLocale)
             ))
             return true
         } catch {
             showToast(NumiLocalized.string("error.record.save.failed"), isError: true)
             return false
-        }
-    }
-
-    private func resolvedAIProviderID() -> String? {
-        let defaults = UserDefaults.standard
-        let preferredProvider = defaults.string(forKey: "app.ai.provider") ?? "claude"
-        let availableKeys = [
-            "claude": defaults.string(forKey: "app.ai.claudeAPIKey") ?? "",
-            "qwen": defaults.string(forKey: "app.ai.qwenAPIKey") ?? "",
-            "deepseek": defaults.string(forKey: "app.ai.deepseekAPIKey") ?? ""
-        ]
-
-        if let preferredKey = availableKeys[preferredProvider], !preferredKey.isEmpty {
-            return preferredProvider
-        }
-        return ["deepseek", "claude", "qwen"].first { !(availableKeys[$0] ?? "").isEmpty }
-    }
-
-    private func aiProviderDisplayName(for providerID: String?) -> String {
-        switch providerID {
-        case "qwen": "Qwen"
-        case "deepseek": "DeepSeek"
-        default: "Claude"
         }
     }
 
