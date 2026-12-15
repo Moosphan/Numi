@@ -51,4 +51,52 @@ final class AutomaticBackupStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.create(.init(ledgers: [ledger, ledger]), password: "new"))
         XCTAssertEqual(Set(try store.copies().map(\.id)), Set(copies.map(\.id)))
     }
+
+    func testClockRollbackDoesNotPostponeBackupIndefinitely() {
+        let future = now.addingTimeInterval(90 * 86400)
+        XCTAssertTrue(AutomaticBackupStore.isDue(days: 7, latest: future, now: now))
+    }
+
+    func testClockRollbackDoesNotRepeatOrDisplaceTheLastCurrentCopies() throws {
+        let store = AutomaticBackupStore(directory: dir)
+        let snapshot = BookkeepingSnapshot(ledgers: [Ledger(name: "Everyday", currencyCode: "CNY")])
+        let future = now.addingTimeInterval(90 * 86400)
+        let futureCopies = try store.create(snapshot, password: "sample", now: future)
+        XCTAssertTrue(try XCTUnwrap(AutomaticBackupStore.schedule(days: 7, copies: futureCopies, now: now)).isDue)
+        for offset in 0...2 {
+            let time = now.addingTimeInterval(Double(offset))
+            let copies = try store.create(snapshot, password: "sample", now: time)
+            let schedule = try XCTUnwrap(AutomaticBackupStore.schedule(days: 7, copies: copies, now: time))
+            XCTAssertFalse(schedule.isDue)
+            XCTAssertEqual(schedule.latest, time)
+            XCTAssertEqual(copies.first?.byteCount, try Data(contentsOf: copies[0].url).count)
+        }
+        XCTAssertEqual(try store.copies().map(\.date), [now.addingTimeInterval(2), now.addingTimeInterval(1), now])
+    }
+
+    func testEmptyCopyCannotDelayTheNextBackupAndDeletionRecomputesSchedule() throws {
+        let store = AutomaticBackupStore(directory: dir)
+        let snapshot = BookkeepingSnapshot(ledgers: [Ledger(name: "Everyday", currencyCode: "CNY")])
+        let base = try store.create(snapshot, password: "sample", now: now)[0]
+        let later = now.addingTimeInterval(6 * 86400)
+        let latest = try store.create(snapshot, password: "sample", now: later)[0]
+        try Data().write(to: latest.url)
+        let copies = try store.copies()
+        XCTAssertEqual(copies.first?.byteCount, 0)
+        XCTAssertEqual(AutomaticBackupStore.schedule(days: 7, copies: copies, now: later)?.latest, now)
+        try store.remove(base)
+        XCTAssertEqual(AutomaticBackupStore.schedule(days: 7, copies: try store.copies(), now: later)?.isDue, true)
+        XCTAssertNil(AutomaticBackupStore.schedule(days: 0, copies: copies))
+    }
+
+    func testScheduleUsesLocalCalendarAcrossDaylightSavingTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 8)))
+        let store = AutomaticBackupStore(directory: dir)
+        let copies = try store.create(.init(), password: "sample", now: start)
+        let result = try XCTUnwrap(AutomaticBackupStore.schedule(days: 7, copies: copies, now: start, calendar: calendar))
+        XCTAssertEqual(calendar.component(.hour, from: result.next), 8)
+        XCTAssertEqual(result.next.timeIntervalSince(start), 167 * 3600)
+    }
 }

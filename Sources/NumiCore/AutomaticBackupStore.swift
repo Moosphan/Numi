@@ -2,17 +2,29 @@ import Foundation
 
 /// Only files created in the automatic backup directory participate in rotation.
 public struct AutomaticBackupStore: Sendable {
+    public static let intervals = [7, 14, 30]
+    public static let capacity = 3
+
+    public struct Schedule: Equatable, Sendable {
+        public let latest: Date?
+        public let next: Date
+        public let isDue: Bool
+    }
+
     public struct Copy: Identifiable, Equatable, Sendable {
         public var id: URL { url }
         public let url: URL
         public let date: Date
 
-        fileprivate init?(_ url: URL) {
+        public let byteCount: Int
+
+        fileprivate init?(_ url: URL, byteCount: Int) {
             let parts = url.deletingPathExtension().lastPathComponent.split(separator: "_", omittingEmptySubsequences: false)
             guard url.pathExtension == "numibackup", parts.count == 3, parts[0] == "NumiAuto",
                   let milliseconds = Int64(parts[1]), milliseconds > 0,
                   UUID(uuidString: String(parts[2])) != nil else { return nil }
             self.url = url
+            self.byteCount = byteCount
             date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
         }
     }
@@ -25,21 +37,35 @@ public struct AutomaticBackupStore: Sendable {
     public func copies() throws -> [Copy] {
         let manager = FileManager.default
         guard manager.fileExists(atPath: directory.path) else { return [] }
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
         return try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
             .compactMap { url -> Copy? in
-                guard let copy = Copy(url) else { return nil }
+                guard url.pathExtension == "numibackup" else { return nil }
                 let metadata = try url.resourceValues(forKeys: keys)
-                return metadata.isRegularFile == true && metadata.isSymbolicLink != true ? copy : nil
+                guard metadata.isRegularFile == true, metadata.isSymbolicLink != true,
+                      let size = metadata.fileSize else { return nil }
+                return Copy(url, byteCount: size)
             }
-            .sorted { $0.date > $1.date }
+            .sorted { $0.date == $1.date ? $0.url.lastPathComponent > $1.url.lastPathComponent : $0.date > $1.date }
     }
 
     public static func isDue(days: Int, latest: Date?, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        guard [7, 14, 30].contains(days) else { return false }
-        guard let latest else { return true }
-        guard let next = calendar.date(byAdding: .day, value: days, to: latest) else { return false }
-        return now >= next
+        schedule(days: days, latest: latest, now: now, calendar: calendar)?.isDue == true
+    }
+
+    /// A clock correction can leave future-dated files on disk. Use the most recent
+    /// nonempty copy up to now, including any new copy made after the correction.
+    public static func schedule(days: Int, copies: [Copy], now: Date = Date(),
+                                calendar: Calendar = .current) -> Schedule? {
+        let latest = copies.lazy.filter { $0.byteCount > 0 && $0.date <= now }.map(\.date).max()
+        return schedule(days: days, latest: latest, now: now, calendar: calendar)
+    }
+
+    private static func schedule(days: Int, latest: Date?, now: Date, calendar: Calendar) -> Schedule? {
+        guard intervals.contains(days) else { return nil }
+        guard let latest, latest <= now else { return Schedule(latest: nil, next: now, isDue: true) }
+        guard let next = calendar.date(byAdding: .day, value: days, to: latest) else { return nil }
+        return Schedule(latest: latest, next: next, isDue: now >= next)
     }
 
     public func create(_ snapshot: BookkeepingSnapshot, password: String, now: Date = Date()) throws -> [Copy] {
@@ -61,7 +87,9 @@ public struct AutomaticBackupStore: Sendable {
             throw error
         }
         // Keep the new, verified file even if the device clock has moved backwards.
-        for old in previous.dropFirst(2) { try remove(old) }
+        let regular = previous.filter { $0.date <= now && $0.byteCount > 0 }
+        let other = previous.filter { $0.date > now || $0.byteCount == 0 }
+        for old in (regular + other).dropFirst(Self.capacity - 1) { try remove(old) }
         return try copies()
     }
 

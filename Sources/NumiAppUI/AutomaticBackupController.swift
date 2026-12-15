@@ -79,7 +79,7 @@ public final class AutomaticBackupController: ObservableObject {
         guard !busy, days > 0, MembershipController.shared.hasResolvedStatus,
               MembershipController.shared.decision(for: .openEncryptedBackup) == .granted,
               !CloudMigrationTransferService.shared.isMigrationPending,
-              AutomaticBackupStore.isDue(days: days, latest: copies.first?.date) else { return }
+              AutomaticBackupStore.schedule(days: days, copies: copies)?.isDue == true else { return }
         await write(export: export)
     }
 
