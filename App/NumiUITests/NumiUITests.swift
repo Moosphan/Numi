@@ -366,7 +366,9 @@ final class NumiUITests: XCTestCase {
         app.buttons["settings.debugProToggle"].tap()
         app.buttons["tab.transactions"].tap()
         tapAddRecord(in: app)
-        app.buttons["action.aiQuickRecord"].tap()
+        let quickRecord = app.buttons["action.aiQuickRecord"]
+        XCTAssertTrue(quickRecord.waitForExistence(timeout: 5))
+        quickRecord.tap()
         let input = app.textViews["input.aiQuickRecordPrompt"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         input.tap()
@@ -1680,6 +1682,51 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "10-add-record")
     }
 
+    func testProfilePersistsAfterRelaunch() {
+        let app = launchApp()
+        app.buttons["tab.settings"].tap()
+        let profile = app.buttons["settings.profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5))
+        profile.tap()
+        let avatar = app.buttons["settings.profile.avatar.ledger"]
+        XCTAssertTrue(avatar.waitForExistence(timeout: 5))
+        avatar.tap()
+        let name = app.textFields["settings.profile.nickname"]
+        name.tap()
+        name.typeText("Mochi")
+        app.buttons["settings.profile.save"].tap()
+        XCTAssertTrue(profile.waitForExistence(timeout: 5))
+        app.terminate()
+        let relaunched = launchApp()
+        relaunched.buttons["tab.settings"].tap()
+        let restored = relaunched.buttons["settings.profile"]
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
+        XCTAssertTrue(restored.label.contains("Mochi"))
+        saveScreenshot(named: "profile-persisted")
+        restored.tap()
+        let selection = relaunched.buttons["settings.profile.avatar.ledger"]
+        XCTAssertTrue(selection.waitForExistence(timeout: 5))
+        XCTAssertTrue(selection.isSelected)
+    }
+
+    func testSettingsSearchOpensLocalizedThemeEntry() {
+        let app = launchApp(languageCode: "en")
+        app.buttons["tab.settings"].tap()
+        let search = app.buttons["settings.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        let field = app.textFields["settings.search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("theme")
+        let destination = app.buttons["settings.theme"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        saveScreenshot(named: "profile-search")
+        destination.tap()
+        XCTAssertTrue(app.scrollViews["scroll.themeSelection"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["button.addRecord"].isHittable)
+    }
+
     func testSettingsDisplaysMembershipStatusCard() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
@@ -1723,6 +1770,11 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["membership.plan.yearlyPro"].exists)
         XCTAssertTrue(app.buttons["membership.plan.lifetimePro"].exists)
         saveScreenshot(named: "membership-benefits-details")
+        let preview = app.buttons["membership.demo.open"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["membership.demo.unlimitedOrganization"].waitForExistence(timeout: 5))
+        app.buttons["membership.demo.close"].tap()
         let pager = app.collectionViews["membership.benefit.pager"]
         for scene in ["ledgers", "currency", "security", "budget"] {
             pager.swipeLeft()
