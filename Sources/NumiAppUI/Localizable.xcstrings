@@ -1,6 +1,204 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "record.shortcut.copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "复制账单" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Copy Transaction" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "複製帳單" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "取引をコピー" } }
+      }
+    },
+    "record.shortcut.again": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "再记一笔" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Add Another" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "再記一筆" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "もう一件記帳" } }
+      }
+    },
+    "record.shortcut.saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已记账" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Transaction saved" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已記帳" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "記帳しました" } }
+      }
+    },
+    "record.shortcut.quick": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "快速记账" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Quick Entry" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "快速記帳" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "クイック記帳" } }
+      }
+    },
+    "record.shortcut.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "分类或账户已停用，无法复用此账单" } },
+        "en": { "stringUnit": { "state": "translated", "value": "This category or account is unavailable. You can’t reuse this transaction." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "分類或帳戶已停用，無法重用此帳單" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "カテゴリまたは口座が無効のため、この取引を再利用できません" } }
+      }
+    },
+    "record.category.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "搜索分类" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Search categories" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "搜尋分類" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "カテゴリを検索" } }
+      }
+    },
+    "record.category.noMatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "没有匹配的分类" } },
+        "en": { "stringUnit": { "state": "translated", "value": "No matching categories" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "沒有符合的分類" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "一致するカテゴリがありません" } }
+      }
+    },
+    "record.category.options": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记账选项" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Entry Options" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記帳選項" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "記帳オプション" } }
+      }
+    },
+    "record.category.order": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "分类排序" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Category Order" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "分類排序" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "カテゴリの並び順" } }
+      }
+    },
+    "record.category.order.standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "默认顺序" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Default Order" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "預設順序" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "標準の順序" } }
+      }
+    },
+    "record.category.order.frequent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "常用优先" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Most Used" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "常用優先" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "よく使う順" } }
+      }
+    },
+    "record.category.order.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "最近使用优先" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Recently Used" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "最近使用優先" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "最近使った順" } }
+      }
+    },
+    "record.category.pins": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "编辑置顶分类" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Edit Pinned Categories" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "編輯置頂分類" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "固定カテゴリを編集" } }
+      }
+    },
+    "record.category.pinHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "轻点分类即可置顶或取消置顶" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Tap a category to pin or unpin it" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "點一下分類即可置頂或取消置頂" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "カテゴリをタップして固定または解除" } }
+      }
+    },
+    "record.category.hideAI": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "隐藏 AI 快速记账" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Hide AI Quick Record" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "隱藏 AI 快速記帳" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "AIクイック記帳を非表示" } }
+      }
+    },
+    "record.category.showAI": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示 AI 快速记账" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Show AI Quick Record" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示 AI 快速記帳" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "AIクイック記帳を表示" } }
+      }
+    },
+    "record.templates.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "记账模板" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Templates" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "記帳範本" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "テンプレート" } }
+      }
+    },
+    "record.templates.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "最近账单" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Recent Transactions" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "最近帳單" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "最近の取引" } }
+      }
+    },
+    "record.templates.pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已置顶" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Pinned" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已置頂" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "固定済み" } }
+      }
+    },
+    "record.templates.pin": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "置顶为模板" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Pin as Template" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "置頂為範本" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "テンプレートに固定" } }
+      }
+    },
+    "record.templates.unpin": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "取消置顶" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Unpin" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "取消置頂" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "固定を解除" } }
+      }
+    },
+    "record.templates.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂无可复用的账单" } },
+        "en": { "stringUnit": { "state": "translated", "value": "No transactions to reuse yet" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫無可重用的帳單" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "再利用できる取引がありません" } }
+      }
+    },
     "ai.quickRecord.byokey": {
       "extractionState": "manual",
       "localizations": {
