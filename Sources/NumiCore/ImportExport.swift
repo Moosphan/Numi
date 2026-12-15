@@ -147,7 +147,15 @@ private struct CSVFingerprint: Hashable {
     }
 }
 
+/// Rows a person can choose to import. Hard conflicts and rejected rows are never candidates.
+public struct CSVImportCandidate: Equatable, Sendable {
+    public let line: Int
+    public let transaction: Transaction
+    public let similar: Bool
+}
+
 public struct CSVImportResult: Equatable, Sendable {
+    public fileprivate(set) var candidates: [CSVImportCandidate] = []
     public let transactions: [Transaction]
     public var matches: [CSVReviewMatch] = []
     public let errors: [CSVImportError]
@@ -392,6 +400,11 @@ public enum NumiCSVImporter {
         var matches: [CSVReviewMatch] = []
         var transactions: [Transaction] = []
         var errors = document.skipped
+        var candidates: [CSVImportCandidate] = []
+        let iso = ISO8601DateFormatter()
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
 
         for row in document.rows {
             do {
@@ -451,7 +464,7 @@ public enum NumiCSVImporter {
                     id: transactionID,
                     type: type,
                     amount: money,
-                    occurredAt: try date(from: value(for: .date, in: values, mapping: mapping)),
+                    occurredAt: try date(from: value(for: .date, in: values, mapping: mapping), iso: iso, day: day),
                     categoryID: categoryID,
                     accountID: accountID,
                     targetAccountID: targetAccountID,
@@ -472,7 +485,9 @@ public enum NumiCSVImporter {
                 let missingDate = value(for: .date, in: values, mapping: mapping) == nil
                 if missingDate && undated.isEmpty { undated = Set(fingerprints.map(\.undated)) }
                 let similar = missingDate ? undated.contains(key.undated) : fingerprints.contains(key)
-                if value(for: .id, in: values, mapping: mapping) == nil && similar {
+                let needsReview = similar && value(for: .id, in: values, mapping: mapping) == nil
+                candidates.append(.init(line: row.lineNumber, transaction: transaction, similar: needsReview))
+                if needsReview {
                     matches.append(.init(line: row.lineNumber, transaction: transaction, kind: .similar))
                     guard keepLines.contains(row.lineNumber) else { continue }
                 }
@@ -491,6 +506,7 @@ public enum NumiCSVImporter {
         }
 
         var result = CSVImportResult(transactions: transactions, errors: errors)
+        result.candidates = candidates
         result.matches = matches
         return result
     }
@@ -558,13 +574,10 @@ public enum NumiCSVImporter {
         }
     }
 
-    private static func date(from value: String?) throws -> Date {
+    private static func date(from value: String?, iso: ISO8601DateFormatter, day: DateFormatter) throws -> Date {
         guard let value else { return Date() }
-        if let date = ISO8601DateFormatter().date(from: value) { return date }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: value) else { throw ImportFailure("Invalid date") }
+        if let date = iso.date(from: value) { return date }
+        guard let date = day.date(from: value) else { throw ImportFailure("Invalid date") }
         return date
     }
 
