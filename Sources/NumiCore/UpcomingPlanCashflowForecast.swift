@@ -26,7 +26,8 @@ public struct UpcomingPlanCashflowItem: Identifiable, Equatable, Sendable {
 /// the requested currency.
 public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
     public let items: [UpcomingPlanCashflowItem]
-    public let total: Money
+    /// Nil when the sum cannot be represented in minor units.
+    public let total: Money?
     public let excludedCurrencyItemCount: Int
 
     public static func make(
@@ -79,8 +80,8 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
             if $0.dueDate != $1.dueDate { return $0.dueDate < $1.dueDate }
             return $0.kind.rawValue < $1.kind.rawValue
         }
-        let total = sortedItems.reduce(Money.zero(currencyCode: normalizedCurrency)) { partial, item in
-            Money(minorUnits: partial.minorUnits + item.amount.minorUnits, currencyCode: normalizedCurrency)
+        let total = try? sortedItems.reduce(Money.zero(currencyCode: normalizedCurrency)) { partial, item in
+            try partial.adding(item.amount)
         }
         return UpcomingPlanCashflowForecast(
             items: sortedItems,

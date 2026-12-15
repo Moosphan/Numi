@@ -31,8 +31,10 @@ public struct ExchangeRateSnapshot: Codable, Equatable, Sendable {
         let sourceCode = from.uppercased()
         let targetCode = to.uppercased()
         guard sourceCode != targetCode else { return 1 }
-        guard let sourceRate = rates[sourceCode], let targetRate = rates[targetCode] else { return nil }
-        return targetRate / sourceRate
+        guard let sourceRate = rates[sourceCode], let targetRate = rates[targetCode],
+              sourceRate.isFinite, targetRate.isFinite, sourceRate > 0, targetRate > 0 else { return nil }
+        let ratio = targetRate / sourceRate
+        return ratio.isFinite && ratio > 0 ? ratio : nil
     }
 
     public func convert(_ amount: Money, to targetCode: String) -> Money? {
@@ -46,10 +48,8 @@ public struct ExchangeRateSnapshot: Codable, Equatable, Sendable {
             / Decimal(Money.scale(for: amount.currencyCode))
         var roundedMinorUnits = Decimal()
         NSDecimalRound(&roundedMinorUnits, &convertedMinorUnits, 0, .plain)
-        return Money(
-            minorUnits: NSDecimalNumber(decimal: roundedMinorUnits).int64Value,
-            currencyCode: normalizedTarget
-        )
+        guard let units = Int64(NSDecimalNumber(decimal: roundedMinorUnits).stringValue) else { return nil }
+        return Money(minorUnits: units, currencyCode: normalizedTarget)
     }
 }
 

@@ -53,6 +53,45 @@ final class NumiUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥27.00")
     }
 
+    func testSaveAnotherRetainsYesterday() {
+        let app = launchApp()
+        tapAddRecord(in: app)
+        categoryButton("餐饮", in: app).tap()
+        app.buttons["keypad.1"].tap()
+        applyDateShortcut("昨天", in: app)
+        app.buttons["action.saveAndAddAnother"].tap()
+        let category = categoryButton("交通", in: app)
+        XCTAssertTrue(category.waitForExistence(timeout: 5))
+        category.tap()
+        let date = app.buttons["keypad.openDatePicker"]
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        XCTAssertEqual(date.label, "昨天")
+        app.buttons["keypad.2"].tap()
+        app.buttons["action.submitRecord"].tap()
+        XCTAssertTrue(recordElement("交通", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["home.sectionDate.yesterday"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["home.sectionDate.today"].exists)
+    }
+
+    func testHiddenAmountsCarryIntoSearchAndTemplates() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "YES"])
+        addFoodExpense(in: app)
+        XCTAssertTrue(recordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "••••")
+        app.buttons["action.openTransactionSearch"].tap()
+        let row = searchRecordElement("餐饮", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("••••"))
+        XCTAssertFalse(row.label.contains("12.00"))
+        app.buttons["action.closeTransactionSearch"].tap()
+        tapAddRecord(in: app)
+        app.buttons["action.recordTemplates"].tap()
+        let template = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.useTemplate.'")).firstMatch
+        XCTAssertTrue(template.waitForExistence(timeout: 5))
+        XCTAssertTrue(template.label.contains("••••"))
+        XCTAssertFalse(template.label.contains("12.00"))
+    }
+
     func testPinnedTemplateSurvivesRelaunchAndCreatesIndependentExpense() {
         let app = launchApp()
         addFoodExpense(in: app)
@@ -1648,6 +1687,12 @@ final class NumiUITests: XCTestCase {
     }
 
     func testPicnicPaletteGallery() {
+        func capture(_ name: String) {
+            // Tab selection updates before the crossfade, spring and illustration have settled.
+            // Leave animations enabled, then sample the stationary page for visual comparisons.
+            Thread.sleep(forTimeInterval: 0.75)
+            saveScreenshot(named: name)
+        }
         for theme in ["default", "brandWarm", "ocean", "iris"] {
             for mode in ["light", "dark"] {
                 // Appearance seeds are intentionally consumed once per isolated store.
@@ -1663,15 +1708,15 @@ final class NumiUITests: XCTestCase {
                     if tab != "transactions" { button.tap() }
                     XCTAssertTrue(button.isSelected)
                     XCTAssertEqual(appearance.value as? String, mode)
-                    saveScreenshot(named: prefix + tab)
+                    capture(prefix + tab)
                 }
                 tapAddRecord(in: app)
                 let category = categoryButton("餐饮", in: app)
                 XCTAssertTrue(category.waitForExistence(timeout: 5))
-                saveScreenshot(named: prefix + "categories")
+                capture(prefix + "categories")
                 category.tap()
                 XCTAssertTrue(app.buttons["keypad.1"].waitForExistence(timeout: 5))
-                saveScreenshot(named: prefix + "editor")
+                capture(prefix + "editor")
                 app.terminate()
             }
         }

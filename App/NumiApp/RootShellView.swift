@@ -177,7 +177,6 @@ struct RootShellView: View {
         }
         .allowsHitTesting(!isBlurred && !isLocked && !isAIRecordParsing)
         .accessibilityHidden(isBlurred || isLocked || isAIRecordParsing)
-        .environment(\.numiPrivacyShielded, isBlurred || isLocked)
         .environmentObject(bottomAccessoryController)
         .onReceive(bottomAccessoryController.$isHidden) { isHidden in
             isBottomAccessoryHiddenByPage = isHidden
@@ -250,10 +249,6 @@ struct RootShellView: View {
             }
         }
         .tint(NumiColor.accentDeep)
-        .environment(
-            \.privacyAmountDisplayPolicy,
-            PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden)
-        )
         .task {
             await membership.start()
             if !requiresSubscriptionConfirmation {
@@ -438,6 +433,13 @@ struct RootShellView: View {
     }
 
     var body: some View {
+        presentedPages
+            .environment(\.numiPrivacyShielded, isBlurred || isLocked)
+            .environment(\.numiAppLocked, isLocked)
+            .environment(\.privacyAmountDisplayPolicy, PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden))
+    }
+
+    private var presentedPages: some View {
         pagesWithEntry
         .numiSheet(item: selectedTransactionBinding) { transaction in
             let category = category(for: transaction)
@@ -506,6 +508,7 @@ struct RootShellView: View {
                     selectedTransactionID = transaction.id
                 }
             }
+            .numiProtectPresentation()
         }
         .numiSheet(isPresented: $isManagingLedgers) {
             NavigationStack {
@@ -788,7 +791,7 @@ struct RootShellView: View {
     private var plansRoot: some View {
         NavigationStack {
             PlansView(
-                budgets: budgetCards(),
+                budgets: budgetCards(calendar: calendar),
                 subscriptions: store.subscriptions,
                 installmentPlans: store.installmentPlans,
                 installmentPeriods: store.installmentPeriods,
@@ -1236,7 +1239,7 @@ struct RootShellView: View {
         transaction.type == .transfer ? "arrow.left.arrow.right.circle" : (categoryIcon ?? "ellipsis.circle")
     }
 
-    private func budgetCards(today: Date = Date(), calendar: Calendar = .current) -> [BudgetCardModel] {
+    private func budgetCards(today: Date = Date(), calendar: Calendar) -> [BudgetCardModel] {
         guard let ledger = currentLedger else { return [] }
         let settings = store.budgetSettings.filter { $0.ledgerID == ledger.id }
         let records = store.visibleTransactions.filter { $0.ledgerID == ledger.id }

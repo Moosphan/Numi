@@ -336,14 +336,6 @@ public struct PlansView: View {
         let today = Calendar.current.startOfDay(for: Date())
         let days = nextWeekOnly ? 7 : forecastHorizon.rawValue
         let end = Calendar.current.date(byAdding: .day, value: days, to: today) ?? today
-        let forecast = UpcomingPlanCashflowForecast.make(
-            subscriptions: subscriptions,
-            installmentPlans: installmentPlans,
-            installmentPeriods: installmentPeriods,
-            from: today,
-            through: Date(timeIntervalSinceReferenceDate: end.timeIntervalSinceReferenceDate.nextDown),
-            currencyCode: defaultCurrencyCode
-        )
 
         return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             PlanSectionHeader(
@@ -354,6 +346,14 @@ public struct PlansView: View {
 
             switch membership.decision(for: .openAdvancedPlans) {
             case .granted:
+                let forecast = UpcomingPlanCashflowForecast.make(
+                    subscriptions: subscriptions,
+                    installmentPlans: installmentPlans,
+                    installmentPeriods: installmentPeriods,
+                    from: today,
+                    through: Date(timeIntervalSinceReferenceDate: end.timeIntervalSinceReferenceDate.nextDown),
+                    currencyCode: defaultCurrencyCode
+                )
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     NumiTabs(selection: $nextWeekOnly, values: [true, false], prefix: "forecast.week.") { week in
                         NumiLocalized.string("pace.days", week ? 7 : forecastHorizon.rawValue)
@@ -361,7 +361,7 @@ public struct PlansView: View {
                     Label(NumiLocalized.string("plans.forecast.total", defaultCurrencyCode), systemImage: "calendar.badge.clock")
                         .font(NumiFont.caption)
                         .foregroundStyle(NumiColor.textSecondary)
-                    Text(privacyAmountDisplayPolicy.display(forecast.total))
+                    Text(forecast.total.map { privacyAmountDisplayPolicy.display($0) } ?? (privacyAmountDisplayPolicy.isHidden ? PrivacyAmountDisplayPolicy.placeholder : "—"))
                         .font(NumiFont.title)
                         .foregroundStyle(NumiColor.textPrimary)
                     if forecast.excludedCurrencyItemCount > 0 && !forecast.items.isEmpty {

@@ -54,37 +54,39 @@ public struct TransactionSearchFilter: Equatable {
             || maximumAmount != nil
     }
 
-    public func matches(row: TransactionSearchRow, categoryName: String, subtitle: String?) -> Bool {
+    static func days(from first: Date, through last: Date, calendar: Calendar = .current) -> DateInterval? {
+        let start = calendar.startOfDay(for: min(first, last))
+        guard let end = calendar.dateInterval(of: .day, for: max(first, last))?.end else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    public func matches(row: TransactionSearchRow, categoryName: String, subtitle: String?, hideAmounts: Bool = false) -> Bool {
         let transaction = row.transaction
         if let type, transaction.type != type { return false }
         if let categoryID, transaction.categoryID != categoryID { return false }
         if let accountID, transaction.accountID != accountID { return false }
-        if let dateInterval, !dateInterval.contains(transaction.occurredAt) { return false }
+        if let dateInterval, transaction.occurredAt < dateInterval.start || transaction.occurredAt >= dateInterval.end { return false }
 
-        if let minimumAmount {
+        if !hideAmounts, let minimumAmount {
             guard transaction.amount.currencyCode == minimumAmount.currencyCode,
                   transaction.amount.minorUnits >= minimumAmount.minorUnits else { return false }
         }
-        if let maximumAmount {
+        if !hideAmounts, let maximumAmount {
             guard transaction.amount.currencyCode == maximumAmount.currencyCode,
                   transaction.amount.minorUnits <= maximumAmount.minorUnits else { return false }
         }
 
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return true }
-        return [
-            categoryName,
-            row.fallbackCategoryName,
-            subtitle ?? "",
-            row.fallbackSubtitle ?? "",
-            transaction.note,
-            transaction.amount.formatted(),
-            NumiDatePickerRow.displayText(for: transaction.occurredAt)
-        ].contains { $0.localizedCaseInsensitiveContains(keyword) }
+        if [categoryName, row.fallbackCategoryName, subtitle ?? "", row.fallbackSubtitle ?? "", transaction.note]
+            .contains(where: { $0.localizedCaseInsensitiveContains(keyword) }) { return true }
+        if !hideAmounts && transaction.amount.formatted().localizedCaseInsensitiveContains(keyword) { return true }
+        return NumiDatePickerRow.displayText(for: transaction.occurredAt).localizedCaseInsensitiveContains(keyword)
     }
 }
 
 public struct TransactionSearchView: View {
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @ObservedObject private var themeController = NumiThemeController.shared
     @Environment(\.dismiss) private var dismiss
 
@@ -117,14 +119,15 @@ public struct TransactionSearchView: View {
                 .padding(.vertical, NumiSpacing.s2)
                 .background(NumiColor.surfacePage)
 
+            let matches = filteredRows
             List {
-                if filteredRows.isEmpty {
+                if matches.isEmpty {
                     searchEmptyState
                         .listRowInsets(EdgeInsets(top: 48, leading: NumiSpacing.s5, bottom: 0, trailing: NumiSpacing.s5))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } else {
-                    ForEach(filteredRows) { row in
+                    ForEach(matches) { row in
                         NumiRecordRow(
                             transaction: row.transaction,
                             categoryName: resolvedCategoryName(for: row),
@@ -244,7 +247,8 @@ public struct TransactionSearchView: View {
             activeFilter.matches(
                 row: row,
                 categoryName: resolvedCategoryName(for: row),
-                subtitle: resolvedSubtitle(for: row)
+                subtitle: resolvedSubtitle(for: row),
+                hideAmounts: privacy.isHidden
             )
         }
     }
@@ -294,6 +298,7 @@ public struct TransactionSearchView: View {
 }
 
 private struct TransactionSearchFilterSheet: View {
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @Environment(\.dismiss) private var dismiss
     @Binding var filter: TransactionSearchFilter
     let categories: [NumiCore.Category]
@@ -318,7 +323,7 @@ private struct TransactionSearchFilterSheet: View {
         _accountID = State(initialValue: value.accountID)
         _useDateRange = State(initialValue: value.dateInterval != nil)
         _startDate = State(initialValue: value.dateInterval?.start ?? Date())
-        _endDate = State(initialValue: value.dateInterval?.end ?? Date())
+        _endDate = State(initialValue: value.dateInterval?.end.addingTimeInterval(-1) ?? Date())
         _minimumAmountText = State(initialValue: value.minimumAmount.map(Self.decimalText) ?? "")
         _maximumAmountText = State(initialValue: value.maximumAmount.map(Self.decimalText) ?? "")
     }
@@ -361,17 +366,19 @@ private struct TransactionSearchFilterSheet: View {
                         DatePicker(NumiLocalized.string("search.filter.to"), selection: $endDate, displayedComponents: .date)
                     }
                 }
-                Section(NumiLocalized.string("search.filter.amount")) {
-                    TextField(NumiLocalized.string("search.filter.minimum"), text: $minimumAmountText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .accessibilityIdentifier("input.transactionFilterMinimum")
-                    TextField(NumiLocalized.string("search.filter.maximum"), text: $maximumAmountText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .accessibilityIdentifier("input.transactionFilterMaximum")
+                if !privacy.isHidden {
+                    Section(NumiLocalized.string("search.filter.amount")) {
+                        TextField(NumiLocalized.string("search.filter.minimum"), text: $minimumAmountText)
+                            #if os(iOS)
+                            .keyboardType(.decimalPad)
+                            #endif
+                            .accessibilityIdentifier("input.transactionFilterMinimum")
+                        TextField(NumiLocalized.string("search.filter.maximum"), text: $maximumAmountText)
+                            #if os(iOS)
+                            .keyboardType(.decimalPad)
+                            #endif
+                            .accessibilityIdentifier("input.transactionFilterMaximum")
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -406,7 +413,7 @@ private struct TransactionSearchFilterSheet: View {
         filter.categoryID = categoryID
         filter.accountID = accountID
         filter.dateInterval = useDateRange
-            ? DateInterval(start: min(startDate, endDate), end: max(startDate, endDate).addingTimeInterval(86_400))
+            ? TransactionSearchFilter.days(from: startDate, through: endDate)
             : nil
         filter.minimumAmount = try? Money(decimalString: minimumAmountText, currencyCode: currencyCode)
         filter.maximumAmount = try? Money(decimalString: maximumAmountText, currencyCode: currencyCode)

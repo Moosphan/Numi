@@ -4,6 +4,21 @@ import NumiCore
 @testable import NumiAppUI
 
 final class TransactionSearchFilterTests: XCTestCase {
+    func testSearchDaysRespectDaylightSavingAndExcludeNextMidnight() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let noon = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 12)))
+        let days = try XCTUnwrap(TransactionSearchFilter.days(from: noon, through: noon, calendar: cal))
+        XCTAssertEqual(days.duration, 23 * 3600)
+        let tx = Transaction(type: .expense, amount: Money(minorUnits: 987654, currencyCode: "CNY"),
+                             occurredAt: days.end)
+        let row = TransactionSearchRow(transaction: tx, fallbackCategoryName: "Food", fallbackIconName: "fork", fallbackSubtitle: nil)
+        XCTAssertFalse(TransactionSearchFilter(dateInterval: days).matches(row: row, categoryName: "Food", subtitle: nil))
+        let byAmount = TransactionSearchFilter(query: tx.amount.formatted())
+        XCTAssertTrue(byAmount.matches(row: row, categoryName: "Food", subtitle: nil))
+        XCTAssertFalse(byAmount.matches(row: row, categoryName: "Food", subtitle: nil, hideAmounts: true))
+    }
+
     func testCombinedFilterMatchesAllSelectedDimensions() throws {
         let ledgerID = UUID()
         let categoryID = UUID()

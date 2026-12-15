@@ -2,6 +2,13 @@ import XCTest
 @testable import NumiCore
 
 final class ExchangeRateServiceTests: XCTestCase {
+    func testInvalidRatesAndOverflowAreUnavailable() {
+        for quote in [0, -1, Double.nan, Double.infinity, 2] {
+            let snapshot = ExchangeRateSnapshot(baseCode: "CNY", rates: ["CNY": 1, "USD": quote], effectiveDate: Date())
+            XCTAssertNil(snapshot.convert(Money(minorUnits: .max, currencyCode: "CNY"), to: "USD"))
+        }
+    }
+
     func testHistorySelectsLatestSnapshotAtOrBeforeDate() throws {
         let firstDate = Date(timeIntervalSince1970: 1_700_000_000)
         let secondDate = firstDate.addingTimeInterval(86_400)

@@ -5,7 +5,16 @@ private enum NumiPrivacyShieldKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private enum NumiAppLockedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 public extension EnvironmentValues {
+    var numiAppLocked: Bool {
+        get { self[NumiAppLockedKey.self] }
+        set { self[NumiAppLockedKey.self] = newValue }
+    }
+
     /// System sheets sit above the root's blur and lock overlays.
     var numiPrivacyShielded: Bool {
         get { self[NumiPrivacyShieldKey.self] }
@@ -106,6 +115,30 @@ struct NumiSectionHeading: ViewModifier {
     }
 }
 
+private struct NumiPresentationPrivacy: ViewModifier {
+    @Environment(\.numiPrivacyShielded) private var shielded
+    @Environment(\.numiAppLocked) private var locked
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shielded ? 0 : 1)
+            .background(NumiColor.surfacePage.ignoresSafeArea())
+            .allowsHitTesting(!shielded)
+            .disabled(shielded)
+            .accessibilityHidden(shielded)
+            .animation(nil, value: shielded)
+            .onChange(of: locked, initial: true) { _, locked in
+                if locked { dismiss() }
+            }
+    }
+}
+
+public extension View {
+    /// Blur temporarily keeps drafts. A lock must expose the underlying unlock screen.
+    func numiProtectPresentation() -> some View { modifier(NumiPresentationPrivacy()) }
+}
+
 private struct NumiPanelStyle: ViewModifier {
     @ObservedObject private var theme = NumiThemeController.shared
 
@@ -114,7 +147,7 @@ private struct NumiPanelStyle: ViewModifier {
             .font(NumiFont.body)
             .toggleStyle(NumiSwitchStyle())
             .tint(NumiColor.accentDeep)
-            .background(NumiColor.surfacePage)
+            .numiProtectPresentation()
             .presentationCornerRadius(28)
     }
 }

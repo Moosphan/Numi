@@ -2,6 +2,18 @@ import XCTest
 @testable import NumiCore
 
 final class UpcomingPlanCashflowForecastTests: XCTestCase {
+    func testOverflowKeepsIndividualItemsWithoutAPartialTotal() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let charges = ["A", "B"].map {
+            Subscription(name: $0, amount: Money(minorUnits: 5_000_000_000_000_000_000, currencyCode: "CNY"),
+                         cycle: .monthly, nextBillingDate: date)
+        }
+        let forecast = UpcomingPlanCashflowForecast.make(subscriptions: charges, installmentPlans: [],
+            installmentPeriods: [], from: date, through: date, currencyCode: "CNY")
+        XCTAssertEqual(forecast.items.count, 2)
+        XCTAssertNil(forecast.total)
+    }
+
     func testForecastIncludesRecurringSubscriptionDatesAndPendingInstallmentsInRange() throws {
         let calendar = Calendar(identifier: .gregorian)
         let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: 1)))

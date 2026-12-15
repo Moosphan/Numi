@@ -442,8 +442,13 @@ struct SavedRecordContext {
     let currencyCode: String
 
     /// 只保留日期部分，时间用当前时间，避免多笔记录时间戳相同导致排序问题
-    var dateOnly: Date {
-        Calendar.current.startOfDay(for: occurredAt)
+    func nextDate(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        if calendar.isDate(occurredAt, inSameDayAs: now) { return now }
+        let time = calendar.dateComponents([.hour, .minute, .second], from: now)
+        guard let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
+                                       second: time.second ?? 0, of: occurredAt),
+              calendar.isDate(date, inSameDayAs: occurredAt) else { return occurredAt }
+        return date.addingTimeInterval(now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1))
     }
 }
 
@@ -667,7 +672,7 @@ private struct AddRecordEntryContent: View {
         let initialCurrency = draft.amount?.currencyCode ?? savedContext?.currencyCode ?? currencyOptions.first?.code ?? "CNY"
         _selectedCurrencyCode = State(initialValue: initialCurrency)
         _inputState = State(initialValue: draft.amount.map(MoneyInputState.init(money:)) ?? MoneyInputState(currencyCode: initialCurrency))
-        _selectedDate = State(initialValue: draft.occurredAt ?? Date())
+        _selectedDate = State(initialValue: draft.occurredAt ?? savedContext?.nextDate() ?? Date())
         _selectedAccountID = State(initialValue: draft.accountID ?? savedContext?.accountID)
         _selectedTargetAccountID = State(initialValue: draft.targetAccountID ?? savedContext?.targetAccountID)
         _note = State(initialValue: draft.note ?? "")
