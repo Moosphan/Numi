@@ -5,7 +5,7 @@ struct NumiShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: RecordTransactionIntent(),
             phrases: [
-                "intent.phrase.record \(.applicationName) \(\.$text)",
+                "Record with \(.applicationName)",
             ],
             shortTitle: "intent.shortTitle",
             systemImageName: "plus.circle.fill"

@@ -14,9 +14,6 @@ struct AllowanceCard: View {
             if let amount = model.available {
                 Text(NumiLocalized.string(amount.minorUnits < 0 ? "nm.short" : "nm.left", privacy.display(amount)))
                     .font(NumiFont.bodyStrong)
-                if let daily = model.daily {
-                    Text(NumiLocalized.string("pace.allowance", privacy.display(daily)))
-                }
             } else {
                 Text(NumiLocalized.string("nm.incomplete"))
             }

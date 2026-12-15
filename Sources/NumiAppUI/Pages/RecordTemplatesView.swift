@@ -120,7 +120,7 @@ struct RecordTemplatesView: View {
                         saved.values.removeAll { $0.id == item.id }
                         saved.values.insert(item, at: 0)
                     }
-                } label: { NumiSymbol(systemName: "ellipsis", size: 20).frame(width: 36, height: 44) }
+                } label: { NumiSymbol(systemName: "ellipsis.circle", size: 20).frame(width: 36, height: 44) }
             }
             Button {
                 if pinned { saved.values.removeAll { $0.id == record.id } }

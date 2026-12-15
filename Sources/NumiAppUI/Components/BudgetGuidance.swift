@@ -4,6 +4,7 @@ import NumiCore
 struct BudgetGuidance: View {
     let outlook: BudgetOutlook
     let nearLimit: Bool
+    var flexible: MonthlyAllowance? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -14,9 +15,11 @@ struct BudgetGuidance: View {
             }
             .font(NumiFont.footnote)
             .foregroundStyle(NumiColor.textSecondary)
-            Text(NumiLocalized.string("pace.allowance", outlook.status.dailySuggestion.formatted()))
-                .font(NumiFont.bodyStrong)
-                .accessibilityIdentifier("budget.allowance")
+            if let suggestion = flexible == nil ? outlook.status.dailySuggestion : flexible?.daily {
+                Text(NumiLocalized.string("pace.allowance", suggestion.formatted()))
+                    .font(NumiFont.bodyStrong)
+                    .accessibilityIdentifier("budget.allowance")
+            }
             if let projected = outlook.projectedBalance {
                 Text(NumiLocalized.string("pace.estimate", projected.formatted()))
                     .font(NumiFont.footnote)

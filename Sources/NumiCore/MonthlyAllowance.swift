@@ -9,7 +9,13 @@ public struct MonthlyAllowance: Equatable {
     public init(outlook: BudgetOutlook, subscriptions: [Subscription], plans: [InstallmentPlan],
                 periods: [InstallmentPeriod], unresolved: Bool, today: Date, calendar: Calendar) {
         let remaining = outlook.status.remaining
-        let range = calendar.dateInterval(of: .month, for: today)!
+        guard let range = calendar.dateInterval(of: .month, for: today) else {
+            items = []
+            available = nil
+            daily = nil
+            reserved = nil
+            return
+        }
         let forecast = UpcomingPlanCashflowForecast.make(subscriptions: subscriptions, installmentPlans: plans,
             installmentPeriods: periods, from: range.start, through: range.end.addingTimeInterval(-0.001),
             currencyCode: remaining.currencyCode, calendar: calendar)

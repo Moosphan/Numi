@@ -1,4 +1,5 @@
 import XCTest
+import StoreKitTest
 final class NumiUITests: XCTestCase {
     private var uiTestStoreID: String!
 
@@ -6,6 +7,73 @@ final class NumiUITests: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         uiTestStoreID = UUID().uuidString
+    }
+
+    func testLocalStoreKitLifecycle() async throws {
+        let session = try SKTestSession(configurationFileNamed: "NumiPro")
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        defer {
+            session.clearTransactions()
+            session.resetToDefaultState()
+        }
+        let monthly = "com.local.Numi.pro.monthly"
+        let lifetime = "com.local.Numi.pro.lifetime"
+        _ = try await session.buyProduct(identifier: monthly)
+        try session.forceRenewalOfSubscription(productIdentifier: monthly)
+        XCTAssertGreaterThanOrEqual(session.allTransactions().filter { $0.productIdentifier == monthly }.count, 2)
+        try session.expireSubscription(productIdentifier: monthly)
+        XCTAssertTrue(session.allTransactions().filter { $0.productIdentifier == monthly }.allSatisfy {
+            ($0.expirationDate ?? .distantFuture) <= Date()
+        })
+        _ = try await session.buyProduct(identifier: lifetime)
+        let purchase = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == lifetime })
+        try session.refundTransaction(identifier: purchase.identifier)
+        XCTAssertNotNil(session.allTransactions().first { $0.identifier == purchase.identifier }?.cancelDate)
+    }
+
+    @MainActor
+    func testWidgetEntryRespectsLock() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCUIDevice.shared.system.open(URL(string: "numi://templates")!)
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.navigationBars["记账模板"].exists)
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+    }
+
+    @MainActor
+    func testWidgetQuickEntryPresentsDraftOnly() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        let url = URL(string: "numi://templates")!
+        XCUIDevice.shared.system.open(url)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let prompt = springboard.alerts.firstMatch
+        if prompt.waitForExistence(timeout: 2) {
+            let allow = prompt.buttons.matching(NSPredicate(format: "label IN %@", ["打开", "Open"])).firstMatch
+            if allow.exists { allow.tap() }
+        }
+        XCTAssertTrue(app.navigationBars["记账模板"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+    }
+
+    func testRoadmapCollectionToggleAndSavings() {
+        let app = launchApp()
+        addFoodExpense(in: app)
+        recordElement("餐饮", in: app).tap()
+        let refund = app.buttons["待退款"]
+        XCTAssertTrue(refund.waitForExistence(timeout: 5))
+        refund.tap()
+        XCTAssertTrue(app.staticTexts["待收 ¥12.00"].waitForExistence(timeout: 5))
+        app.buttons["action.closeRecordDetail"].tap()
+        tabButton("计划", in: app).tap()
+        let goal = app.buttons["储蓄目标"]
+        let scroll = app.scrollViews["scroll.plansHome"]
+        for _ in 0..<5 where !goal.isHittable { scroll.swipeUp() }
+        goal.tap()
+        XCTAssertTrue(app.textFields["目标金额"].waitForExistence(timeout: 5))
     }
 
     func testTabsAndAddRecordSheetAreReachable() {

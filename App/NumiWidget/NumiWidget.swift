@@ -15,8 +15,8 @@ private struct Provider: TimelineProvider {
         let day = Calendar.current.startOfDay(for: now)
         let current = defaults?.object(forKey: "widget.day") as? Date == day
         let values = defaults?.dictionary(forKey: "widget.info") as? [String: String] ?? [:]
-        completion(Timeline(entries: [Entry(values: current ? values : [:])],
-                            policy: .after(Calendar.current.date(byAdding: .day, value: 1, to: day)!)))
+        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? now.addingTimeInterval(3600)
+        completion(Timeline(entries: [Entry(values: current ? values : [:])], policy: .after(midnight)))
     }
 }
 

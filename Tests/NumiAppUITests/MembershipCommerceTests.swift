@@ -131,6 +131,9 @@ final class MembershipCommerceTests: XCTestCase {
     }
 
     func testMembershipLegalLinksRequireBothHTTPSURLs() {
+        XCTAssertNil(MembershipLegalLinks(terms: "file:///terms.html", privacy: "https://sample.org/privacy"))
+        XCTAssertNil(MembershipLegalLinks(terms: "https://sample.org", privacy: "https://sample.org"))
+        XCTAssertNil(MembershipLegalLinks(terms: "https://secret@sample.org", privacy: "https://sample.org/privacy"))
         XCTAssertNil(MembershipLegalLinks(terms: "https://example.com/terms", privacy: nil))
         XCTAssertNil(MembershipLegalLinks(terms: "http://example.com/terms", privacy: "https://example.com/privacy"))
 

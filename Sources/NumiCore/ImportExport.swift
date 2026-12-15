@@ -89,7 +89,12 @@ private struct CSVFingerprint: Hashable {
     let source: UUID?
     let destination: UUID?
     let note: String
-    let seconds: Int64
+    private(set) var seconds: Int64
+    var undated: Self {
+        var key = self
+        key.seconds = 0
+        return key
+    }
     init(_ tx: Transaction) {
         ledger = tx.ledgerID
         direction = tx.type.rawValue
@@ -336,6 +341,9 @@ public enum NumiCSVImporter {
     ) -> CSVImportResult {
         var seen = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var fingerprints = Set(existing.map(CSVFingerprint.init))
+        var undated: Set<CSVFingerprint> = []
+        let usesFallbackDates = !document.headers.contains { mapping.field(for: $0) == .date }
+        if usesFallbackDates { undated = Set(fingerprints.map(\.undated)) }
         var matches: [CSVReviewMatch] = []
         var transactions: [Transaction] = []
         var errors = document.skipped
@@ -416,12 +424,16 @@ public enum NumiCSVImporter {
                     matches.append(.init(line: row.lineNumber, transaction: transaction, kind: same ? .duplicate : .conflict))
                     continue
                 }
-                if value(for: .id, in: values, mapping: mapping) == nil && fingerprints.contains(key) {
+                let missingDate = value(for: .date, in: values, mapping: mapping) == nil
+                if missingDate && undated.isEmpty { undated = Set(fingerprints.map(\.undated)) }
+                let similar = missingDate ? undated.contains(key.undated) : fingerprints.contains(key)
+                if value(for: .id, in: values, mapping: mapping) == nil && similar {
                     matches.append(.init(line: row.lineNumber, transaction: transaction, kind: .similar))
                     guard keepLines.contains(row.lineNumber) else { continue }
                 }
                 seen[transaction.id] = transaction
                 fingerprints.insert(key)
+                if missingDate || !undated.isEmpty { undated.insert(key.undated) }
                 transactions.append(transaction)
             } catch {
                 let importFailure = error as? ImportFailure

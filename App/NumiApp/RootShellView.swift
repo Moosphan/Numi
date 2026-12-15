@@ -743,8 +743,8 @@ struct RootShellView: View {
     }
 
     private var homeAllowance: MonthlyAllowance? {
-        guard selectedHomePeriod == .month, calendar.isDate(homeAnchorDate, equalTo: Date(), toGranularity: .month),
-              store.budgetSettings.contains(where: { $0.ledgerID == currentLedger?.id && $0.period == .month && $0.isEnabled }) else { return nil }
+        guard let ledgerID = currentLedger?.id, selectedHomePeriod == .month, calendar.isDate(homeAnchorDate, equalTo: Date(), toGranularity: .month),
+              store.budgetSettings.contains(where: { $0.ledgerID == ledgerID && $0.period == .month && $0.isEnabled }) else { return nil }
         return allowance(for: budgetCards(calendar: calendar))
     }
 
@@ -1452,14 +1452,17 @@ struct RootShellView: View {
                     "templates": NumiLocalized.string("record.templates.title")]
         if showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger {
             let today = calendar.startOfDay(for: Date())
-            let start = calendar.date(byAdding: .day, value: -6, to: today)!
+            let start = calendar.date(byAdding: .day, value: -6, to: today) ?? today
             let rows = store.visibleTransactions(for: ledger.id, in: DateInterval(start: start, end: Date()))
-                .filter { $0.type == .expense }
+                .filter { $0.reportingType == .expense }
             if rows.allSatisfy({ $0.amount.currencyCode == ledger.currencyCode }) {
                 var week = Array(repeating: Money.zero(currencyCode: ledger.currencyCode), count: 7)
                 for tx in rows {
                     let index = calendar.dateComponents([.day], from: start, to: tx.occurredAt).day ?? -1
-                    if week.indices.contains(index), let sum = try? week[index].adding(tx.amount) { week[index] = sum }
+                    guard week.indices.contains(index) else { continue }
+                    if let sum = try? tx.isRefundReceipt ? week[index].subtracting(tx.amount) : week[index].adding(tx.amount) {
+                        week[index] = sum
+                    }
                 }
                 info["today"] = NumiLocalized.string("nm.today", week[6].formatted())
                 let peak = Double(max(1, week.map(\.minorUnits).max() ?? 1))

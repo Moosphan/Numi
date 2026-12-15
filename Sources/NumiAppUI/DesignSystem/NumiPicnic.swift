@@ -34,6 +34,7 @@ enum PicnicArt {
     }
 
     static let symbols = [
+        "link":"claim",
         "arrow.left.arrow.right.circle.fill":"transfer", "arrow.left.arrow.right.circle":"transfer",
         "calendar.badge.clock":"sticker30", "book":"sticker28", "book.fill":"sticker28",
         "square.grid.2x2":"grid", "dollarsign.circle":"sticker26", "lock.doc":"sticker19",

@@ -8909,10 +8909,10 @@
     "siri.shortcuts.example": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "用 Numi 记录午餐 28 元" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Record lunch for 28 with Numi" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "用 Numi 記錄午餐 28 元" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "Numiでランチを28元で記録" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "「用 Numi 记账」→「午餐 28 元」" } },
+        "en": { "stringUnit": { "state": "translated", "value": "“Record with Numi” → “Lunch for 28”" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "「用 Numi 記帳」→「午餐 28 元」" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "「Numiで記帳する」→「ランチ28元」" } }
       }
     },
     "siri.shortcuts.example.label": {

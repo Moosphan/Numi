@@ -609,13 +609,13 @@ public struct BackupView: View {
                     handleRestore(.success(BackupService.recoveryURL))
                 }.disabled(restorePassword.isEmpty)
                 Button(NumiLocalized.string("nm.erase"), role: .destructive) { confirmErase = true }
-                    .confirmationDialog(NumiLocalized.string("nm.erase"), isPresented: $confirmErase) {
-                        Button(NumiLocalized.string("nm.erase"), role: .destructive) {
-                            do {
-                                try FileManager.default.removeItem(at: BackupService.recoveryURL)
-                                undoAvailable = false
-                            } catch { toast = NumiToastMessage(error.localizedDescription, isError: true) }
-                        }
+                    .numiPrompt(NumiLocalized.string("nm.erase"), isPresented: $confirmErase,
+                                confirm: NumiLocalized.string("common.delete"), destructive: true) {
+                        do {
+                            try FileManager.default.removeItem(at: BackupService.recoveryURL)
+                            undoAvailable = false
+                            pendingRestore = nil
+                        } catch { toast = NumiToastMessage(error.localizedDescription, isError: true) }
                     }
             }
             if let pendingRestore {

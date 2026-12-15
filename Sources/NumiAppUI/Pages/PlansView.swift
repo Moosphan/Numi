@@ -177,7 +177,8 @@ public struct PlansView: View {
                     BudgetProgressCard(
                         model: monthlyBudget,
                         style: .hero,
-                        accessibilityIdentifier: "plans.hero.monthBudget"
+                        accessibilityIdentifier: "plans.hero.monthBudget",
+                        flexible: allowance
                     ) {
                         editingDraft = BudgetDraft(model: monthlyBudget)
                     }
@@ -911,6 +912,7 @@ private struct BudgetProgressCard: View {
     let model: BudgetCardModel
     let style: BudgetCardStyle
     let accessibilityIdentifier: String?
+    var flexible: MonthlyAllowance? = nil
     let onEdit: () -> Void
 
     var body: some View {
@@ -946,7 +948,7 @@ private struct BudgetProgressCard: View {
         amountBlock
         if !privacyAmountDisplayPolicy.isHidden { progressBlock }
         if style == .hero, model.isEnabled, let outlook = model.outlook, !privacyAmountDisplayPolicy.isHidden {
-            BudgetGuidance(outlook: outlook, nearLimit: progress >= 0.85)
+            BudgetGuidance(outlook: outlook, nearLimit: progress >= 0.85, flexible: flexible)
         }
     }
 
@@ -2139,9 +2141,15 @@ private struct InstallmentDetailView: View {
                                     onUpdatePeriod(updated)
                                 } label: {
                                     HStack(spacing: NumiSpacing.s3) {
-                                        Text(NumiLocalized.string("installment.period.n", period.periodIndex + 1))
-                                            .font(NumiFont.bodyStrong)
-                                            .foregroundStyle(period.isPaid ? NumiColor.textTertiary : NumiColor.textPrimary)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(NumiLocalized.string("installment.period.n", period.periodIndex + 1))
+                                                .font(NumiFont.bodyStrong)
+                                            if !period.isPaid && !period.isSkipped {
+                                                Text(privacyAmountDisplayPolicy.display(plan.amount(for: period.periodIndex)))
+                                                    .font(NumiFont.caption).monospacedDigit()
+                                            }
+                                        }
+                                        .foregroundStyle(period.isPaid ? NumiColor.textTertiary : NumiColor.textPrimary)
 
                                         Spacer()
 

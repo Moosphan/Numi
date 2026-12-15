@@ -175,6 +175,17 @@ final class RoadmapTests: XCTestCase {
         XCTAssertNil(target.progress(accounts: [], today: date, calendar: calendar))
     }
 
+    func testNoDateCSVRequiresConfirmationAcrossDays() throws {
+        let ledger = Ledger(name: "Daily", currencyCode: "CNY")
+        let original = Transaction(type: .expense, amount: Money(minorUnits: 2500, currencyCode: "CNY"),
+                                   occurredAt: Date(timeIntervalSince1970: 86400), ledgerID: ledger.id, note: "Coffee")
+        let document = try CSVImportDocument(csv: "type,amount,note\nexpense,25,Coffee")
+        let result = NumiCSVImporter.preview(document: document, mapping: CSVImportMapping(headers: document.headers),
+            context: CSVImportContext(ledger: ledger, categories: [], accounts: []), existing: [original])
+        XCTAssertTrue(result.transactions.isEmpty)
+        XCTAssertEqual(result.matches.first?.kind, .similar)
+    }
+
     func testDuplicateCSV() throws {
         let id = UUID()
         let doc = try CSVImportDocument(csv: "id,type,amount,date,note\n\(id),expense,10,2026-10-01,Coffee\n\(id),expense,10,2026-10-01,Coffee\n\(id),expense,20,2026-10-01,Coffee\n,expense,10,2026-10-01,Coffee")
