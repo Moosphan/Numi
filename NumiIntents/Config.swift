@@ -1,12 +1,13 @@
 import Foundation
 import NumiCore
+import NumiPersistence
 
 enum Config {
     private static var defaults: UserDefaults? {
         UserDefaults(suiteName: "group.com.numi.shared")
     }
 
-    static func transactionParser() -> TransactionLLMService? {
+    static func transactionParser() -> TransactionService.ExternalParser? {
         let claudeKey = defaults?.string(forKey: "app.ai.claudeAPIKey") ?? ""
         let qwenKey = defaults?.string(forKey: "app.ai.qwenAPIKey") ?? ""
         let deepSeekKey = defaults?.string(forKey: "app.ai.deepseekAPIKey") ?? ""
@@ -19,11 +20,11 @@ enum Config {
             hasDeepSeekKey: !deepSeekKey.isEmpty
         ) {
         case .claude:
-            return ClaudeTransactionParser(apiKey: claudeKey)
+            return ("Claude", ClaudeTransactionParser(apiKey: claudeKey))
         case .qwen:
-            return QwenTransactionParser(apiKey: qwenKey)
+            return ("Qwen", QwenTransactionParser(apiKey: qwenKey))
         case .deepSeek:
-            return DeepSeekTransactionParser(apiKey: deepSeekKey)
+            return ("DeepSeek", DeepSeekTransactionParser(apiKey: deepSeekKey))
         case nil:
             return nil
         }
