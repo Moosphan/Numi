@@ -23,8 +23,11 @@ struct BudgetGuidance: View {
                     .foregroundStyle(projected.minorUnits < 0 ? NumiColor.negativeText : NumiColor.textSecondary)
             }
             if nearLimit && !outlook.status.isOverBudget {
-                Label(NumiLocalized.string("pace.warning"), systemImage: "bell")
-                    .font(NumiFont.footnote).foregroundStyle(NumiColor.accentDeep)
+                HStack {
+                    NumiCompanion(.budget, size: 40)
+                    Text(NumiLocalized.string("pace.warning"))
+                        .font(NumiFont.footnote).foregroundStyle(NumiColor.accentDeep)
+                }
             }
         }
         .padding(12)

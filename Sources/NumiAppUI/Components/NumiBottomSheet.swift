@@ -9,7 +9,7 @@ public enum NumiSheetContentMode {
 private enum NumiSheetLayout {
     static let grabberWidth: CGFloat = 36
     static let grabberHeight: CGFloat = 5
-    static let toolbarSlotWidth: CGFloat = 60
+    static let toolbarSlotWidth: CGFloat = 68
     static let toolbarHeight: CGFloat = 44
 }
 
@@ -231,7 +231,8 @@ private struct NumiSheetScaffold<Content: View>: View {
         Button(action: action) {
             Text(title)
                 .font(NumiFont.bodySmall.weight(.semibold))
-                .lineLimit(2).minimumScaleFactor(0.7)
+                .lineLimit(title.count <= 3 ? 1 : 2).minimumScaleFactor(0.65)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 5).frame(minHeight: 34)
                 .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 10))

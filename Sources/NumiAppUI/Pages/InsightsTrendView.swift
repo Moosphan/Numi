@@ -162,7 +162,7 @@ struct InsightsLocalSummary: View {
 
     var body: some View {
         HStack {
-            PicnicIcon(name: "pen", size: 26)
+            NumiCompanion(.report, size: 48)
             if let peak = points.max(by: { $0.expense.minorUnits < $1.expense.minorUnits }), peak.expense.minorUnits > 0 {
                 Text(NumiLocalized.string("insight.summary.peak", points.filter { $0.expense.minorUnits > 0 }.count,
                                           peak.date.numiFormatted(.dateTime.month().day()), privacy.display(peak.expense)))

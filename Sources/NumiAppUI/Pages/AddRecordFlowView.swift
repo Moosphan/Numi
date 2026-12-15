@@ -302,6 +302,7 @@ public struct AddRecordFlowView: View {
                     HStack { PicnicIcon(name: "sticker21", size: 22); Text(NumiLocalized.string("ai.quickRecord.title")) }
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(NumiPaper(fill: NumiColor.sky, radius: 16))
+                        .contentShape(Rectangle())
                 }
                 .accessibilityHint(NumiLocalized.string("ai.quickRecord.entry.detail"))
                 .accessibilityIdentifier("action.aiQuickRecord")
@@ -313,6 +314,7 @@ public struct AddRecordFlowView: View {
                 HStack { PicnicIcon(name: "sticker28", size: 22); Text(NumiLocalized.string("record.templates.title")) }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(NumiPaper(fill: NumiColor.controlFill, radius: 16))
+                    .contentShape(Rectangle())
             }
             .accessibilityIdentifier("action.recordTemplates")
         }

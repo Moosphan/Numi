@@ -232,7 +232,7 @@ public class iCloudSyncService: ObservableObject {
 
     private func startNetworkMonitor() {
         monitor.pathUpdateHandler = { [weak self] path in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 self?.isNetworkAvailable = path.status == .satisfied
                 if path.usesInterfaceType(.wifi) {
                     self?.networkType = .wifi
@@ -258,7 +258,7 @@ public class iCloudSyncService: ObservableObject {
 
         CKContainer(identifier: "iCloud.com.local.Numi").accountStatus { [weak self] status, _ in
             let available = iCloudAccountStatusEvaluator.isUsable(status)
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 self?.isiCloudAvailable = available
             }
         }
@@ -709,16 +709,10 @@ public struct SyncSettingsView: View {
             }
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous)
-                        .fill(NumiColor.iconBackground)
-                        .frame(width: 36, height: 36)
-
-                    NumiSymbol(systemName: "arrow.triangle.2.circlepath", size: 22)
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
-                        .foregroundStyle(NumiColor.accentPrimary)
-                        .rotationEffect(.degrees(isSyncing ? 360 : 0))
-                        .animation(isSyncing ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: isSyncing)
+                if isSyncing {
+                    NumiCompanion(.sync, size: 40)
+                } else {
+                    PicnicIcon(name: "cloud", size: 36)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {

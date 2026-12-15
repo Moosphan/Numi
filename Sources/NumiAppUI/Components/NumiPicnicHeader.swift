@@ -14,6 +14,11 @@ struct NumiPicnicHeader<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var entered = false
 
+    static func skyIcon(hour: Int, dark: Bool) -> String {
+        if dark || hour < 6 || hour >= 19 { return "moon" }
+        return hour < 12 ? "sun" : "cloud"
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
             content()
@@ -40,11 +45,16 @@ struct NumiPicnicHeader<Content: View>: View {
                     .rotationEffect(.degrees(entered || reduce ? 0 : -5))
                     .animation(NumiMotion.feedback(reduce: reduce), value: entered)
                     .allowsHitTesting(false)
-                if theme.colorScheme == .dark {
-                    PicnicIcon(name: "moon", size: 27)
-                        .offset(x: -17, y: scene == .ledger ? -88 : -99)
-                        .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !typeSize.isAccessibilitySize {
+                TimelineView(.periodic(from: .now, by: 3600)) { context in
+                    let hour = Calendar.current.component(.hour, from: context.date)
+                    PicnicIcon(name: Self.skyIcon(hour: hour, dark: theme.colorScheme == .dark), size: 24)
                 }
+                .padding(8)
+                .allowsHitTesting(false)
             }
         }
         .clipShape(NumiPaperShape(radius: 21))

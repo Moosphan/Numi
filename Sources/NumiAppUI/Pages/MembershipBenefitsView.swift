@@ -10,6 +10,7 @@ public struct MembershipBenefitsView: View {
     private var status: MembershipStatus { membership.status }
     @State private var selectedPlan: MembershipPlan = .yearlyPro
     @State private var selectedBenefitPage = 0
+    @State private var example: MembershipBenefit?
     @State private var confirmLifetimeUpgrade = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var heroHeight = 300
@@ -30,7 +31,14 @@ public struct MembershipBenefitsView: View {
                         .frame(maxWidth: .infinity)
                         .background(NumiColor.controlFill, in: RoundedRectangle(cornerRadius: NumiRadius.lg))
                 }
-                benefitPager
+                VStack(spacing: NumiSpacing.s1) {
+                    benefitPager
+                    Button(NumiLocalized.string("membership.demo.open")) {
+                        example = benefits[selectedBenefitPage]
+                    }
+                    .buttonStyle(NumiActionStyle(primary: false, icon: "search"))
+                    .accessibilityIdentifier("membership.demo.open")
+                }
                 introduction
                 if status.tier.isPro { membershipStatusSection }
                 planSelector
@@ -47,6 +55,34 @@ public struct MembershipBenefitsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) { purchaseDock }
+        .sheet(item: $example) { benefit in
+            NumiBottomSheet(
+                title: NumiLocalized.string(benefit.titleKey),
+                accessibilityPrefix: "membership.demo",
+                onDismiss: { example = nil }
+            ) {
+                VStack(spacing: NumiSpacing.s4) {
+                    PicnicArt.image(benefit.palette.scene)
+                        .resizable().scaledToFit().frame(height: 108)
+                        .accessibilityHidden(true)
+                    if let disclaimer = benefit.availability.previewBadgeKey {
+                        Text(NumiLocalized.string(disclaimer))
+                            .font(NumiFont.footnote.weight(.semibold))
+                            .foregroundStyle(NumiColor.accentDeep)
+                    }
+                    Text(NumiLocalized.string("membership.demo." + benefit.id))
+                        .font(NumiFont.bodyStrong)
+                        .foregroundStyle(NumiColor.textPrimary)
+                        .accessibilityIdentifier("membership.demo." + benefit.id)
+                    Text(NumiLocalized.string("membership.demo.note"))
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(NumiSpacing.s4)
+            }
+            .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        }
         .task {
             await membership.start()
             if membership.products.isEmpty { await membership.loadProducts() }
@@ -99,7 +135,7 @@ public struct MembershipBenefitsView: View {
                         selectedBenefitPage = index
                     } label: {
                         Capsule()
-                            .fill(benefits[selectedBenefitPage].palette.ink.opacity(selectedBenefitPage == index ? 0.75 : 0.20))
+                            .fill(NumiColor.textPrimary.opacity(selectedBenefitPage == index ? 0.8 : 0.25))
                             .frame(width: selectedBenefitPage == index ? 18 : 5, height: 5)
                             .frame(width: 36, height: 44)
                             .contentShape(Rectangle())

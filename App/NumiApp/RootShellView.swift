@@ -1938,7 +1938,7 @@ struct RootShellView: View {
 
     private func saveConfirmation(_ saved: NumiCore.Transaction) -> some View {
         HStack(spacing: 12) {
-            PicnicIcon(name: "check", size: 24)
+            NumiCompanion(.saved, size: 40).id(saved.id)
             Text(NumiLocalized.string("record.shortcut.saved")).font(NumiFont.bodyStrong)
             Button(NumiLocalized.string("record.undo")) {
                 defer { undoableSave = nil }

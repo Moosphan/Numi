@@ -520,9 +520,7 @@ public struct TransactionsHomeView: View {
     private var homeEmptyState: some View {
         VStack(spacing: NumiSpacing.s5) {
             Spacer(minLength: 0)
-            NumiSymbol(systemName: "tray.full", size: 22)
-                .font(NumiFont.rounded(size: 44, weight: .regular))
-                .foregroundStyle(NumiColor.textTertiary)
+            NumiCompanion(.empty, size: 92)
             VStack(spacing: NumiSpacing.s2) {
                 Text(NumiLocalized.string("empty.home.title"))
                     .font(NumiFont.bodyStrong)

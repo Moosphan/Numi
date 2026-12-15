@@ -279,13 +279,11 @@ public struct TransactionSearchView: View {
 
     private var searchEmptyState: some View {
         VStack(spacing: NumiSpacing.s4) {
-            Image(systemName: "magnifyingglass.circle")
-                .font(NumiFont.rounded(size: 42, weight: .regular))
-                .foregroundStyle(NumiColor.textTertiary)
+            NumiCompanion(.searching, size: 92)
             Text(NumiLocalized.string("empty.search"))
                 .font(NumiFont.bodyStrong)
                 .foregroundStyle(NumiColor.textPrimary)
-            Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? NumiLocalized.string( "empty.home.desc") : NumiLocalized.string( "empty.search"))
+            Text(NumiLocalized.string("empty.search.hint"))
                 .font(NumiFont.bodySmall)
                 .foregroundStyle(NumiColor.textTertiary)
                 .multilineTextAlignment(.center)
@@ -359,8 +357,8 @@ private struct TransactionSearchFilterSheet: View {
                         .toggleStyle(NumiSwitchStyle())
                         .accessibilityIdentifier("toggle.transactionFilterDate")
                     if useDateRange {
-                        DatePicker("search.filter.from", selection: $startDate, displayedComponents: .date)
-                        DatePicker("search.filter.to", selection: $endDate, displayedComponents: .date)
+                        DatePicker(NumiLocalized.string("search.filter.from"), selection: $startDate, displayedComponents: .date)
+                        DatePicker(NumiLocalized.string("search.filter.to"), selection: $endDate, displayedComponents: .date)
                     }
                 }
                 Section(NumiLocalized.string("search.filter.amount")) {
@@ -375,11 +373,14 @@ private struct TransactionSearchFilterSheet: View {
                         #endif
                         .accessibilityIdentifier("input.transactionFilterMaximum")
                 }
-
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button(NumiLocalized.string("common.reset")) { reset() }
                     .buttonStyle(NumiActionStyle(primary: false, icon: "again"))
                     .accessibilityIdentifier("action.resetTransactionFilters")
-                    .listRowBackground(Color.clear)
+                    .padding(.horizontal, NumiSpacing.s4)
+                    .padding(.vertical, NumiSpacing.s2)
+                    .background(NumiColor.surfacePage)
             }
             .scrollContentBackground(.hidden)
             .background(NumiColor.surfacePage)

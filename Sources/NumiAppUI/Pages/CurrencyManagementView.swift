@@ -8,6 +8,7 @@ public struct CurrencyManagementView: View {
     @ObservedObject private var membership = MembershipController.shared
     @StateObject private var rateService = ExchangeRateService.shared
     @State private var searchText = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isRefreshing = false
     @State private var toast: NumiToastMessage?
     @State private var showsManualRateEditor = false
@@ -188,8 +189,8 @@ public struct CurrencyManagementView: View {
                         NumiSymbol(systemName: "arrow.clockwise", size: 22)
                             .font(NumiFont.rounded(size: 17, weight: .semibold))
                             .foregroundStyle(NumiColor.accentPrimary)
-                            .rotationEffect(.degrees(isRefreshing ? 360 : 0))
-                            .animation(isRefreshing ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: isRefreshing)
+                            .rotationEffect(.degrees(isRefreshing && !reduceMotion ? 360 : 0))
+                            .animation(isRefreshing && !reduceMotion ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: isRefreshing)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
