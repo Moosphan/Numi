@@ -39,7 +39,13 @@ public enum NumiColor {
         !isDark && palette == NumiTheme.default.light
     }
 
-    public static var separator: Color { textPrimary.opacity(0.08) }
+    // Keep a hint of warm ink while preserving the selected palette's character.
+    private static var outlineInk: Color {
+        mix(base: textPrimary, overlay: hexColor(isDark ? "#FFD2A2" : "#824321"), amount: 0.24)
+    }
+    static var paperStroke: Color { outlineInk.opacity(isDark ? 0.24 : 0.18) }
+    static var strongStroke: Color { outlineInk.opacity(isDark ? 0.58 : 0.50) }
+    public static var separator: Color { outlineInk.opacity(isDark ? 0.16 : 0.11) }
 
     // MARK: - Palette Access
 
@@ -72,11 +78,11 @@ public enum NumiColor {
     }
 
     private static var derivedTextSecondary: Color {
-        mix(base: textPrimary, overlay: hexColor(palette.background), amount: 0.28)
+        mix(base: textPrimary, overlay: surfacePage, amount: 0.20)
     }
 
     private static var derivedTextTertiary: Color {
-        mix(base: textPrimary, overlay: hexColor(palette.background), amount: 0.34)
+        mix(base: textPrimary, overlay: surfacePage, amount: 0.26)
     }
 
     private static var derivedExpenseBackground: Color {
@@ -135,7 +141,6 @@ public enum NumiColor {
 
     // Preserve the accent hue, moving only low-contrast inks towards the theme text color.
     private static func readableInk(_ color: Color, minimum: Double = 5.3) -> Color {
-        #if canImport(UIKit)
         let background = luminance(isDark ? surfaceCard : surfacePage)
         for step in 0..<10 {
             let ink = step == 0 ? color : mix(base: color, overlay: textPrimary, amount: Double(step) / 10)
@@ -145,31 +150,16 @@ public enum NumiColor {
             }
         }
         return textPrimary
-        #else
-        return color
-        #endif
     }
 
     private static func contrastingText(for background: Color) -> Color {
-        #if canImport(UIKit)
         let value = luminance(background)
         return (value + 0.05) / 0.05 >= 1.05 / (value + 0.05) ? .black : .white
-        #else
-        return .black
-        #endif
     }
 
-    #if canImport(UIKit)
     private static func luminance(_ color: Color) -> Double {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        return 0.2126 * linearized(red) + 0.7152 * linearized(green) + 0.0722 * linearized(blue)
-    }
-    #endif
-
-    private static func linearized(_ component: CGFloat) -> Double {
-        let value = Double(component)
-        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        let rgb = color.resolve(in: EnvironmentValues())
+        return Double(0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue)
     }
 
     // MARK: - Helpers
@@ -186,22 +176,16 @@ public enum NumiColor {
     }
 
     private static func mix(base: Color, overlay: Color, amount: Double) -> Color {
-        #if canImport(UIKit)
-        let lhs = UIColor(base)
-        let rhs = UIColor(overlay)
-        var lr: CGFloat = 0, lg: CGFloat = 0, lb: CGFloat = 0, la: CGFloat = 0
-        var rr: CGFloat = 0, rg: CGFloat = 0, rb: CGFloat = 0, ra: CGFloat = 0
-        lhs.getRed(&lr, green: &lg, blue: &lb, alpha: &la)
-        rhs.getRed(&rr, green: &rg, blue: &rb, alpha: &ra)
-        let w = max(0, min(1, amount))
-        return Color(
-            red: lr + (rr - lr) * w,
-            green: lg + (rg - lg) * w,
-            blue: lb + (rb - lb) * w,
-            opacity: la + (ra - la) * w
-        )
-        #else
-        return base
-        #endif
+        // Palette colors are explicit sRGB values, independent of the system appearance.
+        let environment = EnvironmentValues()
+        let lhs = base.resolve(in: environment)
+        let rhs = overlay.resolve(in: environment)
+        let w = Float(max(0, min(1, amount)))
+        return Color(Color.Resolved(
+            red: lhs.red + (rhs.red - lhs.red) * w,
+            green: lhs.green + (rhs.green - lhs.green) * w,
+            blue: lhs.blue + (rhs.blue - lhs.blue) * w,
+            opacity: lhs.opacity + (rhs.opacity - lhs.opacity) * w
+        ))
     }
 }

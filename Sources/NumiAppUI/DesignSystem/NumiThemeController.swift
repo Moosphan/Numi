@@ -68,6 +68,7 @@ public struct NumiThemeScope<Content: View>: View {
     @ObservedObject private var controller = NumiThemeController.shared
     @AppStorage(NumiAppearancePreferences.modeKey, store: NumiAppearancePreferences.store) private var colorSchemeMode: ColorSchemeMode = .system
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     private let theme: NumiTheme
     private let content: () -> Content
@@ -86,6 +87,7 @@ public struct NumiThemeScope<Content: View>: View {
             .toggleStyle(NumiSwitchStyle())
             .font(NumiFont.body)
             .foregroundStyle(NumiColor.textPrimary)
+            .animation(NumiMotion.palette(reduce: reduce), value: theme.id)
             #if DEBUG
             .overlay(alignment: .topLeading) {
                 if ProcessInfo.processInfo.environment["NUMI_UI_TEST_STORE_ID"] != nil {

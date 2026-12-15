@@ -9,11 +9,8 @@ public enum NumiSheetContentMode {
 private enum NumiSheetLayout {
     static let grabberWidth: CGFloat = 36
     static let grabberHeight: CGFloat = 5
-    static let grabberTopPadding: CGFloat = 9
-    static let grabberBottomPadding: CGFloat = 0
     static let toolbarSlotWidth: CGFloat = 60
     static let toolbarHeight: CGFloat = 44
-    static let headerBottomPadding: CGFloat = 10
 }
 
 public struct NumiBottomSheet<Content: View>: View {
@@ -38,8 +35,8 @@ public struct NumiBottomSheet<Content: View>: View {
         showsGrabber: Bool = true,
         contentMode: NumiSheetContentMode = .scroll,
         grabberTopPadding: CGFloat = 9,
-        grabberBottomPadding: CGFloat = 0,
-        headerBottomPadding: CGFloat = 10,
+        grabberBottomPadding: CGFloat = NumiSpacing.s1,
+        headerBottomPadding: CGFloat = NumiSpacing.s2,
         accessibilityPrefix: String? = nil,
         dismissAccessibilitySuffix: String = "close",
         titleAccessibilitySuffix: String = "title",
@@ -149,7 +146,7 @@ private struct NumiSheetScaffold<Content: View>: View {
         VStack(spacing: 0) {
             if showsGrabber {
                 Capsule()
-                    .fill(NumiColor.separator.opacity(0.9))
+                    .fill(NumiColor.paperStroke)
                     .frame(width: NumiSheetLayout.grabberWidth, height: NumiSheetLayout.grabberHeight)
                     .padding(.top, grabberTopPadding)
                     .padding(.bottom, grabberBottomPadding)
@@ -165,10 +162,8 @@ private struct NumiSheetScaffold<Content: View>: View {
                     action: onDismiss
                 )
 
-                Spacer(minLength: NumiSpacing.s2)
-
                 Text(title)
-                    .font(NumiFont.bodyStrong)
+                    .font(NumiFont.rounded(size: 18, weight: .bold))
                     .background(alignment: .bottom) {
                         NumiPaperShape(radius: 3).fill(NumiColor.tabMark).frame(height: 8).padding(.horizontal, -4)
                     }
@@ -177,10 +172,9 @@ private struct NumiSheetScaffold<Content: View>: View {
                     .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .modifier(AccessibilityIDModifier(identifier: titleAccessibilityID))
-
-                Spacer(minLength: NumiSpacing.s2)
 
                 if let confirmTitle, let onConfirm {
                     toolbarButton(
@@ -196,7 +190,7 @@ private struct NumiSheetScaffold<Content: View>: View {
                         .accessibilityHidden(true)
                 }
             }
-            .frame(height: NumiSheetLayout.toolbarHeight, alignment: .center)
+            .frame(minHeight: NumiSheetLayout.toolbarHeight, alignment: .center)
             .padding(.horizontal, NumiSpacing.s4)
             .padding(.bottom, headerBottomPadding)
 
@@ -237,14 +231,15 @@ private struct NumiSheetScaffold<Content: View>: View {
         Button(action: action) {
             Text(title)
                 .font(NumiFont.bodySmall.weight(.semibold))
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(2).minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, 5).frame(minHeight: 34)
                 .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 10))
                 .foregroundStyle(color)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+                .frame(width: NumiSheetLayout.toolbarSlotWidth, alignment: alignment)
+                .frame(minHeight: NumiSheetLayout.toolbarHeight)
+                .contentShape(Rectangle())
         }
-        .frame(width: NumiSheetLayout.toolbarSlotWidth, height: NumiSheetLayout.toolbarHeight)
-        .contentShape(Rectangle())
         .buttonStyle(NumiPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)

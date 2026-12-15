@@ -3,6 +3,8 @@ import NumiCore
 
 /// Wait for dismissal before a confirmed action navigates or opens another panel.
 private struct NumiPrompt: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var presented: Bool
     let title: String
     let message: String?
@@ -22,7 +24,7 @@ private struct NumiPrompt: ViewModifier {
             callback()
         }) {
             ScrollView {
-                VStack(spacing: NumiSpacing.s4) {
+                VStack(spacing: NumiSpacing.s3) {
                     PicnicIcon(name: destructive ? "trash" : "sticker28", size: 40)
                     Text(title)
                         .numiSectionHeading()
@@ -54,8 +56,11 @@ private struct NumiPrompt: ViewModifier {
                 .padding(.bottom, NumiSpacing.s3)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .presentationDetents([.height(alternative == nil ? 340 : 420), .large])
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(alternative == nil ? 340 : 420), .large])
             .presentationDragIndicator(.visible)
+        }
+        .sensoryFeedback(.warning, trigger: presented) { _, opening in
+            destructive && opening && !reduce
         }
     }
 

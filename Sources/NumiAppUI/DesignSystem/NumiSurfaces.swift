@@ -12,7 +12,7 @@ private struct NumiCardSurface: ViewModifier {
             .background(NumiColor.surfaceCard)
             .clipShape(contour)
             .overlay {
-                contour.strokeBorder(NumiColor.textPrimary.opacity(0.14), lineWidth: 1)
+                contour.strokeBorder(NumiColor.paperStroke, lineWidth: 1)
                     .allowsHitTesting(false)
             }
     }
@@ -25,21 +25,21 @@ private struct NumiFieldSurface: ViewModifier {
     let active: Bool
 
     func body(content: Content) -> some View {
-        content
+        let highlighted = enabled && active
+        return content
             .font(NumiFont.body)
-            .foregroundStyle(NumiColor.textPrimary)
+            .foregroundStyle(enabled ? NumiColor.textPrimary : NumiColor.textTertiary)
             .frame(minHeight: 44)
             .background {
                 let outline = NumiPaperShape(radius: NumiRadius.field)
-                outline.fill(NumiColor.surfaceCardSubtle)
+                outline.fill(enabled ? NumiColor.surfaceCardSubtle : NumiColor.surfacePage)
                     .overlay {
-                        outline.strokeBorder(active ? NumiColor.accentDeep : NumiColor.textPrimary.opacity(0.16),
-                                             lineWidth: active ? 2 : 1)
+                        outline.strokeBorder(highlighted ? NumiColor.accentDeep : NumiColor.paperStroke,
+                                             lineWidth: highlighted ? 2 : 1)
                     }
                     .allowsHitTesting(false)
             }
-            .opacity(enabled ? 1 : 0.55)
-            .animation(NumiMotion.feedback(reduce: reduce), value: active)
+            .animation(NumiMotion.press(reduce: reduce), value: highlighted)
     }
 }
 
@@ -77,17 +77,19 @@ struct NumiForm<Content: View>: View {
 
 struct NumiSectionHeading: ViewModifier {
     @ObservedObject private var theme = NumiThemeController.shared
+    @ScaledMetric(relativeTo: .headline) private var markWidth: CGFloat = 48
 
     func body(content: Content) -> some View {
         content
-            .font(NumiFont.rounded(size: 17, weight: .bold))
+            .font(NumiFont.rounded(size: 18, weight: .bold))
             .foregroundStyle(NumiColor.textPrimary)
             .background(alignment: .bottomLeading) {
                 NumiPaperShape(radius: 3).fill(NumiColor.tabMark)
-                    .frame(maxWidth: 46).frame(height: 7)
-                    .offset(x: -1, y: -1)
+                    .frame(maxWidth: markWidth).frame(height: 7)
+                    .offset(x: -1)
                     .accessibilityHidden(true)
             }
+            .padding(.vertical, 2)
             .accessibilityAddTraits(.isHeader)
     }
 }

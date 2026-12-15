@@ -24,7 +24,7 @@ public struct NumiFloatingActionButton: View {
                     .background(NumiPaper(fill: NumiColor.tabMark))
             }
         }
-        .buttonStyle(NumiPressStyle(scale: 0.88))
+        .buttonStyle(NumiPressStyle(scale: 0.88, orange: systemImage == "pencil"))
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
             (quickAction ?? action)()
         })

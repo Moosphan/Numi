@@ -55,10 +55,11 @@ public struct NumiBottomNavigationBar: View {
                 tab(item)
             }
         }
-        .padding(5)
-        .background(NumiPaper(fill: NumiColor.surfacePage, radius: 17))
-        .padding(.horizontal, 12).padding(.bottom, 6)
-        .animation(NumiMotion.feedback(reduce: reduce), value: selectedID)
+        .padding(NumiSpacing.s1)
+        .background(NumiPaper(fill: NumiColor.surfaceCard, radius: NumiRadius.xl))
+        .padding(.horizontal, NumiSpacing.s3).padding(.bottom, NumiSpacing.s2)
+        .animation(NumiMotion.tab(reduce: reduce), value: selectedID)
+        .sensoryFeedback(.selection, trigger: selectedID) { _, _ in !reduce }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tab.rail")
     }
@@ -66,7 +67,7 @@ public struct NumiBottomNavigationBar: View {
     private func tab(_ item: Item) -> some View {
         let active = selectedID == item.id
         return Button { onSelect(item.id) } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: NumiChromeMetrics.tabBarLabelSpacing) {
                 if let asset = art[item.id] {
                     PicnicIcon(name: asset, size: 27)
                         .saturation(active ? 1 : 0.35)
@@ -74,11 +75,11 @@ public struct NumiBottomNavigationBar: View {
                 } else {
                     Image(systemName: item.systemImage)
                 }
-                Text(item.title).font(NumiFont.rounded(size: 11, weight: active ? .bold : .medium))
-                    .lineLimit(1).minimumScaleFactor(0.64)
+                Text(item.title).font(NumiFont.rounded(size: 12, weight: active ? .bold : .medium))
+                    .lineLimit(1).minimumScaleFactor(0.68)
             }
             .foregroundStyle(active ? NumiColor.textPrimary : NumiColor.textSecondary)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: 54)
             .contentShape(Rectangle())
             .background {
                 if active {

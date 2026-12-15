@@ -123,14 +123,34 @@ struct NumiPaper: View {
     var body: some View {
         let shape = NumiPaperShape(radius: radius)
         shape.fill(fill ?? NumiColor.surfaceCard)
-            .overlay(shape.strokeBorder(NumiColor.textPrimary.opacity(strong ? 0.52 : 0.19), lineWidth: strong ? 1.5 : 1))
+            .overlay(shape.strokeBorder(strong ? NumiColor.strongStroke : NumiColor.paperStroke, lineWidth: strong ? 1.5 : 1))
             .allowsHitTesting(false)
     }
 }
 
 public enum NumiMotion {
+    public static func press(reduce: Bool) -> Animation? {
+        reduce ? nil : .easeOut(duration: 0.15)
+    }
+
+    public static func tab(reduce: Bool) -> Animation? {
+        reduce ? nil : .easeInOut(duration: 0.22)
+    }
+
+    public static func orange(reduce: Bool) -> Animation? {
+        reduce ? nil : .spring(duration: 0.25, bounce: 0.26)
+    }
+
+    public static func panel(reduce: Bool) -> Animation? {
+        reduce ? nil : .easeInOut(duration: 0.28)
+    }
+
+    public static func palette(reduce: Bool) -> Animation? {
+        reduce ? nil : .easeInOut(duration: 0.30)
+    }
+
     public static func feedback(reduce: Bool) -> Animation? {
-        reduce ? nil : .spring(response: 0.28, dampingFraction: 0.8)
+        panel(reduce: reduce)
     }
 }
 
@@ -138,11 +158,13 @@ struct NumiPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.isEnabled) private var enabled
     var scale: CGFloat = 0.97
+    var orange = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(enabled ? (configuration.isPressed ? 0.77 : 1) : 0.48)
+            .opacity(enabled ? (configuration.isPressed ? 0.80 : 1) : 0.72)
             .scaleEffect(configuration.isPressed && !reduce ? scale : 1)
-            .animation(NumiMotion.feedback(reduce: reduce), value: configuration.isPressed)
+            .animation(orange ? NumiMotion.orange(reduce: reduce) : NumiMotion.press(reduce: reduce),
+                       value: configuration.isPressed)
     }
 }
 
@@ -153,19 +175,34 @@ struct NumiActionStyle: ButtonStyle {
     var primary = true
     var icon: String? = nil
     var destructive = false
+
+    private var foreground: Color {
+        guard enabled else { return NumiColor.textTertiary }
+        if destructive { return NumiColor.negativeText }
+        return primary ? NumiColor.onControlFillStrong : NumiColor.textPrimary
+    }
+
+    private var fill: Color {
+        guard enabled else { return NumiColor.surfaceCardSubtle }
+        if destructive { return NumiColor.negativeBackground }
+        return primary ? NumiColor.controlFillStrong : NumiColor.surfaceCard
+    }
+
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            if let icon { PicnicIcon(name: icon, size: 22) }
+        HStack(spacing: NumiSpacing.s2) {
+            if let icon { PicnicIcon(name: icon, size: 22).opacity(enabled ? 1 : 0.6) }
             configuration.label
         }
         .font(NumiFont.bodyStrong).lineLimit(2).minimumScaleFactor(0.8)
-        .foregroundStyle(destructive ? NumiColor.negativeText : (primary ? NumiColor.onControlFillStrong : NumiColor.textPrimary))
-        .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 50)
-        .background(NumiPaper(fill: destructive ? NumiColor.negativeBackground : (primary ? NumiColor.controlFillStrong : NumiColor.surfaceCard), radius: 15, strong: true))
+        .foregroundStyle(foreground)
+        .padding(.horizontal, NumiSpacing.s3)
+        .padding(.vertical, NumiSpacing.s2)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .background(NumiPaper(fill: fill, radius: NumiRadius.xl, strong: enabled))
         .contentShape(Rectangle())
-        .opacity(enabled ? (configuration.isPressed ? 0.82 : 1) : 0.48)
-        .scaleEffect(configuration.isPressed && !reduce ? 0.95 : 1)
-        .animation(NumiMotion.feedback(reduce: reduce), value: configuration.isPressed)
+        .opacity(configuration.isPressed ? 0.82 : 1)
+        .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
+        .animation(NumiMotion.press(reduce: reduce), value: configuration.isPressed)
     }
 }
 
@@ -205,7 +242,8 @@ struct NumiTabs<Value: Hashable>: View {
         }
         .padding(.horizontal, 4)
         .background(NumiPaper(radius: NumiRadius.rail))
-        .animation(NumiMotion.feedback(reduce: reduce), value: selection)
+        .animation(NumiMotion.tab(reduce: reduce), value: selection)
+        .sensoryFeedback(.selection, trigger: selection) { _, _ in !reduce }
     }
 }
 
@@ -217,11 +255,11 @@ struct NumiCheck: View {
             NumiPaper(fill: selected ? NumiColor.controlFillStrong : NumiColor.surfaceCard, radius: 8)
             if selected {
                 PicnicIcon(name: "check", size: 18).foregroundStyle(NumiColor.onControlFillStrong)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(reduce ? .identity : .scale.combined(with: .opacity))
             }
         }
         .frame(width: 24, height: 24)
-        .animation(NumiMotion.feedback(reduce: reduce), value: selected)
+        .animation(NumiMotion.press(reduce: reduce), value: selected)
         .accessibilityHidden(true)
     }
 }
@@ -244,11 +282,12 @@ struct NumiSwitchStyle: ToggleStyle {
                         .padding(.horizontal, 3)
                 }
                 .frame(width: 55, height: 32)
-                .animation(NumiMotion.feedback(reduce: reduce), value: configuration.isOn)
+                .animation(NumiMotion.tab(reduce: reduce), value: configuration.isOn)
             }
             .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(NumiPressStyle())
+        .sensoryFeedback(.selection, trigger: configuration.isOn) { _, _ in !reduce }
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
