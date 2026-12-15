@@ -62,6 +62,52 @@ final class NumiUITests: XCTestCase {
     }
 
     @MainActor
+    func testWidgetYesterdayAndWeekThroughYesterday() {
+        let app = launchApp(seedProfile: "screenshot_showcase", arguments: [
+            "-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO", "-widget.showAmounts", "YES"
+        ])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        for (path, expected) in [("yesterday", "¥76.50"), ("previousweek", "¥1,638.50")] {
+            XCUIDevice.shared.system.open(URL(string: "numi://\(path)")!)
+            let total = app.staticTexts["search.total.expense"]
+            XCTAssertTrue(total.waitForExistence(timeout: 8))
+            XCTAssertEqual(total.label, expected)
+            XCTAssertTrue(app.buttons["search.remove.date"].exists)
+            XCTAssertTrue(app.buttons["search.remove.type"].exists)
+            XCTAssertFalse(app.staticTexts["search.total.income"].exists)
+            saveScreenshot(named: "widget-" + path)
+            app.buttons["action.closeTransactionSearch"].tap()
+        }
+    }
+
+    @MainActor
+    func testWidgetRefreshKeepsPageAndOpensNoDraft() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-widget.showAmounts", "YES"])
+        app.buttons["tab.settings"].tap()
+        let page = app.scrollViews["scroll.settingsHome"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        XCUIDevice.shared.system.open(URL(string: "numi://refresh")!)
+        XCTAssertTrue(app.staticTexts["已请求刷新桌面小组件"].waitForExistence(timeout: 5))
+        XCTAssertTrue(page.isHittable)
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+    }
+
+    @MainActor
+    func testWidgetRefreshWaitsForUnlock() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES", "-app.privacy.lockMethod", "passcode",
+                                        "-app.privacy.passcode", "456123"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCUIDevice.shared.system.open(URL(string: "numi://refresh")!)
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
+        let message = app.staticTexts["已请求刷新桌面小组件"]
+        XCTAssertFalse(message.exists)
+        app.buttons["密码解锁"].tap()
+        for digit in "456123" { app.buttons[String(digit)].tap() }
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].isHittable)
+    }
+
+    @MainActor
     func testHiddenSpendingDoesNotRevealTopCategoryOrTotals() {
         let app = launchApp(seedProfile: "screenshot_showcase", arguments: [
             "-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "YES", "-widget.showAmounts", "YES"

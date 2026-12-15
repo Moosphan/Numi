@@ -127,13 +127,18 @@ public struct TransactionSearchFilter: Equatable, Sendable {
 public extension WidgetDestination {
     func spendingFilter(now: Date = Date(), calendar: Calendar = .current) -> TransactionSearchFilter? {
         let period: TransactionSearchFilter.Period
+        let reference: Date
         switch self {
-        case .today: period = .today
-        case .week, .category: period = .week
-        case .month: period = .month
+        case .yesterday, .throughYesterday:
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) else { return nil }
+            reference = previous
+            period = self == .yesterday ? .today : .week
+        case .today: period = .today; reference = now
+        case .week, .category: period = .week; reference = now
+        case .month: period = .month; reference = now
         default: return nil
         }
-        guard let interval = period.interval(now: now, calendar: calendar) else { return nil }
+        guard let interval = period.interval(now: reference, calendar: calendar) else { return nil }
         var filter = TransactionSearchFilter(type: .expense, dateInterval: interval)
         filter.netSpendingThrough = now
         return filter

@@ -240,6 +240,31 @@ extension TransactionSearchFilterTests {
         }
     }
 
+    func testHistoricalWidgetFiltersRespectMidnightAndRefundsAcrossDST() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        for (month, day, hours) in [(3, 9, 23), (11, 2, 25), (1, 1, 24)] {
+            let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12)))
+            let midnight = calendar.startOfDay(for: now)
+            for (route, extra) in [(WidgetDestination.yesterday, 0), (.throughYesterday, 6)] {
+                let filter = try XCTUnwrap(route.spendingFilter(now: now, calendar: calendar))
+                let range = try XCTUnwrap(filter.dateInterval)
+                XCTAssertEqual(range.end, midnight)
+                XCTAssertEqual(range.duration, TimeInterval((hours + extra * 24) * 3600))
+                let cash = Money(minorUnits: 800, currencyCode: "CNY")
+                let row = Transaction(type: .expense, amount: cash, occurredAt: range.start)
+                XCTAssertTrue(filter.accepts(row, hideAmounts: false))
+                XCTAssertTrue(filter.accepts(Transaction(type: .income, amount: cash, occurredAt: midnight.addingTimeInterval(-1),
+                                                         refundOfTransactionID: row.id), hideAmounts: false))
+                for excluded in [range.start.addingTimeInterval(-1), midnight, now] {
+                    XCTAssertFalse(filter.accepts(Transaction(type: .expense, amount: cash, occurredAt: excluded), hideAmounts: false))
+                }
+                XCTAssertFalse(filter.accepts(Transaction(type: .transfer, amount: cash, occurredAt: range.start), hideAmounts: false))
+            }
+        }
+        XCTAssertNil(WidgetDestination.refresh.spendingFilter())
+    }
+
     func testWidgetLinksAreLimitedToKnownDestinations() {
         for link in WidgetDestination.allCases {
             XCTAssertEqual(WidgetDestination(url: link.url), link)

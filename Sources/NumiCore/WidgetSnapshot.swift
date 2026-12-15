@@ -92,7 +92,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 
 /// Links carry no account identifiers, amounts or user-entered names.
 public enum WidgetDestination: String, CaseIterable, Sendable {
-    case quick, templates, today, week, month, budget, upcoming, category
+    case quick, templates, today, week, month, budget, upcoming, category, yesterday, refresh
+    case throughYesterday = "previousweek"
 
     public var url: URL { URL(string: "numi://" + rawValue)! }
 

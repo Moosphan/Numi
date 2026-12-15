@@ -302,6 +302,7 @@ struct RootShellView: View {
         pagesWithNavigation
         .onChange(of: reminderRevision) { _, _ in refreshPlanReminders() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshWidget()
             BackupReminderCenter.shared.refresh()
             refreshPlanReminders(force: true)
         }
@@ -1444,12 +1445,13 @@ struct RootShellView: View {
         "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(isAmountDisplayHidden)-\(NumiLocalized.currentLocale.identifier)"
     }
 
-    private func refreshWidget() {
-        guard let url = WidgetSnapshot.file else { return }
+    @discardableResult
+    private func refreshWidget(force: Bool = false) -> Bool {
+        guard let url = WidgetSnapshot.file else { return false }
         let now = Date(), locale = NumiLocalized.currentLocale
         let day = calendar.startOfDay(for: now)
         var snapshot = WidgetSnapshot(day: day, locale: locale.identifier, metrics: nil)
-        if showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger,
+        if initializationError == nil, showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger,
            let month = calendar.dateInterval(of: .month, for: day),
            let comparisonStart = calendar.date(byAdding: .day, value: -13, to: day) {
             let budget = store.budgetSettings.first {
@@ -1469,11 +1471,15 @@ struct RootShellView: View {
             legacy?.removeObject(forKey: key)
         }
         do {
-            guard try snapshot.publish(to: url) else { return }
+            if try snapshot.publish(to: url) || force {
+                WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
+            }
+            return initializationError == nil
         } catch {
             try? FileManager.default.removeItem(at: url)
+            WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
+            return false
         }
-        WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
     }
 
     // A reminder must never replace an in-progress record, edit sheet or system presentation.
@@ -1550,17 +1556,20 @@ struct RootShellView: View {
 
     private func finishWidgetRoute() {
         guard let route = widgetRoute, !isLocked, !isBlurred, !isAddingRecord else { return }
-        if isTransactionSearchPresented {
+        if route != .refresh && isTransactionSearchPresented {
             isTransactionSearchPresented = false
             return
         }
         widgetRoute = nil
         switch route {
+        case .refresh:
+            let success = refreshWidget(force: true)
+            showToast(NumiLocalized.string(success ? "nm.widget.requested" : "nm.widget.failed"), isError: !success)
         case .quick, .templates:
             openTemplates = route == .templates
             entryDraft = nil
             isAddingRecord = true
-        case .today, .week, .month, .category:
+        case .today, .week, .month, .category, .yesterday, .throughYesterday:
             let now = Date()
             guard var filter = route.spendingFilter(now: now, calendar: calendar) else { return }
             if route == .category, showWidgetAmounts, !isAmountDisplayHidden, !isLockEnabled,
