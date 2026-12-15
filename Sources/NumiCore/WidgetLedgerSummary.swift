@@ -63,7 +63,8 @@ extension WidgetSnapshot {
             metrics.leadingCategory = category.localizedDisplayName
             metrics.leadingAmount = display(item.amount)
         }
-        return Self(day: start, locale: locale.identifier, metrics: metrics)
+        return Self(day: start, locale: locale.identifier, metrics: metrics,
+                    capturedAt: calendar.dateInterval(of: .minute, for: now)?.start ?? now)
     }
 
     /// Input is limited to the active ledger and the selected seven calendar days.
