@@ -73,7 +73,7 @@ public struct NumiAmountKeypad: View {
         if key == "delete.left" {
             PicnicIcon(name: "erase", size: 28)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(Image(systemName: "delete.left")))
+                .accessibilityLabel(NumiLocalized.string("common.delete"))
         } else if key == resolvedDateShortcutTitle {
             HStack(spacing: 3) {
                 Text(key)

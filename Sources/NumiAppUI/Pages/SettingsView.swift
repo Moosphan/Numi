@@ -570,8 +570,7 @@ public struct SettingsView: View {
 
     private var privacyLockRow: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: "faceid")
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
+            NumiSymbol(systemName: LAContext.numiBiometricSymbol, size: 23)
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -606,7 +605,6 @@ public struct SettingsView: View {
         } label: {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "lock.shield", size: 22)
-                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -623,7 +621,6 @@ public struct SettingsView: View {
                     .foregroundStyle(NumiColor.textTertiary)
 
                 NumiSymbol(systemName: "chevron.right", size: 16)
-                    .font(NumiFont.rounded(size: 13, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -654,8 +651,7 @@ public struct SettingsView: View {
             showPasscodeSetup = true
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: "key")
-                    .font(NumiFont.rounded(size: 17, weight: .semibold))
+                NumiSymbol(systemName: "key", size: 23)
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -668,7 +664,6 @@ public struct SettingsView: View {
                 Spacer(minLength: NumiSpacing.s3)
 
                 NumiSymbol(systemName: "chevron.right", size: 16)
-                    .font(NumiFont.rounded(size: 13, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -682,7 +677,6 @@ public struct SettingsView: View {
     private var autoBlurRow: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "eye.slash", size: 22)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -709,7 +703,6 @@ public struct SettingsView: View {
     private var hiddenAmountRow: some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "eye.slash.circle", size: 22)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -745,7 +738,7 @@ public struct SettingsView: View {
             options: [
                 NumiOptionItem(
                     id: "biometric",
-                    icon: "faceid",
+                    icon: LAContext.numiBiometricSymbol,
                     title: NumiLocalized.string( "setting.lock.biometric"),
                     subtitle: isBiometricAvailable ? NumiLocalized.string( "setting.lock.biometric.desc") : NumiLocalized.string( "setting.lock.biometric.unavailable"),
                     isDisabled: !isBiometricAvailable
@@ -809,7 +802,6 @@ public struct SettingsView: View {
     private func settingsRow(_ title: String, icon: String, trailingText: String? = nil) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: icon, size: 28)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -828,7 +820,6 @@ public struct SettingsView: View {
             }
 
             NumiSymbol(systemName: "chevron.right", size: 16)
-                .font(NumiFont.rounded(size: 13, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -848,7 +839,6 @@ public struct SettingsView: View {
         VStack(spacing: 0) {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: icon, size: 28)
-                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -873,7 +863,7 @@ public struct SettingsView: View {
                             selection.wrappedValue = days
                         } label: {
                             if selection.wrappedValue == days {
-                                Label(reminderLeadTimeText(days), systemImage: "checkmark")
+                                Label(reminderLeadTimeText(days), picnicSymbol: "checkmark")
                             } else {
                                 Text(reminderLeadTimeText(days))
                             }
@@ -884,7 +874,6 @@ public struct SettingsView: View {
                         Text(reminderLeadTimeText(selection.wrappedValue))
                             .font(NumiFont.rounded(size: 13, weight: .bold))
                         NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                            .font(NumiFont.rounded(size: 10, weight: .bold))
                     }
                     .foregroundStyle(NumiColor.accentDeep)
                     .padding(.horizontal, 10)
@@ -1030,7 +1019,7 @@ public struct SettingsView: View {
                     // Test result
                     if let testResult {
                         HStack(spacing: NumiSpacing.s2) {
-                            Image(systemName: testResult.isSuccess ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            NumiSymbol(systemName: testResult.isSuccess ? "checkmark.circle.fill" : "xmark.circle.fill", size: 21)
                                 .foregroundStyle(testResult.isSuccess ? NumiColor.positiveText : NumiColor.negativeText)
                             Text(testResult.isSuccess ? NumiLocalized.string("setting.ai.test.success") : testResult.message)
                                 .font(NumiFont.footnote)

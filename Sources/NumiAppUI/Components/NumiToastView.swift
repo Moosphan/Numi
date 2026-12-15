@@ -13,7 +13,7 @@ public struct NumiToastView: View {
     public var body: some View {
         HStack(spacing: NumiSpacing.s2) {
             if isError {
-                Image(systemName: "exclamationmark.triangle.fill")
+                NumiSymbol(systemName: "exclamationmark.triangle.fill", size: 21)
                     .foregroundStyle(NumiColor.negativeText)
             } else {
                 PicnicIcon(name: "check", size: 18)

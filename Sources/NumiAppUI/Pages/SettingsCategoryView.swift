@@ -74,7 +74,6 @@ public struct SettingsCategoryCard: View {
             Spacer(minLength: 0)
 
             NumiSymbol(systemName: "chevron.right", size: 16)
-                .font(NumiFont.rounded(size: 13, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)

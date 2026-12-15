@@ -40,13 +40,12 @@ public struct NumiDatePickerRow: View {
             Button {
                 isCustomDatePresented = true
             } label: {
-                Label(NumiLocalized.string("addRecordFlow.datePicker.title"), systemImage: "calendar")
+                Label(NumiLocalized.string("addRecordFlow.datePicker.title"), picnicSymbol: "calendar")
             }
             .accessibilityIdentifier("dateShortcut.custom")
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: "calendar")
-                    .font(NumiFont.rounded(size: 16, weight: .semibold))
+                NumiSymbol(systemName: "calendar", size: 22)
                     .foregroundStyle(NumiColor.textTertiary)
                     .frame(width: 24)
                 Text(title ?? NumiLocalized.string("record.date"))
@@ -58,7 +57,6 @@ public struct NumiDatePickerRow: View {
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
                 NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -117,7 +115,7 @@ public struct NumiDatePickerRow: View {
         Button {
             selectedDate = date(dayOffset: dayOffset)
         } label: {
-            Label(title, systemImage: dayOffset == 0 ? "calendar.badge.clock" : "calendar")
+            Label(title, picnicSymbol: dayOffset == 0 ? "calendar.badge.clock" : "calendar")
         }
         .accessibilityIdentifier("dateShortcut.\(accessibilityKey)")
     }

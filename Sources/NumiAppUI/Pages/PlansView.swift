@@ -222,17 +222,17 @@ public struct PlansView: View {
                     Button {
                         startAddingAdvancedBudget()
                     } label: {
-                        Label(NumiLocalized.string("budget.add.advanced"), systemImage: "chart.bar.doc.horizontal")
+                        Label(NumiLocalized.string("budget.add.advanced"), picnicSymbol: "chart.bar.doc.horizontal")
                     }
                     Button {
                         startAddingSubscription()
                     } label: {
-                        Label(NumiLocalized.string("subscription.add"), systemImage: "repeat")
+                        Label(NumiLocalized.string("subscription.add"), picnicSymbol: "repeat")
                     }
                     Button {
                         startAddingInstallment()
                     } label: {
-                        Label(NumiLocalized.string("installment.add"), systemImage: "creditcard")
+                        Label(NumiLocalized.string("installment.add"), picnicSymbol: "creditcard")
                     }
                 } label: {
                     NumiSymbol(systemName: "plus", size: 23)
@@ -358,14 +358,14 @@ public struct PlansView: View {
                     NumiTabs(selection: $nextWeekOnly, values: [true, false], prefix: "forecast.week.") { week in
                         NumiLocalized.string("pace.days", week ? 7 : forecastHorizon.rawValue)
                     }
-                    Label(NumiLocalized.string("plans.forecast.total", defaultCurrencyCode), systemImage: "calendar.badge.clock")
+                    Label(NumiLocalized.string("plans.forecast.total", defaultCurrencyCode), picnicSymbol: "calendar.badge.clock")
                         .font(NumiFont.caption)
                         .foregroundStyle(NumiColor.textSecondary)
                     Text(forecast.total.map { privacyAmountDisplayPolicy.display($0) } ?? (privacyAmountDisplayPolicy.isHidden ? PrivacyAmountDisplayPolicy.placeholder : "—"))
                         .font(NumiFont.title)
                         .foregroundStyle(NumiColor.textPrimary)
                     if forecast.excludedCurrencyItemCount > 0 && !forecast.items.isEmpty {
-                        Label(NumiLocalized.string("plans.forecast.excluded", Int64(forecast.excludedCurrencyItemCount)), systemImage: "exclamationmark.triangle.fill")
+                        Label(NumiLocalized.string("plans.forecast.excluded", Int64(forecast.excludedCurrencyItemCount)), picnicSymbol: "exclamationmark.triangle.fill")
                             .font(NumiFont.caption)
                             .foregroundStyle(NumiColor.negativeText)
                     }
@@ -392,7 +392,6 @@ public struct PlansView: View {
                         ForEach(forecast.items.prefix(nextWeekOnly ? forecast.items.count : 3)) { item in
                             HStack(spacing: NumiSpacing.s2) {
                                 NumiSymbol(systemName: item.kind == .subscription ? "repeat" : "creditcard", size: 22)
-                                    .font(NumiFont.rounded(size: 13, weight: .semibold))
                                     .foregroundStyle(NumiColor.accentDeep)
                                     .frame(width: 22)
                                 Text(item.title)
@@ -441,7 +440,6 @@ public struct PlansView: View {
                         }
                         Spacer()
                         NumiSymbol(systemName: "lock.fill", size: 22)
-                            .font(NumiFont.rounded(size: 13, weight: .semibold))
                             .foregroundStyle(NumiColor.textTertiary)
                     }
                     .padding(NumiSpacing.s4)
@@ -529,13 +527,13 @@ public struct PlansView: View {
             Button {
                 selectedSubscription = sub
             } label: {
-                Label(NumiLocalized.string("subscription.detail"), systemImage: "info.circle")
+                Label(NumiLocalized.string("subscription.detail"), picnicSymbol: "info.circle")
             }
 
             Button {
                 editingSubscription = sub
             } label: {
-                Label(NumiLocalized.string("common.edit"), systemImage: "square.and.pencil")
+                Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
             }
 
             Button {
@@ -545,7 +543,7 @@ public struct PlansView: View {
             } label: {
                 Label(
                     sub.isEnabled ? "subscription.pause" : "subscription.resume",
-                    systemImage: sub.isEnabled ? "pause.circle" : "play.circle"
+                    picnicSymbol: sub.isEnabled ? "pause.circle" : "play.circle"
                 )
             }
 
@@ -554,20 +552,20 @@ public struct PlansView: View {
                     Button {
                         onRecordSubscriptionBilling(sub.id)
                     } label: {
-                        Label(NumiLocalized.string("subscription.record.billing"), systemImage: "checkmark.circle")
+                        Label(NumiLocalized.string("subscription.record.billing"), picnicSymbol: "checkmark.circle")
                     }
                 }
 
                 Button {
                     onEnableSubscriptionReminder(sub.id)
                 } label: {
-                    Label(NumiLocalized.string("subscription.reminder.enable"), systemImage: "bell.badge")
+                    Label(NumiLocalized.string("subscription.reminder.enable"), picnicSymbol: "bell.badge")
                 }
 
                 Button {
                     pendingSkipSubscription = sub
                 } label: {
-                    Label(NumiLocalized.string("subscription.skip.next"), systemImage: "forward.end")
+                    Label(NumiLocalized.string("subscription.skip.next"), picnicSymbol: "forward.end")
                 }
             }
 
@@ -576,7 +574,7 @@ public struct PlansView: View {
                 UIPasteboard.general.string = shareText(sub)
 #endif
             } label: {
-                Label(NumiLocalized.string("common.share"), systemImage: "square.and.arrow.up")
+                Label(NumiLocalized.string("common.share"), picnicSymbol: "square.and.arrow.up")
             }
 
             Divider()
@@ -584,7 +582,7 @@ public struct PlansView: View {
             Button(role: .destructive) {
                 pendingDeleteSubscription = sub
             } label: {
-                Label(NumiLocalized.string("common.delete"), systemImage: "trash")
+                Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
             }
         }
         .numiPrompt(
@@ -684,20 +682,20 @@ public struct PlansView: View {
             Button {
                 selectedInstallmentPlan = plan
             } label: {
-                Label(NumiLocalized.string("subscription.detail"), systemImage: "info.circle")
+                Label(NumiLocalized.string("subscription.detail"), picnicSymbol: "info.circle")
             }
 
             Button {
                 editingInstallment = plan
             } label: {
-                Label(NumiLocalized.string("common.edit"), systemImage: "square.and.pencil")
+                Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
             }
 
             if periods.contains(where: { $0.planID == plan.id && !$0.isPaid && !$0.isSkipped }) {
                 Button {
                     onEnableInstallmentReminder(plan.id)
                 } label: {
-                    Label(NumiLocalized.string("installment.reminder.enable"), systemImage: "bell.badge")
+                    Label(NumiLocalized.string("installment.reminder.enable"), picnicSymbol: "bell.badge")
                 }
             }
 
@@ -706,7 +704,7 @@ public struct PlansView: View {
                 UIPasteboard.general.string = shareText(plan)
 #endif
             } label: {
-                Label(NumiLocalized.string("common.share"), systemImage: "square.and.arrow.up")
+                Label(NumiLocalized.string("common.share"), picnicSymbol: "square.and.arrow.up")
             }
 
             Divider()
@@ -714,7 +712,7 @@ public struct PlansView: View {
             Button(role: .destructive) {
                 pendingDeleteInstallment = plan
             } label: {
-                Label(NumiLocalized.string("common.delete"), systemImage: "trash")
+                Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
             }
         }
         .numiPrompt(
@@ -835,7 +833,6 @@ private struct PlanSymbolBadge: View {
 
     var body: some View {
         NumiSymbol(systemName: iconName, size: size * 0.8)
-            .font(NumiFont.rounded(size: 16, weight: .semibold))
             .foregroundStyle(tint)
             .symbolRenderingMode(.monochrome)
             .frame(width: size, height: size)
@@ -861,7 +858,7 @@ private struct BudgetProgressCard: View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             topRow
             if model.unavailable {
-                Label(NumiLocalized.string("currency.summary.unavailable"), systemImage: "exclamationmark.triangle")
+                Label(NumiLocalized.string("currency.summary.unavailable"), picnicSymbol: "exclamationmark.triangle")
                     .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
             } else {
                 budgetContent
@@ -923,7 +920,6 @@ private struct BudgetProgressCard: View {
                 onEdit()
             } label: {
                 NumiSymbol(systemName: "slider.horizontal.3", size: 23)
-                    .font(NumiFont.rounded(size: 15, weight: .semibold))
                     .foregroundStyle(NumiColor.textPrimary)
                     .frame(width: 44, height: 44)
                     .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: NumiRadius.rail))
@@ -971,7 +967,7 @@ private struct BudgetProgressCard: View {
                             "budget.rollover.carried",
                             privacyAmountDisplayPolicy.display(model.carriedOverAmount)
                         ),
-                        systemImage: "arrow.turn.down.right"
+                        picnicSymbol: "arrow.turn.down.right"
                     )
                     .font(NumiFont.caption)
                     .foregroundStyle(NumiColor.accentDeep)
@@ -1328,7 +1324,7 @@ private struct BudgetFormView: View {
                         set: { setRollover($0) }
                     )) {
                         HStack(spacing: NumiSpacing.s3) {
-                            Image(systemName: "arrow.turn.down.right")
+                            NumiSymbol(systemName: "arrow.turn.down.right", size: 21)
                                 .foregroundStyle(NumiColor.accentDeep)
                                 .frame(width: 24)
                             VStack(alignment: .leading, spacing: 2) {
@@ -1954,7 +1950,6 @@ private struct SubscriptionDetailView: View {
                         onEdit()
                     } label: {
                         NumiSymbol(systemName: "square.and.pencil", size: 22)
-                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -1963,7 +1958,6 @@ private struct SubscriptionDetailView: View {
 
                     ShareLink(item: shareText) {
                         NumiSymbol(systemName: "square.and.arrow.up", size: 22)
-                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -2123,7 +2117,6 @@ private struct InstallmentDetailView: View {
                                         editingPeriod = period
                                     } label: {
                                         NumiSymbol(systemName: "calendar.badge.clock", size: 22)
-                                            .font(NumiFont.rounded(size: 17, weight: .semibold))
                                             .foregroundStyle(NumiColor.textSecondary)
                                             .frame(width: 44, height: 44)
                                     }
@@ -2134,8 +2127,7 @@ private struct InstallmentDetailView: View {
                                     Button {
                                         recordingPeriod = period
                                     } label: {
-                                        Image(systemName: "checkmark.circle")
-                                            .font(NumiFont.rounded(size: 18, weight: .semibold))
+                                        NumiSymbol(systemName: "checkmark.circle", size: 21)
                                             .foregroundStyle(NumiColor.accentDeep)
                                             .frame(width: 44, height: 44)
                                     }
@@ -2146,8 +2138,7 @@ private struct InstallmentDetailView: View {
                                     Button {
                                         onSkipPeriod(period)
                                     } label: {
-                                        Image(systemName: "minus.circle")
-                                            .font(NumiFont.rounded(size: 18, weight: .semibold))
+                                        NumiSymbol(systemName: "minus.circle", size: 21)
                                             .foregroundStyle(NumiColor.textSecondary)
                                             .frame(width: 44, height: 44)
                                     }
@@ -2172,7 +2163,7 @@ private struct InstallmentDetailView: View {
                         showSettleConfirm = true
                     } label: {
                         HStack {
-                            Image(systemName: "checkmark.seal")
+                            NumiSymbol(systemName: "checkmark.seal", size: 21)
                             Text(NumiLocalized.string("installment.settle"))
                             Spacer()
                         }
@@ -2244,15 +2235,15 @@ private struct InstallmentDetailView: View {
                         onEdit()
                     } label: {
                         NumiSymbol(systemName: "square.and.pencil", size: 22)
-                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                     }
+                    .accessibilityLabel(NumiLocalized.string("common.edit"))
 
                     ShareLink(item: shareText) {
                         NumiSymbol(systemName: "square.and.arrow.up", size: 22)
-                            .font(NumiFont.rounded(size: 15, weight: .semibold))
                             .foregroundStyle(NumiColor.accentDeep)
                     }
+                    .accessibilityLabel(NumiLocalized.string("common.share"))
                 }
             }
         }

@@ -147,14 +147,14 @@ public struct CategoryManagementView: View {
                 onVisibilityChange(category, nextHidden)
             } label: {
                 Label(isCategoryHidden(category.id) ? NumiLocalized.string( "category.show") : NumiLocalized.string( "category.hide"),
-                      systemImage: isCategoryHidden(category.id) ? "eye" : "eye.slash")
+                      picnicSymbol: isCategoryHidden(category.id) ? "eye" : "eye.slash")
             }
 
             if onCategoryDelete != nil {
                 Button(role: .destructive) {
                     onCategoryDelete?(category)
                 } label: {
-                    Label(NumiLocalized.string("common.delete"), systemImage: "trash")
+                    Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
                 }
             }
         }
@@ -180,15 +180,17 @@ private struct AddCategorySheet: View {
     let onCreate: (String, String) -> Void
 
     @State private var name = ""
-    @State private var selectedIcon = "money"
-    @State private var selectedCategory = Self.allCategoryKey
+    @State private var selectedIcon = PicnicArt.defaultCategoryIcon
+    @State private var selectedCategory = Self.picnicCategoryKey
 
+    private static let picnicCategoryKey = "picnic"
     private static let allCategoryKey = "__all__"
     private static let fallbackCategoryKey = "__other__"
 
     /// 英文分类 key → 本地化显示名
     private var categoryDisplayName: [String: String] {
         [
+            Self.picnicCategoryKey: NumiLocalized.string("icon.category.picnic"),
             Self.allCategoryKey: NumiLocalized.string( "icon.category.all"),
             "food-drink": NumiLocalized.string( "icon.category.food-drink"),
             "animals": NumiLocalized.string( "icon.category.animals"),
@@ -244,11 +246,15 @@ private struct AddCategorySheet: View {
 
         mapping[Self.allCategoryKey] = (mapping[Self.allCategoryKey] ?? []).sorted()
         mapping[Self.fallbackCategoryKey] = (mapping[Self.fallbackCategoryKey] ?? []).sorted()
+        mapping[Self.picnicCategoryKey] = PicnicArt.categoryChoices
         return mapping
     }()
 
     private var categoryNames: [String] {
         Self.iconCategories.keys.sorted { a, b in
+            if a == b { return false }
+            if a == Self.picnicCategoryKey { return true }
+            if b == Self.picnicCategoryKey { return false }
             if a == Self.allCategoryKey { return true }
             if b == Self.allCategoryKey { return false }
             if a == Self.fallbackCategoryKey { return false }
@@ -360,5 +366,8 @@ private struct IconCell: View {
                 }
         }
         .buttonStyle(NumiPressStyle())
+        .accessibilityLabel(PicnicArt.categoryLabel(iconName))
+        .accessibilityIdentifier("category.icon." + iconName)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

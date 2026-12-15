@@ -215,7 +215,6 @@ public struct DataManagementView: View {
     private func exportRow(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: icon, size: 25)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -233,7 +232,6 @@ public struct DataManagementView: View {
             Spacer()
 
             NumiSymbol(systemName: "chevron.right", size: 15)
-                .font(NumiFont.rounded(size: 13, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -451,7 +449,6 @@ public struct BackupView: View {
             // Info row
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "lock.doc", size: 25)
-                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -508,7 +505,6 @@ public struct BackupView: View {
             VStack(spacing: 0) {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "bell.badge", size: 25)
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -580,7 +576,6 @@ public struct BackupView: View {
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "square.and.arrow.down", size: 25)
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -598,7 +593,6 @@ public struct BackupView: View {
                     Spacer()
 
                     NumiSymbol(systemName: "chevron.right", size: 15)
-                        .font(NumiFont.rounded(size: 13, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .padding(.horizontal, NumiSpacing.s4)

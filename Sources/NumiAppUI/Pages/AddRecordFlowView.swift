@@ -247,20 +247,22 @@ public struct AddRecordFlowView: View {
                     editingPins = true
                     searching = false
                 } label: {
-                    Label(NumiLocalized.string("record.category.pins"), systemImage: "pin")
+                    Label(NumiLocalized.string("record.category.pins"), picnicSymbol: "pin")
                 }
                 .accessibilityIdentifier("action.editCategoryPins")
             }
             if onAIQuickRecord != nil {
                 Button { showAI.toggle() } label: {
                     Label(NumiLocalized.string(showAI ? "record.category.hideAI" : "record.category.showAI"),
-                          systemImage: showAI ? "eye.slash" : "eye")
+                          picnicSymbol: showAI ? "eye.slash" : "eye")
                 }
                 .accessibilityIdentifier("action.toggleAIQuickRecord")
             }
         } label: {
-            Label(NumiLocalized.string("record.category.options"), systemImage: "ellipsis.circle")
+            NumiSymbol(systemName: "ellipsis.circle", size: 23)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
+        .accessibilityLabel(NumiLocalized.string("record.category.options"))
         .accessibilityIdentifier("menu.categoryOptions")
     }
 
@@ -272,8 +274,7 @@ public struct AddRecordFlowView: View {
         } label: {
             VStack(alignment: .leading, spacing: NumiSpacing.s4) {
                 HStack(spacing: NumiSpacing.s3) {
-                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
-                        .font(NumiFont.rounded(size: 30, weight: .semibold))
+                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 30)
                         .foregroundStyle(NumiColor.accentDeep)
                     Text(NumiLocalized.string("record.new.transfer"))
                         .font(NumiFont.bodyStrong)
@@ -342,14 +343,14 @@ private struct AIQuickRecordComposer: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                     VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                        Label(NumiLocalized.string("ai.quickRecord.title"), systemImage: "sparkles")
+                        Label(NumiLocalized.string("ai.quickRecord.title"), picnicSymbol: "sparkles")
                             .font(NumiFont.title)
                             .foregroundStyle(NumiColor.textPrimary)
                         Text(NumiLocalized.string("ai.quickRecord.subtitle"))
                             .font(NumiFont.bodySmall)
                             .foregroundStyle(NumiColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Label(NumiLocalized.string("ai.quickRecord.byokey"), systemImage: "key.fill")
+                        Label(NumiLocalized.string("ai.quickRecord.byokey"), picnicSymbol: "key.fill")
                             .font(NumiFont.footnote)
                             .foregroundStyle(NumiColor.accentDeep)
                     }
@@ -381,14 +382,14 @@ private struct AIQuickRecordComposer: View {
                         .numiField(active: isPromptFocused)
                     }
 
-                    Label(NumiLocalized.string("ai.quickRecord.example"), systemImage: "text.bubble")
+                    Label(NumiLocalized.string("ai.quickRecord.example"), picnicSymbol: "text.bubble")
                         .font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.textSecondary)
                         .padding(NumiSpacing.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(NumiColor.iconBackground, in: RoundedRectangle(cornerRadius: NumiRadius.lg, style: .continuous))
 
-                    Label(NumiLocalized.string("ai.quickRecord.review"), systemImage: "checkmark.shield")
+                    Label(NumiLocalized.string("ai.quickRecord.review"), picnicSymbol: "checkmark.shield")
                         .font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.accentDeep)
                         .fixedSize(horizontal: false, vertical: true)
@@ -541,7 +542,7 @@ private struct AddRecordEditorOverlay: View {
                         .padding(.bottom, NumiSpacing.s2)
 
                         if let reviewMessage {
-                            Label(reviewMessage, systemImage: "sparkles")
+                            Label(reviewMessage, picnicSymbol: "sparkles")
                                 .font(NumiFont.footnote)
                                 .foregroundStyle(NumiColor.accentDeep)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -802,7 +803,7 @@ private struct AddRecordEntryContent: View {
                     Button {
                         selectedCurrencyCode = option.code
                     } label: {
-                        Label("\(option.symbol) \(option.code)", systemImage: selectedCurrencyCode == option.code ? "checkmark.circle.fill" : "circle")
+                        Label("\(option.symbol) \(option.code)", picnicSymbol: selectedCurrencyCode == option.code ? "checkmark.circle.fill" : "circle")
                     }
                     .accessibilityIdentifier("currency.\(option.code)")
                 }
@@ -817,7 +818,6 @@ private struct AddRecordEntryContent: View {
                         .lineLimit(1)
                         .minimumScaleFactor(inputState.expression.count > 10 ? 0.38 : 0.58)
                     NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                        .font(NumiFont.rounded(size: 11, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .contentShape(Rectangle())
@@ -860,7 +860,7 @@ private struct AddRecordEntryContent: View {
             }
 
             if visibleAccounts.isEmpty {
-                Label(NumiLocalized.string("record.account.currency.unavailable"), systemImage: "exclamationmark.circle.fill")
+                Label(NumiLocalized.string("record.account.currency.unavailable"), picnicSymbol: "exclamationmark.circle.fill")
                     .font(NumiFont.footnote)
                     .foregroundStyle(NumiColor.negativeText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -873,7 +873,6 @@ private struct AddRecordEntryContent: View {
     private var inlineNoteField: some View {
         HStack(spacing: NumiSpacing.s2) {
             NumiSymbol(systemName: "note.text", size: 22)
-                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
             TextField(NumiLocalized.string("record.note"), text: $note)
                 .autocorrectionDisabled()
@@ -1027,7 +1026,7 @@ private struct AddRecordEntryContent: View {
                 Button {
                     selectedID.wrappedValue = account.id
                 } label: {
-                    Label(account.localizedDisplayName, systemImage: "circle")
+                    Label(account.localizedDisplayName, picnicSymbol: account.type.picnicSymbol)
                 }
                 .accessibilityIdentifier("account.\(account.id.uuidString)")
             }
@@ -1042,7 +1041,6 @@ private struct AddRecordEntryContent: View {
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
                 NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .font(NumiFont.rounded(size: 11, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, 12)

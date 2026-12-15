@@ -1,36 +1,43 @@
 import Foundation
 import NumiCore
 
-/// Rebuild for each list request so edits and language changes take effect immediately.
 public struct TransactionListBuilder {
-    private let categories: [UUID: (name: String, icon: String)]
-    private let accounts: [UUID: String]
-    private let transfer = NumiLocalized.string("other.transfer")
-    private let fallback = NumiLocalized.string("other.fallback")
-    private let noSelection = NumiLocalized.string("empty.no.selection")
+    private let categories: [NumiCore.Category]
+    private let accounts: [Account]
 
     public init(categories: [NumiCore.Category], accounts: [Account]) {
-        self.categories = Dictionary(categories.map { ($0.id, ($0.localizedDisplayName, $0.icon)) },
-                                     uniquingKeysWith: { first, _ in first })
-        self.accounts = Dictionary(accounts.map { ($0.id, $0.localizedDisplayName) },
-                                   uniquingKeysWith: { first, _ in first })
+        self.categories = categories
+        self.accounts = accounts
     }
 
-    private func labels(for record: NumiCore.Transaction) -> (name: String, icon: String, subtitle: String?) {
-        if record.type == .transfer {
-            let source = record.accountID.flatMap { accounts[$0] } ?? noSelection
-            let target = record.targetAccountID.flatMap { accounts[$0] } ?? noSelection
-            return (transfer, "arrow.left.arrow.right.circle", "\(source) -> \(target)")
+    private typealias RowLabel = (name: String, icon: String, subtitle: String?)
+
+    // Localize once per list, so a reused builder follows language changes without doing lookups per row.
+    private func makeLabels() -> (NumiCore.Transaction) -> RowLabel {
+        let categoryLabels = Dictionary(categories.map { ($0.id, ($0.localizedDisplayName, $0.icon)) },
+                                        uniquingKeysWith: { first, _ in first })
+        let accountNames = Dictionary(accounts.map { ($0.id, $0.localizedDisplayName) },
+                                      uniquingKeysWith: { first, _ in first })
+        let transfer = NumiLocalized.string("other.transfer")
+        let fallback = NumiLocalized.string("other.fallback")
+        let noSelection = NumiLocalized.string("empty.no.selection")
+        return { record in
+            if record.type == .transfer {
+                let source = record.accountID.flatMap { accountNames[$0] } ?? noSelection
+                let target = record.targetAccountID.flatMap { accountNames[$0] } ?? noSelection
+                return (transfer, "arrow.left.arrow.right.circle", "\(source) -> \(target)")
+            }
+            let category = record.categoryID.flatMap { categoryLabels[$0] }
+            return (category?.0 ?? fallback, category?.1 ?? "ellipsis.circle", nil)
         }
-        let category = record.categoryID.flatMap { categories[$0] }
-        return (category?.name ?? fallback, category?.icon ?? "ellipsis.circle", nil)
     }
 
     public func searchRows(_ transactions: [NumiCore.Transaction], ledgerID: UUID?) -> [TransactionSearchRow] {
-        transactions.filter { ledgerID == nil || $0.ledgerID == ledgerID }
+        let labels = makeLabels()
+        return transactions.filter { ledgerID == nil || $0.ledgerID == ledgerID }
             .sorted { $0.occurredAt > $1.occurredAt }
             .map { record in
-                let label = labels(for: record)
+                let label = labels(record)
                 return TransactionSearchRow(transaction: record, fallbackCategoryName: label.name,
                                             fallbackIconName: label.icon, fallbackSubtitle: label.subtitle)
             }
@@ -75,13 +82,14 @@ public struct TransactionListBuilder {
             return (dayKey.string(from: day), title.string(from: day))
         }
 
+        let labels = makeLabels()
         let total = currencySummary(for: transactions)
         let grouped = Dictionary(grouping: transactions) { calendar.startOfDay(for: $0.occurredAt) }
         let sections = grouped.sorted { $0.key > $1.key }.map { day, records in
             let daily = currencySummary(for: records)
             let heading = header(for: day)
             let rows = records.sorted { $0.occurredAt > $1.occurredAt }.map { record in
-                let label = labels(for: record)
+                let label = labels(record)
                 return TransactionHomeRow(transaction: record, fallbackCategoryName: label.name,
                                           fallbackIconName: label.icon, fallbackSubtitle: label.subtitle)
             }

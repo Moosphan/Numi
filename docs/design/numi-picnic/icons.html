@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>糯米手绘图鉴 · Numi</title>
+<style>
+@font-face{font-family:Picnic;src:url(../../../Sources/NumiAppUI/Assets/Fonts/NumiPicnic-Regular.ttf)}
+@font-face{font-family:Picnic;src:url(../../../Sources/NumiAppUI/Assets/Fonts/NumiPicnic-Bold.ttf);font-weight:700}
+*{box-sizing:border-box}
+body{--ink:#513521;--paper:#fffdf5;--card:#fff;--line:#e6dacf;--active:#ffdd8b;--size:40px;margin:auto;padding:0 5vw 72px;max-width:1180px;font:16px Picnic,sans-serif;color:var(--ink);background:var(--paper)}
+body:has(#night:checked){--ink:#fff4de;--paper:#302a29;--card:#403937;--line:#685955;--active:#825d36;color-scheme:dark}
+body:has(#small:checked){--size:20px}
+body:has(#normal:checked){--size:24px}
+header,label,figure,nav,h1{display:flex;align-items:center}
+header{position:sticky;top:0;z-index:1;justify-content:space-between;flex-wrap:wrap;gap:12px;background:var(--paper);padding:22px 0 16px;border-bottom:1px solid var(--line)}
+h1{gap:10px;font-size:26px;margin:0}
+h2{font-size:18px;margin:30px 0 12px}
+nav{gap:4px;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--card)}
+label{position:relative;min-height:36px;padding:0 13px;font-size:14px;cursor:pointer;border-radius:10px}
+label:has(:checked){background:var(--active)}
+label:has(:focus-visible){outline:2px solid}
+input{position:absolute;opacity:0}
+section{display:grid;grid-template-columns:repeat(10,1fr);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px 4px}
+figure{flex-direction:column;justify-content:center;gap:8px;min-height:94px;margin:0;font-size:13px}
+figure img{width:var(--size);height:var(--size);object-fit:contain}
+body:has(#night:checked) img.line{filter:brightness(0) invert(96%) sepia(12%)}
+@media(prefers-reduced-motion:no-preference){figure>*:first-child{transition:transform .18s}figure:hover>*:first-child{transform:rotate(-6deg) scale(1.12)}}
+@media(max-width:920px){section{grid-template-columns:repeat(7,1fr)}}
+@media(max-width:670px){section{grid-template-columns:repeat(4,1fr)}header{padding:14px 0}h1{font-size:22px}}
+</style>
+<header>
+<h1><img alt="" width="42" src="../../../Sources/NumiAppUI/Assets/Picnic/picnic-sticker31.png">糯米手绘图鉴</h1>
+<nav aria-label="预览样式">
+<label><input type="radio" name="size" id="small">20 pt</label>
+<label><input type="radio" name="size" id="normal">24 pt</label>
+<label><input type="radio" name="size" checked>40 pt</label>
+<label><input id="night" type="checkbox">深色</label>
+</nav>
+</header>
+<main></main>
+<script>
+const path = '../../../Sources/NumiAppUI/Assets/Picnic/picnic-'
+function group(title, entries, template = false) {
+  const heading = document.createElement('h2')
+  heading.textContent = title
+  const section = document.createElement('section')
+  for (const entry of entries.trim().split(/\s+/)) {
+    const [name, label] = entry.split('/')
+    const figure = document.createElement('figure')
+    const image = document.createElement('img')
+    image.src = path + name + '.png'
+    image.alt = ''
+    if (template) image.className = 'line'
+    const caption = document.createElement('figcaption')
+    caption.textContent = label
+    figure.title = name
+    figure.append(image, caption)
+    section.appendChild(figure)
+  }
+  document.querySelector('main').append(heading, section)
+}
+group('账期与导航', 'stepLeft/上一期 stepRight/下一期 prev/返回 next/进入 expand/展开 more/更多 check/确认 close/关闭 refresh/刷新 restore/还原', true)
+group('记账与账户', `transfer/转账 cash/现金 card/储蓄卡 credit/信用卡 chat/微信 qr/支付宝 sticker22/钱包 globe/多币种 pin/置顶 pinActive/已置顶
+  pen/编辑 duplicate/复制 bookmark/收藏 trash/删除 share/分享 batch/批量编辑 search/搜索 filter/筛选 grid/分类 erase/退格`)
+group('计划与状态', `radio/未选 done/已选 missing/未包含 seal/结清 info/说明 alert/提醒 pause/暂停 play/恢复 skip/跳过 turn/结转
+  infinite/不限 signal/无线网络 offline/无网络 cellular/蜂窝网络 finger/指纹 again/再记一笔 hidden/隐藏 repeat/周期`, true)
+group('我的与设置', `sticker16/功能扩展 sticker17/数据管理 sticker18/外观设置 sticker19/安全中心 sticker20/通知管理 sticker21/AI实验室
+  face/面容 key/密码 mic/语音 shield/审核 cloud/云同步 cloudDone/已连接 cloudOff/未连接`)
+group('支出分类', `sticker0/餐饮 bus/交通 sticker2/购物 sticker3/住房 sticker24/水电燃气 phone/通讯 sticker13/医疗 sticker8/运动 sticker11/学习 movie/娱乐
+  sticker7/旅行 sticker6/游戏 sticker10/数码 lipstick/美容 sticker9/服饰 cut/美发 sticker23/人情 baby/育儿 sticker12/宠物 sticker14/家居
+  repair/维修 sticker25/办公 sticker19/保险 tax/税费 heart/公益 sticker30/订阅 sticker1/用车 sticker15/其他`)
+group('收入分类', `sticker22/工资 cup/奖金 clock/加班 sticker29/投资 growth/利息 key/租金 case/兼职 sticker18/创作 chat/咨询 receipt/报销
+  card/退款 claim/理赔 packet/红包 sticker27/中奖 cash/还款 tag/闲置 medal/补贴 goldHeart/继承 sticker26/其他`)
+</script>
+</html>

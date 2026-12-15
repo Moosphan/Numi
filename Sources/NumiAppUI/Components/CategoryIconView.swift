@@ -40,9 +40,7 @@ public struct CategoryIconView: View {
                     .frame(width: size * iconScale, height: size * iconScale)
                     .frame(width: size, height: size)
             } else {
-                // 回退：显示系统图标
-                Image(systemName: "questionmark.circle")
-                    .font(NumiFont.rounded(size: size * 0.4, weight: .medium))
+                PicnicIcon(name: "more", size: size * 0.6)
                     .foregroundStyle(.secondary)
                     .frame(width: size, height: size)
             }
@@ -62,7 +60,7 @@ public struct CategoryIconView: View {
     #else
     @ViewBuilder
     private func platformImage(_ image: Any) -> some View {
-        Image(systemName: "questionmark.circle")
+        PicnicArt.image("more")
     }
     #endif
 
@@ -128,9 +126,7 @@ struct NumiCategoryGrid: View {
                         CategoryIconView(category: category, size: 53)
                             .overlay(alignment: .topTrailing) {
                                 if pinned || editingPins {
-                                    Image(systemName: pinned ? "pin.fill" : "pin")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(NumiColor.accentDeep)
+                                    NumiPinIcon(pinned: pinned, size: 16)
                                         .padding(4)
                                         .background(NumiColor.surfacePage, in: Circle())
                                         .accessibilityHidden(true)

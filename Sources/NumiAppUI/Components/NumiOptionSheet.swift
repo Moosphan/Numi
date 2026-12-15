@@ -64,7 +64,6 @@ public struct NumiOptionSheet: View {
                     } label: {
                         HStack(spacing: NumiSpacing.s3) {
                             NumiSymbol(systemName: option.icon, size: 27)
-                                .font(NumiFont.rounded(size: 17, weight: .semibold))
                                 .frame(width: 36, height: 36)
                                 .background(option.isDisabled ? Color.clear : NumiColor.surfaceCardSubtle)
                                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))

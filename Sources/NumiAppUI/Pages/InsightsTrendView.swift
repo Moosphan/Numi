@@ -53,7 +53,7 @@ struct InsightsTrendView: View {
 
     private func pageButton(_ step: Int) -> some View {
         Button { page += step; selected = nil } label: {
-            PicnicIcon(name: "right", size: 15)
+            PicnicIcon(name: "next", size: 15)
                 .rotationEffect(.degrees(step < 0 ? 180 : 0))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -74,7 +74,7 @@ struct InsightsTrendView: View {
                 if mode != .expense {
                     Text(privacy.display(point.income, prefix: "+")).foregroundStyle(NumiColor.incomeText)
                 }
-                PicnicIcon(name: "right", size: 13)
+                PicnicIcon(name: "next", size: 13)
             }
             .font(NumiFont.bodyStrong).lineLimit(1).minimumScaleFactor(0.62)
             .frame(minHeight: 44).contentShape(Rectangle())

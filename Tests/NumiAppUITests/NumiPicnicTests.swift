@@ -17,6 +17,52 @@ final class NumiPicnicTests: XCTestCase {
         }
     }
 
+    func testDirectionalPairsMirrorTheSameStroke() throws {
+        for (left, right) in [("stepLeft", "stepRight"), ("prev", "next")] {
+            let a = try XCTUnwrap(PicnicArt.bitmap(left))
+            let b = try XCTUnwrap(PicnicArt.bitmap(right))
+            XCTAssertEqual(a.width, b.width)
+            XCTAssertEqual(a.height, b.height)
+            XCTAssertTrue(PicnicArt.templateNames.isSuperset(of: [left, right]))
+            func alpha(_ image: CGImage) throws -> [UInt8] {
+                let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                    bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+                let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+                return (0..<(image.width * image.height)).map { data[$0 * 4 + 3] }
+            }
+            let lhs = try alpha(a)
+            let rhs = try alpha(b)
+            XCTAssertTrue(lhs.contains { $0 > 200 })
+            for start in stride(from: 0, to: lhs.count, by: a.width) {
+                let row = start..<(start + a.width)
+                XCTAssertTrue(lhs[row].elementsEqual(rhs[row].reversed()), left)
+            }
+        }
+    }
+
+    func testPicnicChoicesAndDynamicSymbols() throws {
+        let slugs = PicnicArt.categoryChoices
+        XCTAssertEqual(slugs.first, "money")
+        let choices = try slugs.map { try XCTUnwrap(PicnicArt.categories[$0]) }
+        XCTAssertEqual(Set(choices), Set(PicnicArt.categories.values))
+        XCTAssertEqual(choices.count, Set(choices).count)
+        let accounts: [AccountType] = [.cash, .debitCard, .creditCard, .wechat, .alipay, .virtual, .liability, .other]
+        let icons = try accounts.map { try XCTUnwrap(PicnicArt.symbols[$0.picnicSymbol]) }
+        XCTAssertEqual(Set(icons).count, accounts.count)
+        let dynamic = SettingsCategory.allCases.map(\.iconName) + [
+            "faceid", "touchid", "key.fill", "clock.arrow.circlepath", "arrow.triangle.2.circlepath",
+            "checkmark.icloud", "icloud.slash", "wifi", "wifi.slash", "antenna.radiowaves.left.and.right",
+            "checkmark.circle.fill", "minus.circle.fill", "pin", "pin.fill", "play.circle", "pause.circle"
+        ]
+        for key in dynamic { XCTAssertNotNil(PicnicArt.symbols[key], key) }
+        XCTAssertNotEqual(PicnicArt.symbols["pin"], PicnicArt.symbols["pin.fill"])
+        XCTAssertNotEqual(PicnicArt.symbols["arrow.left.arrow.right"], PicnicArt.symbols["repeat"])
+        XCTAssertEqual(PicnicArt.symbols["chevron.left"], "prev")
+        XCTAssertEqual(PicnicArt.symbols["chevron.right"], "next")
+    }
+
     func testTabHasStraightSidesAndRoundedCorners() {
         let rect = CGRect(x: 0, y: 0, width: 116, height: 44)
         let contour = NumiPaperShape(radius: 9).path(in: rect)
@@ -51,7 +97,7 @@ final class NumiPicnicTests: XCTestCase {
         for name in NumiFont.faces {
             let font = CTFontCreateWithName(name as CFString, 18, nil)
             XCTAssertEqual(CTFontCopyPostScriptName(font) as String, name)
-            let text = Array("记账明细分类管理计划设置我的预算银行卡記帳明細咖啡午餐→超市咖喱カフェありがとうNumi Pro−¥12,345.67".utf16)
+            let text = Array("糯米手绘糯米手繪手描き记账明细分类管理计划设置我的预算银行卡記帳明細咖啡午餐→超市咖喱カフェありがとうNumi Pro−¥12,345.67".utf16)
             var glyphs = [CGGlyph](repeating: 0, count: text.count)
             XCTAssertTrue(CTFontGetGlyphsForCharacters(font, text, &glyphs, text.count))
         }

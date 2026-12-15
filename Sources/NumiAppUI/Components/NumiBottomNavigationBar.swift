@@ -73,7 +73,7 @@ public struct NumiBottomNavigationBar: View {
                         .saturation(active ? 1 : 0.35)
                         .rotationEffect(.degrees(active && !reduce ? -6 : 0))
                 } else {
-                    Image(systemName: item.systemImage)
+                    NumiSymbol(systemName: item.systemImage, size: 26)
                 }
                 Text(item.title).font(NumiFont.rounded(size: 12, weight: active ? .bold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.68)

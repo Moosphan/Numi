@@ -165,8 +165,7 @@ public struct LedgerManagementView: View {
                 Circle()
                     .fill(isCurrent ? NumiColor.accentPrimary.opacity(0.15) : NumiColor.surfaceCardSubtle)
                     .frame(width: 36, height: 36)
-                Image(systemName: isCurrent ? "book.fill" : "book")
-                    .font(NumiFont.rounded(size: 16, weight: .medium))
+                NumiSymbol(systemName: isCurrent ? "book.fill" : "book", size: 22)
                     .foregroundStyle(isCurrent ? NumiColor.accentDeep : NumiColor.textTertiary)
             }
 
@@ -197,27 +196,30 @@ public struct LedgerManagementView: View {
                     Button {
                         onSelect(ledger)
                     } label: {
-                        Label(NumiLocalized.string("ledger.switch"), systemImage: "arrow.left.arrow.right")
+                        Label(NumiLocalized.string("ledger.switch"), picnicSymbol: "arrow.left.arrow.right")
                     }
                 }
                 Button {
                     editingDraft = .existing(ledger)
                 } label: {
-                    Label(NumiLocalized.string("common.edit"), systemImage: "pencil")
+                    Label(NumiLocalized.string("common.edit"), picnicSymbol: "pencil")
                 }
                 if sortedLedgers.count > 1 {
                     Button(role: .destructive) {
                         pendingDelete = ledger
                         showDeleteConfirm = true
                     } label: {
-                        Label(NumiLocalized.string("common.delete"), systemImage: "trash")
+                        Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(NumiFont.rounded(size: 20))
+                NumiSymbol(systemName: "ellipsis.circle", size: 23)
                     .foregroundStyle(NumiColor.textTertiary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel(NumiLocalized.string("ledger.options"))
+            .accessibilityValue(ledger.localizedDisplayName)
             .buttonStyle(NumiPressStyle())
         }
         .padding(.horizontal, NumiSpacing.s4)
@@ -281,7 +283,6 @@ private struct LedgerFormSheet: View {
                             Text("\(draft.currencyCode) \(currencyDisplayName)")
                                 .foregroundStyle(NumiColor.textTertiary)
                             NumiSymbol(systemName: "chevron.right", size: 15)
-                                .font(NumiFont.rounded(size: 13, weight: .semibold))
                                 .foregroundStyle(NumiColor.textTertiary)
                         }
                     }

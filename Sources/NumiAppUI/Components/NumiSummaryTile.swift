@@ -39,7 +39,6 @@ public struct NumiSummaryTile: View {
             HStack(spacing: NumiSpacing.s2) {
                 if let systemImage {
                     NumiSymbol(systemName: systemImage, size: 18)
-                        .font(NumiFont.rounded(size: 16, weight: .medium))
                 }
                 Text(title)
                     .font(NumiFont.bodySmall)

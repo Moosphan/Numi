@@ -149,7 +149,7 @@ public struct CSVImportReviewSheet: View {
                 }
             }
         } label: {
-            Label(NumiLocalized.string("io.import.csv.template.label"), systemImage: "bookmark")
+            Label(NumiLocalized.string("io.import.csv.template.label"), picnicSymbol: "bookmark")
                 .font(NumiFont.footnote)
                 .foregroundStyle(NumiColor.accentDeep)
         }
@@ -165,7 +165,6 @@ public struct CSVImportReviewSheet: View {
             if preview.containsForeignCurrency(comparedTo: context.ledger.currencyCode) {
                 HStack(alignment: .top, spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
-                        .font(NumiFont.rounded(size: 18, weight: .semibold))
                         .foregroundStyle(NumiColor.expenseText)
 
                     VStack(alignment: .leading, spacing: 3) {

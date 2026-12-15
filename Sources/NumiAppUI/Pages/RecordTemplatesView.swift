@@ -82,8 +82,7 @@ struct RecordTemplatesView: View {
             }
             .accessibilityIdentifier("action.useTemplate.\(record.id.uuidString)")
             Button { pins.toggle(record.id) } label: {
-                Image(systemName: pinned ? "pin.fill" : "pin")
-                    .foregroundStyle(NumiColor.accentDeep)
+                NumiPinIcon(pinned: pinned, size: 23)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

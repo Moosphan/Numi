@@ -29,6 +29,23 @@ final class AppUILocalizationBundleTests: XCTestCase {
         XCTAssertEqual(NumiLocalized.lookup("setting.data"), "Data")
     }
 
+    func testCategoryIconAndTransferLabelsFollowLanguageChanges() {
+        let builder = TransactionListBuilder(categories: [], accounts: [])
+        let record = NumiCore.Transaction(type: .transfer, amount: Money(minorUnits: 100, currencyCode: "CNY"),
+                                           occurredAt: Date(), categoryID: nil, accountID: nil)
+        var names = Set<String>()
+        for language in ["zh-Hans", "en"] {
+            UserDefaults.standard.set(language, forKey: languageKey)
+            let row = builder.searchRows([record], ledgerID: nil).first
+            XCTAssertEqual(row?.fallbackCategoryName, NumiLocalized.string("other.transfer"))
+            XCTAssertEqual(row?.fallbackIconName, "arrow.left.arrow.right.circle")
+            let label = PicnicArt.categoryLabel("acai-bowl")
+            XCTAssertEqual(label, NumiLocalized.string("category.default.expense.dining"))
+            names.insert(label)
+        }
+        XCTAssertEqual(names.count, 2)
+    }
+
     func testAppUIKeyCoversAllSupportedRuntimeLanguages() {
         let expectedValues = [
             "zh-Hans": "数据",

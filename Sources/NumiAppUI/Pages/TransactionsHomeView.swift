@@ -258,11 +258,9 @@ public struct TransactionsHomeView: View {
 
     private var periodToolbarControl: some View {
         HStack(spacing: 2) {
-            toolbarChevronButton(
-                systemImage: "chevron.left",
-                identifier: "home.period.previous",
-                action: { changePeriod(.leading, onPreviousPeriod) }
-            )
+            NumiPeriodButton(direction: .previous, context: .home) {
+                changePeriod(.leading, onPreviousPeriod)
+            }
             Button {
                 showsPeriodPicker = true
             } label: {
@@ -283,7 +281,6 @@ public struct TransactionsHomeView: View {
                     }
                     .lineLimit(1).minimumScaleFactor(0.75).clipped()
                     NumiSymbol(systemName: "chevron.down", size: 16)
-                        .font(NumiFont.rounded(size: 12, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                         .padding(.horizontal, 2)
                 }
@@ -293,12 +290,10 @@ public struct TransactionsHomeView: View {
             .buttonStyle(NumiPressStyle())
             .accessibilityIdentifier("home.period.title")
             .accessibilityLabel(periodTitle)
-            toolbarChevronButton(
-                systemImage: "chevron.right",
-                identifier: "home.period.next",
-                isEnabled: isNextPeriodEnabled,
-                action: { changePeriod(.trailing, onNextPeriod) }
-            )
+            NumiPeriodButton(direction: .next, context: .home) {
+                changePeriod(.trailing, onNextPeriod)
+            }
+            .disabled(!isNextPeriodEnabled)
         }
     }
 
@@ -418,7 +413,7 @@ public struct TransactionsHomeView: View {
     }
 
     private var currencySummaryNotice: some View {
-        Label(NumiLocalized.string("currency.summary.unavailable"), systemImage: "exclamationmark.triangle.fill")
+        Label(NumiLocalized.string("currency.summary.unavailable"), picnicSymbol: "exclamationmark.triangle.fill")
             .font(NumiFont.footnote)
             .foregroundStyle(NumiColor.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -539,27 +534,6 @@ public struct TransactionsHomeView: View {
         .padding(.vertical, NumiSpacing.s5)
     }
 
-    private func toolbarChevronButton(
-        systemImage: String,
-        identifier: String,
-        isEnabled: Bool = true,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            NumiSymbol(systemName: systemImage, size: 17)
-                .foregroundStyle(NumiColor.textSecondary)
-                .frame(
-                    width: NumiChromeMetrics.toolbarButtonHitSize,
-                    height: NumiChromeMetrics.toolbarButtonHitSize
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(NumiPressStyle())
-        .disabled(!isEnabled)
-        .accessibilityLabel(NumiLocalized.string(identifier))
-        .accessibilityIdentifier(identifier)
-    }
-
     // MARK: - Ledger Switcher
 
     @ViewBuilder
@@ -575,7 +549,6 @@ public struct TransactionsHomeView: View {
                         .font(NumiFont.rounded(size: 13, weight: .medium))
                         .lineLimit(1)
                     NumiSymbol(systemName: "chevron.down", size: 16)
-                        .font(NumiFont.rounded(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(NumiColor.accentDeep)
                 .padding(.horizontal, 10)
@@ -611,7 +584,6 @@ public struct TransactionsHomeView: View {
                                     .fill(ledger.id == currentLedger?.id ? NumiColor.accentPrimary.opacity(0.15) : NumiColor.surfaceCardSubtle)
                                     .frame(width: 36, height: 36)
                                 NumiSymbol(systemName: ledger.id == currentLedger?.id ? "book.fill" : "book", size: 22)
-                                    .font(NumiFont.rounded(size: 16, weight: .medium))
                                     .foregroundStyle(ledger.id == currentLedger?.id ? NumiColor.accentDeep : NumiColor.textTertiary)
                             }
                             VStack(alignment: .leading, spacing: 2) {
@@ -750,42 +722,42 @@ public struct TransactionsHomeView: View {
                 Button {
                     onEdit(row.transaction)
                 } label: {
-                    Label(NumiLocalized.string("common.edit"), systemImage: "square.and.pencil")
+                    Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
                 }
                 .accessibilityIdentifier("action.context.editRecord")
 
                 Button {
                     pendingDelete = row.transaction
                 } label: {
-                    Label(NumiLocalized.string("common.delete"), systemImage: "trash")
+                    Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
                 }
                 .accessibilityIdentifier("action.context.deleteRecord")
 
                 Button {
                     onShare(row.transaction)
                 } label: {
-                    Label(NumiLocalized.string("common.share"), systemImage: "square.and.arrow.up")
+                    Label(NumiLocalized.string("common.share"), picnicSymbol: "square.and.arrow.up")
                 }
                 .accessibilityIdentifier("action.context.shareRecord")
 
                 Button {
                     onReuse(row.transaction, false)
                 } label: {
-                    Label(NumiLocalized.string("record.shortcut.again"), systemImage: "arrow.clockwise")
+                    Label(NumiLocalized.string("record.shortcut.again"), picnicSymbol: "record.again")
                 }
                 .accessibilityIdentifier("action.context.again")
 
                 Button {
                     onReuse(row.transaction, true)
                 } label: {
-                    Label(NumiLocalized.string("record.shortcut.copy"), systemImage: "doc.on.doc")
+                    Label(NumiLocalized.string("record.shortcut.copy"), picnicSymbol: "doc.on.doc")
                 }
                 .accessibilityIdentifier("action.context.copy")
 
                 Button {
                     openBatchEditing(row.transaction)
                 } label: {
-                    Label(NumiLocalized.string("batch.edit"), systemImage: "checklist")
+                    Label(NumiLocalized.string("batch.edit"), picnicSymbol: "checklist")
                 }
                 .disabled(row.transaction.type == .transfer)
                 .accessibilityIdentifier("action.context.batchEdit")

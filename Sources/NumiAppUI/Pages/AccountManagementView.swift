@@ -185,8 +185,7 @@ public struct AccountManagementView: View {
 
     private func accountRow(_ account: Account) -> some View {
         HStack(spacing: NumiSpacing.s3) {
-            NumiSymbol(systemName: iconName(for: account.type), size: 22)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
+            NumiSymbol(systemName: account.type.picnicSymbol, size: 22)
                 .foregroundStyle(NumiColor.toolbarIcon)
                 .frame(width: 36, height: 36)
                 .background(NumiColor.surfaceCardSubtle)
@@ -241,7 +240,7 @@ public struct AccountManagementView: View {
             Button {
                 editingDraft = .existing(account)
             } label: {
-                Label(NumiLocalized.string("common.edit"), systemImage: "square.and.pencil")
+                Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
             }
             .accessibilityIdentifier("action.editAccount")
 
@@ -251,7 +250,7 @@ public struct AccountManagementView: View {
                 onVisibilityChange(account, nextHidden)
             } label: {
                 Label(isAccountHidden(account.id) ? NumiLocalized.string( "category.show") : NumiLocalized.string( "category.hide"),
-                      systemImage: isAccountHidden(account.id) ? "eye" : "eye.slash")
+                      picnicSymbol: isAccountHidden(account.id) ? "eye" : "eye.slash")
             }
             .accessibilityIdentifier("action.visibilityAccount")
 
@@ -260,7 +259,7 @@ public struct AccountManagementView: View {
             Button(role: .destructive) {
                 pendingDelete = account
             } label: {
-                Label(NumiLocalized.string("common.delete"), systemImage: "trash")
+                Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
             }
         }
         .accessibilityIdentifier("account.\(account.id.uuidString)")
@@ -308,19 +307,6 @@ public struct AccountManagementView: View {
             return
         }
         localAccounts[index].isHidden = isHidden
-    }
-
-    private func iconName(for type: AccountType) -> String {
-        switch type {
-        case .cash: "centsign.circle"
-        case .debitCard: "creditcard"
-        case .creditCard: "creditcard.trianglebadge.exclamationmark"
-        case .wechat: "message"
-        case .alipay: "qrcode"
-        case .virtual: "wallet.pass"
-        case .liability: "minus.circle"
-        case .other: "ellipsis.circle"
-        }
     }
 
     private func typeName(for type: AccountType) -> String {
@@ -441,7 +427,7 @@ private struct AccountFormView: View {
 
                     Picker(NumiLocalized.string("account.type"), selection: $draft.type) {
                         ForEach(accountTypes, id: \.self) { type in
-                            Label(typeName(for: type), systemImage: iconName(for: type))
+                            Label(typeName(for: type), picnicSymbol: type.picnicSymbol)
                                 .tag(type)
                         }
                     }
@@ -570,19 +556,6 @@ private struct AccountFormView: View {
         [.cash, .debitCard, .creditCard, .wechat, .alipay, .virtual, .liability, .other]
     }
 
-    private func iconName(for type: AccountType) -> String {
-        switch type {
-        case .cash: "centsign.circle"
-        case .debitCard: "creditcard"
-        case .creditCard: "creditcard.trianglebadge.exclamationmark"
-        case .wechat: "message"
-        case .alipay: "qrcode"
-        case .virtual: "wallet.pass"
-        case .liability: "minus.circle"
-        case .other: "ellipsis.circle"
-        }
-    }
-
     private func typeName(for type: AccountType) -> String {
         switch type {
         case .cash: NumiLocalized.string( "account.type.cash")
@@ -670,8 +643,7 @@ struct AccountDetailView: View {
                 // 账户信息卡片
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     HStack(spacing: NumiSpacing.s3) {
-                        NumiSymbol(systemName: iconName, size: 34)
-                            .font(NumiFont.rounded(size: 24, weight: .semibold))
+                        NumiSymbol(systemName: account.type.picnicSymbol, size: 34)
                             .foregroundStyle(NumiColor.accentDeep)
                             .frame(width: 48, height: 48)
                             .background(NumiColor.surfaceCardSubtle)
@@ -797,19 +769,6 @@ struct AccountDetailView: View {
         }
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, 12)
-    }
-
-    private var iconName: String {
-        switch account.type {
-        case .cash: "centsign.circle"
-        case .debitCard: "creditcard"
-        case .creditCard: "creditcard.trianglebadge.exclamationmark"
-        case .wechat: "message"
-        case .alipay: "qrcode"
-        case .virtual: "wallet.pass"
-        case .liability: "minus.circle"
-        case .other: "ellipsis.circle"
-        }
     }
 
     private var typeName: String {

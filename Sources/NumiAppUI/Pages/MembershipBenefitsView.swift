@@ -238,7 +238,7 @@ public struct MembershipBenefitsView: View {
                 Button {
                     Task { await membership.loadProducts() }
                 } label: {
-                    Label(NumiLocalized.string(errorKey), systemImage: "arrow.clockwise")
+                    Label(NumiLocalized.string(errorKey), picnicSymbol: "arrow.clockwise")
                         .font(NumiFont.caption)
                 }
                 .disabled(membership.state.isBusy)
@@ -513,8 +513,7 @@ private struct MembershipBenefitPagerCard: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s2) {
             HStack {
-                Image(systemName: benefit.icon)
-                    .font(NumiFont.rounded(size: 13, weight: .bold))
+                NumiSymbol(systemName: benefit.icon, size: 17)
                     .foregroundStyle(NumiColor.textPrimary)
                     .frame(width: 26, height: 26)
                     .background(badgeBackground)
@@ -721,8 +720,7 @@ private struct MembershipComparisonRowView: View {
     }
 
     private func availabilityIcon(isIncluded: Bool) -> some View {
-        Image(systemName: isIncluded ? "checkmark.circle.fill" : "minus.circle.fill")
-            .font(NumiFont.rounded(size: 18, weight: .semibold))
+        NumiSymbol(systemName: isIncluded ? "checkmark.circle.fill" : "minus.circle.fill", size: 21)
             .foregroundStyle(isIncluded ? NumiColor.accentPrimary : NumiColor.textTertiary.opacity(0.55))
     }
 

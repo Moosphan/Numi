@@ -44,14 +44,13 @@ public struct NumiCurrencyPickerRow: View {
                         selectedCode = option.code
                     }
                 } label: {
-                    Label("\(option.code) · \(option.title)", systemImage: selectedCode == option.code ? "checkmark.circle.fill" : "circle")
+                    Label("\(option.code) · \(option.title)", picnicSymbol: selectedCode == option.code ? "checkmark.circle.fill" : "circle")
                 }
                 .accessibilityIdentifier("currency.\(option.code)")
             }
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: "dollarsign.circle")
-                    .font(NumiFont.rounded(size: 16, weight: .semibold))
+                NumiSymbol(systemName: "dollarsign.circle", size: 22)
                     .foregroundStyle(NumiColor.textTertiary)
                     .frame(width: 24)
                 Text(title ?? NumiLocalized.string("ledger.currency"))
@@ -67,7 +66,6 @@ public struct NumiCurrencyPickerRow: View {
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)

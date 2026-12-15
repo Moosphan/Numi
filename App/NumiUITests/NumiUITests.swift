@@ -124,6 +124,27 @@ final class NumiUITests: XCTestCase {
         XCTAssertEqual(restored.staticTexts["summary.home.expense.value"].label, "¥12.00")
     }
 
+    func testPicnicCategoryPinStates() {
+        let app = launchApp(mode: "light")
+        tapAddRecord(in: app)
+        let menu = app.buttons["menu.categoryOptions"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        app.buttons["action.editCategoryPins"].tap()
+        let done = app.buttons["action.finishCategoryPins"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let bus = categoryButton("交通", in: app)
+        XCTAssertFalse(bus.isSelected)
+        bus.tap()
+        XCTAssertTrue(bus.isSelected)
+        Thread.sleep(forTimeInterval: 0.75)
+        saveScreenshot(named: "icon-category-pin")
+        bus.tap()
+        XCTAssertFalse(bus.isSelected)
+        done.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    }
+
     func testFindCategoryAndRestoreAIEntry() {
         let app = launchApp()
         tapAddRecord(in: app)
@@ -1142,6 +1163,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["action.context.shareRecord"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["action.context.batchEdit"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["action.openBatchEdit"].exists)
+        saveScreenshot(named: "icon-context-menu")
     }
 
     func testEmptyHomeStateOffersPrimaryAddAction() {
@@ -1373,6 +1395,58 @@ final class NumiUITests: XCTestCase {
         let updatedTitleButton = app.buttons["home.period.title"]
         XCTAssertTrue(updatedTitleButton.waitForExistence(timeout: 5))
         XCTAssertNotEqual(initialTitle, updatedTitleButton.label)
+    }
+
+    func testPicnicPeriodButtonsAndNavigation() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "light")
+        for page in ["home", "insights"] {
+            if page == "insights" { app.buttons["tab.insights"].tap() }
+            let previous = app.buttons[page + ".period.previous"]
+            let next = app.buttons[page + ".period.next"]
+            let title = app.descendants(matching: .any)[page + ".period.title"]
+            XCTAssertTrue(previous.waitForExistence(timeout: 5))
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 0.75)
+            for button in [previous, next] {
+                XCTAssertEqual(button.frame.width, 44, accuracy: 1)
+                XCTAssertEqual(button.frame.height, 44, accuracy: 1)
+                XCTAssertFalse(button.label.isEmpty)
+            }
+            XCTAssertEqual(previous.frame.midY, next.frame.midY, accuracy: 1)
+            if page == "home" { XCTAssertFalse(next.isEnabled) }
+            saveScreenshot(named: "icon-period-" + page)
+            let initial = title.label
+            previous.tap()
+            XCTAssertNotEqual(title.label, initial)
+            XCTAssertTrue(next.isEnabled)
+            next.tap()
+            waitForLabel(initial, on: title)
+            if page == "home" { XCTAssertFalse(next.isEnabled) }
+        }
+    }
+
+    func testPicnicCategoryIconChoices() {
+        let app = launchApp(seedProfile: "screenshot_showcase", mode: "dark")
+        tabButton("我的", in: app).tap()
+        openDataManagement(in: app)
+        app.buttons["settings.categories"].tap()
+        let add = app.buttons["button.addCategory"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let group = app.buttons["icon.group.picnic"]
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        XCTAssertTrue(group.isSelected)
+        XCTAssertTrue(app.buttons["category.icon.money"].isSelected)
+        let meal = app.buttons["category.icon.acai-bowl"]
+        meal.tap()
+        XCTAssertTrue(meal.isSelected)
+        Thread.sleep(forTimeInterval: 0.75)
+        saveScreenshot(named: "icon-category-library")
+        let all = app.buttons["icon.group.__all__"]
+        all.tap()
+        XCTAssertTrue(all.isSelected)
+        group.tap()
+        XCTAssertTrue(meal.isSelected)
     }
 
     func testHomePeriodNavigationMovesBetweenIntervals() {

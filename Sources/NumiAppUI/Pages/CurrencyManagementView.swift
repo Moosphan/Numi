@@ -129,7 +129,6 @@ public struct CurrencyManagementView: View {
                     Spacer()
 
                     NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                        .font(NumiFont.rounded(size: 12, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .padding(NumiSpacing.s4)
@@ -146,7 +145,6 @@ public struct CurrencyManagementView: View {
             // Auto update toggle
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "arrow.triangle.2.circlepath", size: 22)
-                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -187,7 +185,6 @@ public struct CurrencyManagementView: View {
                             .frame(width: 36, height: 36)
 
                         NumiSymbol(systemName: "arrow.clockwise", size: 22)
-                            .font(NumiFont.rounded(size: 17, weight: .semibold))
                             .foregroundStyle(NumiColor.accentPrimary)
                             .rotationEffect(.degrees(isRefreshing && !reduceMotion ? 360 : 0))
                             .animation(isRefreshing && !reduceMotion ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: isRefreshing)
@@ -230,8 +227,7 @@ public struct CurrencyManagementView: View {
                 showsManualRateEditor = true
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
+                    NumiSymbol(systemName: "slider.horizontal.3", size: 23)
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -249,7 +245,6 @@ public struct CurrencyManagementView: View {
                     Spacer()
 
                     NumiSymbol(systemName: "chevron.right", size: 15)
-                        .font(NumiFont.rounded(size: 13, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .padding(.horizontal, NumiSpacing.s4)
@@ -264,8 +259,7 @@ public struct CurrencyManagementView: View {
                     .padding(.leading, 36 + NumiSpacing.s3)
 
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
+                    NumiSymbol(systemName: "checkmark.seal.fill", size: 23)
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -341,7 +335,6 @@ public struct CurrencyManagementView: View {
     private var searchBar: some View {
         HStack(spacing: NumiSpacing.s2) {
             NumiSymbol(systemName: "magnifyingglass", size: 22)
-                .font(NumiFont.rounded(size: 14, weight: .medium))
                 .foregroundStyle(NumiColor.textTertiary)
 
             TextField(NumiLocalized.string("currency.search"), text: $searchText)
@@ -433,8 +426,7 @@ public struct CurrencyManagementView: View {
 
     private var rateInfoBar: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: "info.circle")
-                .font(NumiFont.rounded(size: 14))
+            NumiSymbol(systemName: "info.circle", size: 17)
                 .foregroundStyle(NumiColor.textTertiary)
 
             Text(NumiLocalized.string(rateService.usesManualRate ? "currency.source.manual" : "currency.source"))

@@ -116,7 +116,6 @@ public struct EditRecordView: View {
             if selectedType == .transfer {
                 HStack(spacing: NumiSpacing.s3) {
                     NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
-                        .font(NumiFont.rounded(size: 22, weight: .semibold))
                         .foregroundStyle(NumiColor.accentDeep)
                         .frame(width: 44, height: 44)
                         .background(NumiColor.surfaceCardSubtle)
@@ -165,7 +164,6 @@ public struct EditRecordView: View {
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                 NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -208,7 +206,7 @@ public struct EditRecordView: View {
                     } label: {
                         Label(
                             "\(option.symbol) \(option.code)",
-                            systemImage: selectedCurrencyCode == option.code ? "checkmark.circle.fill" : "circle"
+                            picnicSymbol: selectedCurrencyCode == option.code ? "checkmark.circle.fill" : "circle"
                         )
                     }
                     .accessibilityIdentifier("currency.\(option.code)")
@@ -225,7 +223,6 @@ public struct EditRecordView: View {
                         .minimumScaleFactor(0.58)
                         .accessibilityIdentifier("edit.amountDisplay")
                     NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                        .font(NumiFont.rounded(size: 11, weight: .semibold))
                         .foregroundStyle(NumiColor.textTertiary)
                 }
                 .contentShape(Rectangle())
@@ -269,7 +266,7 @@ public struct EditRecordView: View {
             }
 
             if visibleAccounts.isEmpty {
-                Label(NumiLocalized.string("record.account.currency.unavailable"), systemImage: "exclamationmark.circle.fill")
+                Label(NumiLocalized.string("record.account.currency.unavailable"), picnicSymbol: "exclamationmark.circle.fill")
                     .font(NumiFont.footnote)
                     .foregroundStyle(NumiColor.negativeText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,7 +279,6 @@ public struct EditRecordView: View {
     private var inlineNoteField: some View {
         HStack(spacing: NumiSpacing.s2) {
             NumiSymbol(systemName: "note.text", size: 22)
-                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
             TextField(NumiLocalized.string("record.note"), text: $note)
                 .autocorrectionDisabled()
@@ -463,7 +459,7 @@ public struct EditRecordView: View {
                 Button {
                     selectedID.wrappedValue = account.id
                 } label: {
-                    Label(account.localizedDisplayName, systemImage: "circle")
+                    Label(account.localizedDisplayName, picnicSymbol: "circle")
                 }
                 .accessibilityIdentifier("account.\(account.id.uuidString)")
             }
@@ -478,7 +474,6 @@ public struct EditRecordView: View {
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
                 NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .font(NumiFont.rounded(size: 11, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, 12)

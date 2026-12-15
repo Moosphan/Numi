@@ -151,8 +151,7 @@ struct RootShellView: View {
         ZStack(alignment: .bottom) {
             if let initializationError {
                 VStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(NumiFont.rounded(size: 36, weight: .semibold))
+                    PicnicIcon(name: "alert", size: 36)
                         .foregroundStyle(NumiColor.negativeText)
                     Text(NumiLocalized.string("error.data.init.failed"))
                         .font(NumiFont.bodyStrong)

@@ -2,6 +2,14 @@ import SwiftUI
 import LocalAuthentication
 import NumiCore
 
+extension LAContext {
+    static var numiBiometricSymbol: String {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        return context.biometryType == .touchID ? "touchid" : "faceid"
+    }
+}
+
 public enum PasscodeMode {
     case setup
     case change
@@ -54,8 +62,7 @@ public struct NumiPasscodeSheet: View {
             VStack(spacing: NumiSpacing.s2) {
                 // Header
                 VStack(spacing: NumiSpacing.s2) {
-                    NumiSymbol(systemName: "lock.fill", size: 22)
-                        .font(NumiFont.rounded(size: 28, weight: .medium))
+                    NumiSymbol(systemName: "lock.fill", size: 28)
                         .foregroundStyle(NumiColor.accentDeep)
 
                     Text(stepSubtitle)
@@ -108,13 +115,13 @@ public struct NumiPasscodeSheet: View {
                         Button {
                             deleteDigit()
                         } label: {
-                            NumiSymbol(systemName: "delete.left", size: 22)
-                                .font(NumiFont.rounded(size: 24, weight: .medium))
+                            NumiSymbol(systemName: "delete.left", size: 24)
                                 .foregroundStyle(NumiColor.textPrimary)
                                 .frame(width: 72, height: 72)
                         }
                         .buttonStyle(NumiPressStyle())
                         .disabled(currentInput.isEmpty)
+                        .accessibilityLabel(NumiLocalized.string("common.delete"))
                         .accessibilityIdentifier("sheet.passcode.delete")
                     }
                 }
@@ -299,8 +306,7 @@ public struct NumiLockScreen: View {
                 .ignoresSafeArea()
 
             VStack(spacing: NumiSpacing.s4) {
-                NumiSymbol(systemName: "lock.fill", size: 22)
-                    .font(NumiFont.rounded(size: 48, weight: .medium))
+                NumiSymbol(systemName: "lock.fill", size: 48)
                     .foregroundStyle(NumiColor.textSecondary)
 
                 Text(NumiLocalized.string("security.app.locked"))
@@ -351,13 +357,13 @@ public struct NumiLockScreen: View {
                                         error = nil
                                     }
                                 } label: {
-                                    NumiSymbol(systemName: "delete.left", size: 22)
-                                        .font(NumiFont.rounded(size: 24, weight: .medium))
+                                    NumiSymbol(systemName: "delete.left", size: 24)
                                         .foregroundStyle(NumiColor.textPrimary)
                                         .frame(width: 72, height: 72)
                                 }
                                 .buttonStyle(NumiPressStyle())
                                 .disabled(passcode.isEmpty)
+                                .accessibilityLabel(NumiLocalized.string("common.delete"))
                             }
                         }
                     }
@@ -370,8 +376,7 @@ public struct NumiLockScreen: View {
                                 authenticateWithBiometric()
                             } label: {
                                 HStack {
-                                    Image(systemName: biometricIcon)
-                                        .font(NumiFont.rounded(size: 20, weight: .medium))
+                                    NumiSymbol(systemName: LAContext.numiBiometricSymbol, size: 23)
                                     Text(biometricTitle)
                                         .font(NumiFont.bodyStrong)
                                 }
@@ -390,8 +395,7 @@ public struct NumiLockScreen: View {
                                 }
                             } label: {
                                 HStack {
-                                    Image(systemName: "key.fill")
-                                        .font(NumiFont.rounded(size: 20, weight: .medium))
+                                    NumiSymbol(systemName: "key.fill", size: 23)
                                     Text(NumiLocalized.string("security.passcode.unlock"))
                                         .font(NumiFont.bodyStrong)
                                 }
@@ -418,15 +422,6 @@ public struct NumiLockScreen: View {
                 }
             }
         }
-    }
-
-    private var biometricIcon: String {
-        let context = LAContext()
-        var error: NSError?
-        if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
-            return context.biometryType == .faceID ? "faceid" : "touchid"
-        }
-        return "faceid"
     }
 
     private var biometricTitle: String {

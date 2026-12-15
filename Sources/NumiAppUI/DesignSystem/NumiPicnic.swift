@@ -4,45 +4,78 @@ import ImageIO
 
 enum PicnicArt {
     static let categories: [String: String] = [
-        "acai-bowl":"sticker0", "articulated-bus":"sticker1", "bag-of-groceries":"sticker2",
+        "acai-bowl":"sticker0", "articulated-bus":"bus", "bag-of-groceries":"sticker2",
         "apartment-building":"sticker3", "digital-billboard":"sticker24", "cell-phone-cleaning-kit":"phone",
         "medicine-capsule":"sticker13", "ab-bench":"sticker8", "book":"sticker11",
         "cinema-clapperboard":"movie", "airplane":"sticker7", "game-controller":"sticker6",
         "desktop-computer":"sticker10", "lipstick":"lipstick", "button-down-shirt":"sticker9",
         "barber":"cut", "gift-box":"sticker23", "baby":"baby", "cat":"sticker12",
         "armchair":"sticker14", "computer-technician":"repair", "desk":"sticker25",
-        "insurance":"sticker19", "cash-register":"sticker24", "charity-ball":"heart",
+        "insurance":"sticker19", "cash-register":"tax", "charity-ball":"heart",
         "digital-certificate":"sticker30", "black-car":"sticker1", "coins":"sticker15",
         "cash":"sticker22", "trophy":"cup", "digital-alarm-clock":"clock",
-        "stock-trading-candlestick":"sticker29", "coin-jar":"sticker26", "farmhouse":"sticker3",
-        "briefcase":"case", "calligraphy-practice-book":"sticker25", "accountant":"sticker11",
-        "checkbook":"sticker24", "atm-cash-machine":"card", "health-insurance-card":"sticker13",
-        "unboxing-gift":"sticker23", "bingo-ball":"sticker27", "coin-purse":"sticker22",
-        "flea-market":"sticker2", "award-ceremony":"cup", "golden-heart":"heart", "money":"sticker26"
+        "stock-trading-candlestick":"sticker29", "coin-jar":"growth", "farmhouse":"key",
+        "briefcase":"case", "calligraphy-practice-book":"sticker18", "accountant":"chat",
+        "checkbook":"receipt", "atm-cash-machine":"card", "health-insurance-card":"claim",
+        "unboxing-gift":"packet", "bingo-ball":"sticker27", "coin-purse":"cash",
+        "flea-market":"tag", "award-ceremony":"medal", "golden-heart":"goldHeart", "money":"sticker26"
     ]
 
+    // Use existing category slugs on disk. The picker starts with the current default icon.
+    private static let builtIns = NumiBuiltInCatalog.defaultExpenseCategories + NumiBuiltInCatalog.defaultIncomeCategories
+    static let defaultCategoryIcon = "money"
+    static let categoryChoices = [defaultCategoryIcon] + builtIns.map(\.icon).filter { $0 != defaultCategoryIcon }
+
+    static func categoryLabel(_ slug: String) -> String {
+        guard let item = builtIns.first(where: { $0.icon == slug }) else {
+            return slug.replacingOccurrences(of: "-", with: " ")
+        }
+        return NumiLocalized.string(item.key)
+    }
+
     static let symbols = [
-        "arrow.left.arrow.right.circle.fill":"repeat", "arrow.left.arrow.right.circle":"repeat",
+        "arrow.left.arrow.right.circle.fill":"transfer", "arrow.left.arrow.right.circle":"transfer",
         "calendar.badge.clock":"sticker30", "book":"sticker28", "book.fill":"sticker28",
-        "square.grid.2x2":"sticker16", "dollarsign.circle":"sticker26", "lock.doc":"sticker19",
-        "brain":"sticker21", "mic.and.signal.meter":"music", "repeat":"repeat", "lock.fill":"sticker19",
-        "eye.slash.circle":"hidden", "globe":"sticker7", "chevron.up.chevron.down":"down",
-        "note.text":"pen", "delete.left":"erase", "arrow.clockwise":"again",
+        "square.grid.2x2":"grid", "dollarsign.circle":"sticker26", "lock.doc":"sticker19",
+        "brain":"sticker21", "mic.and.signal.meter":"mic", "repeat":"repeat", "lock.fill":"sticker19",
+        "eye.slash.circle":"hidden", "globe":"globe", "chevron.up.chevron.down":"expand",
+        "note.text":"pen", "delete.left":"erase", "arrow.clockwise":"refresh", "record.again":"again",
         "puzzlepiece.extension":"sticker16", "externaldrive":"sticker17", "lock.shield":"sticker19",
         "bell.badge":"sticker20", "plus":"add", "plus.circle.fill":"add", "xmark":"close", "xmark.circle.fill":"close",
         "magnifyingglass":"search", "slider.horizontal.3":"filter", "line.3.horizontal.decrease.circle":"filter",
         "eye":"eye", "eye.fill":"eye", "eye.slash":"hidden", "eye.slash.fill":"hidden",
-        "checkmark":"check", "chevron.down":"down", "chevron.left":"back", "chevron.right":"right",
+        "checkmark":"check", "chevron.down":"expand", "chevron.left":"prev", "chevron.right":"next",
         "pencil":"pen", "square.and.pencil":"pen", "trash":"trash", "square.and.arrow.up":"share",
-        "arrow.left.arrow.right":"repeat", "arrow.triangle.2.circlepath":"repeat",
-        "wallet.bifold":"sticker22", "centsign.circle":"sticker15", "creditcard.trianglebadge.exclamationmark":"card",
+        "arrow.left.arrow.right":"transfer", "arrow.triangle.2.circlepath":"repeat",
+        "wallet.bifold":"sticker22", "centsign.circle":"sticker15", "creditcard.trianglebadge.exclamationmark":"credit",
         "building.2":"sticker3", "tray":"sticker17", "tray.full":"sticker17",
         "doc.text":"sticker28", "tablecells":"sticker24", "tablecells.badge.ellipsis":"sticker24",
-        "square.and.arrow.down":"sticker17", "arrow.uturn.backward.circle":"again",
+        "square.and.arrow.down":"sticker17", "arrow.uturn.backward.circle":"restore",
         "calendar":"sticker30", "book.closed":"sticker28", "wallet.pass":"sticker22",
         "creditcard":"card", "icloud":"cloud", "cloud":"cloud", "lock":"sticker19",
         "bell":"sticker20", "paintpalette":"sticker18", "sparkles":"sticker21",
-        "chart.pie":"sticker29", "folder":"sticker17", "moon":"moon", "sun.max":"sun"
+        "chart.pie":"sticker29", "folder":"sticker17", "moon":"moon", "sun.max":"sun",
+        "list.bullet.rectangle":"sticker28", "chart.bar":"sticker29", "person.crop.circle":"sticker31",
+        "checkmark.circle":"done", "checkmark.circle.fill":"done", "checkmark.seal":"seal", "checkmark.seal.fill":"seal",
+        "circle":"radio", "minus.circle":"missing", "minus.circle.fill":"missing", "ellipsis.circle":"more",
+        "info.circle":"info", "exclamationmark.circle":"alert", "exclamationmark.circle.fill":"alert",
+        "exclamationmark.triangle":"alert", "exclamationmark.triangle.fill":"alert",
+        "pause.circle":"pause", "play.circle":"play", "forward.end":"skip", "arrow.turn.down.right":"turn",
+        "tag.fill":"tag", "pin":"pin", "pin.fill":"pinActive", "bookmark":"bookmark", "doc.on.doc":"duplicate", "checklist":"batch",
+        "rectangle.3.group":"grid", "chart.bar.doc.horizontal":"sticker29", "clock":"clock",
+        "banknote":"cash", "message":"chat", "qrcode":"qr", "text.bubble":"chat",
+        "key":"key", "key.fill":"key", "faceid":"face", "touchid":"finger", "checkmark.shield":"shield",
+        "wifi":"signal", "wifi.slash":"offline", "antenna.radiowaves.left.and.right":"cellular",
+        "checkmark.icloud":"cloudDone", "icloud.slash":"cloudOff", "icloud.and.arrow.up":"cloud",
+        "arrow.clockwise.circle":"refresh", "clock.arrow.circlepath":"clock",
+        "infinity":"infinite", "calendar.badge.checkmark":"sticker30", "globe.americas.fill":"globe", "paintpalette.fill":"sticker18"
+    ]
+
+    // Line drawings inherit the current label colour, including destructive and disabled states.
+    static let templateNames: Set<String> = [
+        "check", "close", "repeat", "stepLeft", "stepRight", "prev", "next", "expand",
+        "more", "radio", "done", "missing", "info", "alert", "pause", "play", "skip",
+        "turn", "again", "hidden", "refresh", "restore", "infinite", "seal", "signal", "offline", "cellular", "finger"
     ]
 
     private static let cache = NSCache<NSString, CGImage>()
@@ -57,9 +90,23 @@ enum PicnicArt {
         return image
     }
 
-    static func image(_ name: String) -> Image {
-        guard let bitmap = bitmap(name) else { return Image(systemName: "questionmark.circle") }
-        return Image(decorative: bitmap, scale: 3)
+    static func image(_ name: String, size: CGFloat? = nil) -> Image {
+        guard let bitmap = bitmap(name) ?? bitmap("more") else { return Image(systemName: "questionmark.circle") }
+        let scale = size.map { CGFloat(max(bitmap.width, bitmap.height)) / max($0, 1) } ?? 3
+        return Image(decorative: bitmap, scale: scale)
+            .renderingMode(templateNames.contains(name) ? .template : .original)
+    }
+
+    static func symbol(_ key: String, size: CGFloat) -> Image {
+        if let name = symbols[key] { return image(name, size: size) }
+        return Image(systemName: key)
+    }
+}
+
+// Native context menus extract the Image directly and ignore SwiftUI frame modifiers.
+extension Label where Title == Text, Icon == Image {
+    init(_ title: String, picnicSymbol key: String) {
+        self.init { Text(title) } icon: { PicnicArt.symbol(key, size: 20) }
     }
 }
 
@@ -73,9 +120,8 @@ public struct PicnicIcon: View {
     }
 
     public var body: some View {
-        PicnicArt.image(name)
-            .renderingMode(["right", "back", "down", "check", "close", "repeat"].contains(name) ? .template : .original)
-            .resizable().scaledToFit().frame(width: size, height: size)
+        PicnicArt.image(name, size: size)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }
@@ -83,12 +129,23 @@ public struct PicnicIcon: View {
 struct NumiSymbol: View {
     let systemName: String
     var size: CGFloat = 21
+
     var body: some View {
-        if let asset = PicnicArt.symbols[systemName] {
-            PicnicIcon(name: asset, size: size)
-        } else {
-            Image(systemName: systemName)
-        }
+        PicnicArt.symbol(systemName, size: size)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+struct NumiPinIcon: View {
+    let pinned: Bool
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        NumiSymbol(systemName: pinned ? "pin.fill" : "pin", size: size)
+            .rotationEffect(.degrees(pinned ? -20 : 0))
+            .animation(NumiMotion.orange(reduce: reduce), value: pinned)
     }
 }
 

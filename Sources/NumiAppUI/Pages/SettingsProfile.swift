@@ -86,7 +86,7 @@ struct SettingsProfile: View {
                         if status.tier.isPro { PicnicIcon(name: "check", size: 15) }
                         Text(NumiLocalized.string(status.tier.isPro ? "membership.pro.active" : "setting.profile.free"))
                             .font(NumiFont.rounded(size: 13, weight: .bold))
-                        PicnicIcon(name: "right", size: 13)
+                        PicnicIcon(name: "next", size: 13)
                     }
                     .padding(.horizontal, 9).padding(.vertical, 5)
                     .background(NumiPaper(fill: NumiColor.tabMark, radius: 8))

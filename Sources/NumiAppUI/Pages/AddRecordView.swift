@@ -55,8 +55,7 @@ public struct AddRecordView: View {
         Group {
             if selectedType == .transfer {
                 VStack(spacing: NumiSpacing.s3) {
-                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 22)
-                        .font(NumiFont.rounded(size: 42, weight: .semibold))
+                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 42)
                         .foregroundStyle(NumiColor.accentDeep)
                     Text(NumiLocalized.string("record.transfer.title"))
                         .font(NumiFont.bodyStrong)
@@ -178,7 +177,6 @@ public struct AddRecordView: View {
     private var noteField: some View {
         HStack(spacing: NumiSpacing.s2) {
             NumiSymbol(systemName: "note.text", size: 22)
-                .font(NumiFont.rounded(size: 16, weight: .semibold))
                 .foregroundStyle(NumiColor.textTertiary)
             TextField(NumiLocalized.string("record.note"), text: $note)
                 .textFieldStyle(NumiTextFieldStyle())

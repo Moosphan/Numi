@@ -405,7 +405,6 @@ public struct SyncSettingsView: View {
         VStack(spacing: 0) {
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "icloud", size: 26)
-                    .font(NumiFont.rounded(size: 17, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(NumiColor.iconBackground)
                     .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -438,8 +437,7 @@ public struct SyncSettingsView: View {
 
                 // Cellular sync toggle
                 HStack(spacing: NumiSpacing.s3) {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(NumiFont.rounded(size: 17, weight: .semibold))
+                    NumiSymbol(systemName: "antenna.radiowaves.left.and.right", size: 23)
                         .frame(width: 36, height: 36)
                         .background(NumiColor.iconBackground)
                         .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -519,7 +517,6 @@ public struct SyncSettingsView: View {
     private var storageRestartCard: some View {
         HStack(alignment: .top, spacing: NumiSpacing.s3) {
             NumiSymbol(systemName: "arrow.clockwise", size: 22)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -596,8 +593,7 @@ public struct SyncSettingsView: View {
 
     private var networkStatusCard: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: syncService.networkType.icon)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
+            NumiSymbol(systemName: syncService.networkType.icon, size: 23)
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -627,8 +623,7 @@ public struct SyncSettingsView: View {
 
     private var icloudStatusCard: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: syncService.isiCloudAvailable ? "checkmark.icloud" : "icloud.slash")
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
+            NumiSymbol(systemName: syncService.isiCloudAvailable ? "checkmark.icloud" : "icloud.slash", size: 23)
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -658,8 +653,7 @@ public struct SyncSettingsView: View {
 
     private var syncStatusCard: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: statusIcon)
-                .font(NumiFont.rounded(size: 17, weight: .semibold))
+            NumiSymbol(systemName: statusIcon, size: 23)
                 .frame(width: 36, height: 36)
                 .background(NumiColor.iconBackground)
                 .clipShape(RoundedRectangle(cornerRadius: NumiRadius.md, style: .continuous))
@@ -739,7 +733,7 @@ public struct SyncSettingsView: View {
                     ProgressView()
                         .scaleEffect(0.8)
                 } else if isSyncRequestScheduled {
-                    Label(NumiLocalized.string("sync.requested"), systemImage: "clock")
+                    Label(NumiLocalized.string("sync.requested"), picnicSymbol: "clock")
                         .font(NumiFont.bodySmall)
                         .foregroundStyle(NumiColor.textSecondary)
                 } else {

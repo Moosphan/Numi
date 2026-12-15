@@ -209,7 +209,6 @@ public struct TransactionSearchView: View {
         HStack(spacing: NumiSpacing.s3) {
             HStack(spacing: NumiSpacing.s2) {
                 NumiSymbol(systemName: "magnifyingglass", size: 22)
-                    .font(NumiFont.rounded(size: 15, weight: .medium))
                     .foregroundStyle(NumiColor.textTertiary)
                 TextField(NumiLocalized.string("common.search"), text: $query)
                     .focused($isSearchFocused)

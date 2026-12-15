@@ -28,14 +28,13 @@ public struct NumiAccountPickerRow: View {
                 Button {
                     selectedAccountID = account.id
                 } label: {
-                    Label(account.localizedDisplayName, systemImage: iconName(for: account.type))
+                    Label(account.localizedDisplayName, picnicSymbol: account.type.picnicSymbol)
                 }
                 .accessibilityIdentifier("account.\(account.id.uuidString)")
             }
         } label: {
             HStack(spacing: NumiSpacing.s3) {
-                Image(systemName: iconName(for: selectedAccount?.type ?? .other))
-                    .font(NumiFont.rounded(size: 16, weight: .semibold))
+                NumiSymbol(systemName: (selectedAccount?.type ?? .other).picnicSymbol, size: 22)
                     .foregroundStyle(NumiColor.textTertiary)
                     .frame(width: 24)
                 Text(title ?? NumiLocalized.string("record.account"))
@@ -47,7 +46,6 @@ public struct NumiAccountPickerRow: View {
                     .foregroundStyle(NumiColor.textPrimary)
                     .lineLimit(1)
                 NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .font(NumiFont.rounded(size: 12, weight: .semibold))
                     .foregroundStyle(NumiColor.textTertiary)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -78,9 +76,11 @@ public struct NumiAccountPickerRow: View {
             selectedAccountID = visibleAccounts.first?.id
         }
     }
+}
 
-    private func iconName(for type: AccountType) -> String {
-        switch type {
+extension AccountType {
+    var picnicSymbol: String {
+        switch self {
         case .cash: "banknote"
         case .debitCard: "creditcard"
         case .creditCard: "creditcard.trianglebadge.exclamationmark"

@@ -59,6 +59,11 @@ public enum NumiFont {
             } else {
                 appearance.configureWithDefaultBackground()
             }
+            if let arrow = PicnicArt.bitmap("prev") {
+                let image = UIImage(cgImage: arrow, scale: CGFloat(arrow.width) / 24, orientation: .up)
+                    .withRenderingMode(.alwaysTemplate)
+                appearance.setBackIndicatorImage(image, transitionMaskImage: image)
+            }
             appearance.largeTitleTextAttributes = [.font: scaled(30, .largeTitle)]
             appearance.titleTextAttributes = [.font: scaled(18, .headline)]
             for buttons in [appearance.buttonAppearance, appearance.doneButtonAppearance, appearance.backButtonAppearance] {

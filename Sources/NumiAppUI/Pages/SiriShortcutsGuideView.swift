@@ -30,8 +30,7 @@ public struct SiriShortcutsGuideView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            Image(systemName: "mic.and.signal.meter")
-                .font(NumiFont.rounded(size: 30, weight: .semibold))
+            NumiSymbol(systemName: "mic.and.signal.meter", size: 36)
                 .foregroundStyle(NumiColor.accentDeep)
                 .frame(width: 64, height: 64)
                 .background(NumiColor.iconBackground)
@@ -52,8 +51,7 @@ public struct SiriShortcutsGuideView: View {
 
     private var setupStatus: some View {
         HStack(spacing: NumiSpacing.s3) {
-            Image(systemName: isAIConfigured ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(NumiFont.rounded(size: 20, weight: .semibold))
+            NumiSymbol(systemName: isAIConfigured ? "checkmark.circle.fill" : "exclamationmark.circle.fill", size: 23)
                 .foregroundStyle(isAIConfigured ? NumiColor.positiveText : NumiColor.textTertiary)
 
             Text(NumiLocalized.string(
