@@ -1070,6 +1070,179 @@ final class NumiUITests: XCTestCase {
     }
 
     @discardableResult
+    private func newLogoPlan(installment: Bool = false) -> XCUIApplication {
+        let app = launchApp(languageCode: installment ? "en" : "zh-Hans",
+                            theme: installment ? "ocean" : "warm", mode: installment ? "dark" : "light",
+                            arguments: ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.lockEnabled", "NO",
+                                        "-app.privacy.hideAmounts", "NO"])
+        app.buttons["tab.plans"].tap()
+        let scroll = app.scrollViews["scroll.plansHome"]
+        let add = app.buttons[installment ? "action.addInstallment.empty" : "action.addSubscription.empty"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 12))
+        for _ in 0..<3 where !add.isHittable { scroll.swipeUp() }
+        add.tap()
+        let field = app.buttons["logo.open"]
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        XCTAssertTrue(app.textFields["logo.search"].waitForExistence(timeout: 12))
+        return app
+    }
+
+    func testPlanLogoSubscription() {
+        let app = newLogoPlan()
+        app.buttons["logo.brand.spotify"].tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "Spotify")
+        saveScreenshot(named: "logo-library")
+        app.buttons["logo.apply"].tap()
+        let field = app.buttons["logo.open"]
+        XCTAssertEqual(field.value as? String, "Spotify")
+        let name = app.textFields["input.subscriptionName"]
+        name.tap()
+        name.typeText("Spotify")
+        let amount = app.textFields["input.subscriptionAmount"]
+        amount.tap()
+        amount.typeText("38")
+        app.buttons["action.saveSubscription"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.subscription.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        app.terminate()
+        app.launch()
+        app.buttons["tab.plans"].tap()
+        let scroll = app.scrollViews["scroll.plansHome"]
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        for _ in 0..<3 where !row.isHittable { scroll.swipeUp() }
+        saveScreenshot(named: "logo-list")
+        row.tap()
+        XCTAssertTrue(app.buttons["action.editSubscription"].waitForExistence(timeout: 12))
+        app.buttons["action.editSubscription"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        XCTAssertEqual(field.value as? String, "Spotify")
+        field.tap()
+        app.buttons["logo.remove"].tap()
+        app.buttons["logo.cancel"].tap()
+        XCTAssertEqual(field.value as? String, "Spotify")
+        field.tap()
+        app.buttons["logo.remove"].tap()
+        app.buttons["logo.apply"].tap()
+        XCTAssertEqual(field.value as? String, "默认图标")
+        app.buttons["action.saveSubscription"].tap()
+    }
+
+    func testPlanLogoInstallment() {
+        let app = newLogoPlan(installment: true)
+        let apple = app.buttons["logo.brand.apple-light"]
+        XCTAssertTrue(apple.waitForExistence(timeout: 12))
+        apple.tap()
+        saveScreenshot(named: "logo-dark")
+        let search = app.textFields["logo.search"]
+        search.tap()
+        search.typeText("Netf")
+        app.buttons["logo.brand.netflix"].tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "Netflix")
+        app.buttons["logo.apply"].tap()
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "Netflix")
+        let name = app.textFields["input.installmentName"]
+        name.tap()
+        name.typeText("Netflix")
+        let amount = app.textFields["input.installmentTotal"]
+        amount.tap()
+        amount.typeText("180")
+        app.buttons["action.saveInstallment"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.installment.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        let scroll = app.scrollViews["scroll.plansHome"]
+        for _ in 0..<3 where !row.isHittable { scroll.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.scrollViews["scroll.installmentDetail"].waitForExistence(timeout: 12))
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["logo.open"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "Netflix")
+    }
+
+    func testPlanLogoInvalidLink() {
+        let app = newLogoPlan()
+        app.buttons["logo.brand.netflix"].tap()
+        app.buttons["logo.link"].tap()
+        let url = app.textFields["logo.url"]
+        XCTAssertTrue(url.waitForExistence(timeout: 12))
+        url.tap()
+        url.typeText("http://example.com")
+        app.buttons["logo.extract"].tap()
+        XCTAssertTrue(app.staticTexts["logo.error"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "Netflix")
+        saveScreenshot(named: "logo-link")
+        app.buttons["logo.cancel"].tap()
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "默认图标")
+    }
+
+    func testPlanLogoSystemFile() throws {
+        guard let folder = ProcessInfo.processInfo.environment["NUMI_PICKER_FIXTURES"],
+              folder.hasPrefix("NumiQA-") else { throw XCTSkip("Requires a simulator Files fixture") }
+        let app = newLogoPlan()
+        app.buttons["logo.files"].tap()
+        let tabs = app.tabBars["DOC.browsingModeTabBar"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+        let browse = tabs.buttons.element(boundBy: 2)
+        if !browse.isSelected { browse.tap() }
+        func item(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        }
+        let local = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'DOC.sidebar.item.' AND label CONTAINS 'iPhone'")).firstMatch
+        let directory = item(folder)
+        if !directory.exists && !local.exists { browse.tap() }
+        if local.waitForExistence(timeout: 1) { local.tap() }
+        XCTAssertTrue(directory.waitForExistence(timeout: 12))
+        directory.tap()
+        let target = item("NumiLogo")
+        XCTAssertTrue(target.waitForExistence(timeout: 12))
+        target.tap()
+        XCTAssertTrue(app.buttons["logo.remove"].waitForExistence(timeout: 8))
+        app.buttons["logo.apply"].tap()
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "自定义图片")
+        XCTAssertFalse(app.buttons["logo.apply"].exists)
+        saveScreenshot(named: "logo-form")
+    }
+
+    func testPlanLogoWebsite() throws {
+        guard ProcessInfo.processInfo.environment["NUMI_LOGO_LIVE"] == "1" else {
+            throw XCTSkip("Requires a live HTTPS connection")
+        }
+        let app = newLogoPlan()
+        app.buttons["logo.link"].tap()
+        let url = app.textFields["logo.url"]
+        url.tap()
+        url.typeText("www.apple.com")
+        app.buttons["logo.extract"].tap()
+        XCTAssertTrue(app.buttons["logo.remove"].waitForExistence(timeout: 30))
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "自定义图片")
+        saveScreenshot(named: "logo-web")
+    }
+
+    func testPlanLogoSystemPhoto() throws {
+        guard ProcessInfo.processInfo.environment["NUMI_LOGO_SAMPLE_PHOTOS"] == "1" else {
+            throw XCTSkip("Requires a simulator with the default sample library")
+        }
+        let app = newLogoPlan()
+        app.buttons["logo.photos"].tap()
+        // The form under the system picker is also a collection view.
+        let grid = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label IN %@", ["Albums", "相簿", "アルバム"]
+        )).firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 45))
+        let sample = app.images.matching(NSPredicate(
+            format: "label BEGINSWITH 'Photo,' OR label BEGINSWITH '照片' OR label BEGINSWITH '写真'"
+        )).firstMatch
+        if sample.waitForExistence(timeout: 4) {
+            sample.tap()
+        } else {
+            // Some iOS 17 simulators expose the sample grid without individual labels.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.39)).tap()
+        }
+        XCTAssertTrue(app.buttons["logo.remove"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "自定义图片")
+        saveScreenshot(named: "logo-photo")
+    }
+
     private func createMusicSubscription(in app: XCUIApplication) -> XCUIElement {
         app.buttons["tab.plans"].tap()
         let scroll = app.scrollViews["scroll.plansHome"]

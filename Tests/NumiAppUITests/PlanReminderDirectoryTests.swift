@@ -17,6 +17,22 @@ final class PlanReminderDirectoryTests: XCTestCase {
         PlanReminderDirectory(ledgers: ledgers, subscriptions: subscriptions, plans: [], periods: [])
     }
 
+    func testForecastAndReminderUseTheOwningPlanLogo() {
+        var sub = subscription(owner: home.id)
+        sub.logo = .brand("spotify")
+        let date = sub.nextBillingDate
+        var plan = InstallmentPlan(ledgerID: home.id, name: "Phone", totalAmount: amount,
+                                   feePerPeriod: .zero(currencyCode: "CNY"), periodCount: 2, firstPaymentDate: date)
+        plan.logo = .brand("apple-light")
+        let periods = [InstallmentPeriod(planID: plan.id, periodIndex: 0, dueDate: date)]
+        let reminders = PlanReminderDirectory(ledgers: [home], subscriptions: [sub], plans: [plan], periods: periods)
+        XCTAssertEqual(reminders.entries[.subscription(sub.id)]?.logo, sub.logo)
+        XCTAssertEqual(reminders.entries[.installment(plan.id)]?.logo, plan.logo)
+        let forecast = UpcomingPlanCashflowForecast.make(subscriptions: [sub], installmentPlans: [plan],
+            installmentPeriods: periods, from: date, through: date, currencyCode: "CNY")
+        XCTAssertEqual(forecast.items.map(\.logo), [sub.logo, plan.logo])
+    }
+
     func testListUsesOnlyConfirmedFutureDatesAndEnabledChoices() {
         let now = Date()
         let plans = ["Later", "Earlier", "Off", "Awaiting", "Elapsed"].map {

@@ -12,14 +12,16 @@ public struct UpcomingPlanCashflowItem: Identifiable, Equatable, Sendable {
     public let title: String
     public let dueDate: Date
     public let amount: Money
+    public let logo: PlanLogo?
 
-    public init(id: String, sourceID: UUID? = nil, kind: UpcomingPlanCashflowKind, title: String, dueDate: Date, amount: Money) {
+    public init(id: String, sourceID: UUID? = nil, kind: UpcomingPlanCashflowKind, title: String, dueDate: Date, amount: Money, logo: PlanLogo? = nil) {
         self.sourceID = sourceID
         self.id = id
         self.kind = kind
         self.title = title
         self.dueDate = dueDate
         self.amount = amount
+        self.logo = logo
     }
 }
 
@@ -57,7 +59,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
                     sourceID: subscription.id, kind: .subscription,
                     title: subscription.name,
                     dueDate: dueDate,
-                    amount: subscription.amount
+                    amount: subscription.amount, logo: subscription.logo
                 ))
             }
         }
@@ -74,7 +76,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
                 sourceID: period.id, kind: .installment,
                 title: plan.name,
                 dueDate: period.dueDate,
-                amount: amount
+                amount: amount, logo: plan.logo
             ))
         }
 

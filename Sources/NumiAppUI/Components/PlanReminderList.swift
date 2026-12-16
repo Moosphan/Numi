@@ -56,7 +56,7 @@ struct PlanReminderList: View {
                 else { open(entry.id) }
             } label: {
                 HStack(spacing: NumiSpacing.s3) {
-                    NumiSymbol(systemName: icon, size: 28).numiIconTile()
+                    PlanSymbolBadge(iconName: icon, logo: entry.logo)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.name)
                             .font(NumiFont.bodyStrong)

@@ -12,6 +12,7 @@ public struct PlanReminderDirectory: Equatable {
     struct Entry: Identifiable, Equatable {
         let id: PlanReminderID
         let name: String
+        let logo: PlanLogo?
         let ledger: Ledger?
         let active: Bool
     }
@@ -21,20 +22,20 @@ public struct PlanReminderDirectory: Equatable {
     public init(ledgers: [Ledger], subscriptions: [Subscription], plans: [InstallmentPlan], periods: [InstallmentPeriod]) {
         let byID = Dictionary(grouping: ledgers, by: \.id)
         var seen = Set<PlanReminderID>()
-        func insert(_ id: PlanReminderID, name: String, owner: UUID?, active: Bool) {
+        func insert(_ id: PlanReminderID, name: String, logo: PlanLogo?, owner: UUID?, active: Bool) {
             guard seen.insert(id).inserted else {
                 entries.removeValue(forKey: id)
                 return
             }
             let matches = owner.map { byID[$0] ?? [] } ?? ledgers
-            entries[id] = Entry(id: id, name: name, ledger: matches.count == 1 ? matches.first : nil, active: active)
+            entries[id] = Entry(id: id, name: name, logo: logo, ledger: matches.count == 1 ? matches.first : nil, active: active)
         }
         for sub in subscriptions {
-            insert(.subscription(sub.id), name: sub.name, owner: sub.ledgerID, active: sub.isEnabled)
+            insert(.subscription(sub.id), name: sub.name, logo: sub.logo, owner: sub.ledgerID, active: sub.isEnabled)
         }
         let pending = Set(periods.lazy.filter { !$0.isPaid && !$0.isSkipped }.map(\.planID))
         for plan in plans {
-            insert(.installment(plan.id), name: plan.name, owner: plan.ledgerID, active: pending.contains(plan.id))
+            insert(.installment(plan.id), name: plan.name, logo: plan.logo, owner: plan.ledgerID, active: pending.contains(plan.id))
         }
     }
 

@@ -482,9 +482,8 @@ public struct PlansView: View {
                     } else {
                         ForEach(forecast.items.prefix(nextWeekOnly ? forecast.items.count : 3)) { item in
                             HStack(spacing: NumiSpacing.s2) {
-                                NumiSymbol(systemName: item.kind == .subscription ? "repeat" : "creditcard", size: 22)
-                                    .foregroundStyle(NumiColor.accentDeep)
-                                    .frame(width: 22)
+                                PlanSymbolBadge(iconName: item.kind == .subscription ? "repeat" : "creditcard",
+                                                logo: item.logo, size: 28)
                                 Text(item.title)
                                     .font(NumiFont.bodySmall)
                                     .foregroundStyle(NumiColor.textPrimary)
@@ -585,7 +584,7 @@ public struct PlansView: View {
         } label: {
             HStack(spacing: NumiSpacing.s3) {
                 PlanSymbolBadge(
-                    iconName: "repeat",
+                    iconName: "repeat", logo: sub.logo,
                     tint: sub.isEnabled ? NumiColor.accentDeep : NumiColor.textTertiary,
                     background: sub.isEnabled ? NumiColor.iconBackground : NumiColor.surfaceCardSubtle,
                     size: 36
@@ -736,7 +735,7 @@ public struct PlansView: View {
             VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                 HStack(spacing: NumiSpacing.s3) {
                     PlanSymbolBadge(
-                        iconName: "creditcard",
+                        iconName: "creditcard", logo: plan.logo,
                         tint: NumiColor.accentDeep,
                         background: NumiColor.iconBackground,
                         size: 36
@@ -915,18 +914,6 @@ private struct PlanSectionHeader: View {
                     .foregroundStyle(NumiColor.textTertiary)
             }
         }
-    }
-}
-
-private struct PlanSymbolBadge: View {
-    let iconName: String
-    let tint: Color
-    let background: Color
-    var size: CGFloat = 36
-
-    var body: some View {
-        NumiSymbol(systemName: iconName, size: size * 0.8)
-            .numiIconTile(size: size, tint: tint, fill: background)
     }
 }
 
@@ -1559,6 +1546,7 @@ private struct SubscriptionFormView: View {
     @AppStorage("app.subscription.requiresConfirmation") private var needsConfirmation = false
     @State private var draftID = UUID()
     @State private var name = ""
+    @State private var logo: PlanLogo?
     @State private var note = ""
     @State private var amountText = ""
     @State private var cycle: SubscriptionCycle = .monthly
@@ -1583,6 +1571,7 @@ private struct SubscriptionFormView: View {
         self.accounts = accounts
         self.defaultCurrencyCode = defaultCurrencyCode
         self.existing = existing
+        _logo = State(initialValue: existing?.logo)
         self.onSave = onSave
         if let sub = existing {
             _name = State(initialValue: sub.name)
@@ -1616,6 +1605,7 @@ private struct SubscriptionFormView: View {
                         .accessibilityIdentifier("input.subscriptionAmount")
                     TextField(NumiLocalized.string("record.note"), text: $note)
                         .accessibilityIdentifier("input.subscriptionNote")
+                    PlanLogoField(logo: $logo, fallback: "repeat")
                 } header: {
                     Text(NumiLocalized.string("subscription.info")).numiSectionHeading()
                 }
@@ -1705,6 +1695,7 @@ private struct SubscriptionFormView: View {
         sub.categoryID = categoryID
         sub.accountID = accountID
         sub.note = note
+        sub.logo = logo
         return sub
     }
 
@@ -1736,6 +1727,7 @@ private struct SubscriptionFormView: View {
 private struct InstallmentFormView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var logo: PlanLogo?
     @State private var totalAmountText = ""
     @State private var periodCountText = "12"
     @State private var feePerPeriodText = "0"
@@ -1759,6 +1751,7 @@ private struct InstallmentFormView: View {
         self.accounts = accounts
         self.defaultCurrencyCode = defaultCurrencyCode
         self.existing = existing
+        _logo = State(initialValue: existing?.logo)
         self.onSave = onSave
         if let plan = existing {
             _name = State(initialValue: plan.name)
@@ -1789,6 +1782,7 @@ private struct InstallmentFormView: View {
                         .accessibilityIdentifier("input.installmentTotal")
                     TextField(NumiLocalized.string("record.note"), text: $note)
                         .accessibilityIdentifier("input.installmentNote")
+                    PlanLogoField(logo: $logo, fallback: "creditcard")
                 } header: {
                     Text(NumiLocalized.string("installment.info")).numiSectionHeading()
                 }
@@ -1832,8 +1826,9 @@ private struct InstallmentFormView: View {
                         guard let total = try? Money(decimalString: totalAmountText, currencyCode: currencyCode),
                               let count = Int(periodCountText), count > 0 else { return }
                         let fee = (try? Money(decimalString: feePerPeriodText.isEmpty ? "0" : feePerPeriodText, currencyCode: currencyCode)) ?? .zero(currencyCode: currencyCode)
-                        let plan = InstallmentPlan(
+                        var plan = InstallmentPlan(
                             id: existing?.id ?? UUID(),
+                            ledgerID: existing?.ledgerID,
                             name: name,
                             totalAmount: total,
                             feePerPeriod: fee,
@@ -1843,6 +1838,7 @@ private struct InstallmentFormView: View {
                             categoryID: categoryID,
                             note: note
                         )
+                        plan.logo = logo
                         onSave(plan)
                     }
                     .disabled(!canSave)
@@ -1970,7 +1966,7 @@ private struct SubscriptionDetailView: View {
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     HStack(spacing: NumiSpacing.s3) {
                         PlanSymbolBadge(
-                            iconName: "repeat",
+                            iconName: "repeat", logo: subscription.logo,
                             tint: subscription.isEnabled ? NumiColor.accentDeep : NumiColor.textTertiary,
                             background: subscription.isEnabled ? NumiColor.iconBackground : NumiColor.surfaceCardSubtle,
                             size: 48
@@ -2172,7 +2168,7 @@ private struct InstallmentDetailView: View {
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     HStack(spacing: NumiSpacing.s3) {
                         PlanSymbolBadge(
-                            iconName: "creditcard",
+                            iconName: "creditcard", logo: plan.logo,
                             tint: NumiColor.accentDeep,
                             background: NumiColor.iconBackground,
                             size: 48

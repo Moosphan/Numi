@@ -1,16 +1,26 @@
 import Foundation
+import NumiCore
 
 struct PlanBrand: Decodable, Identifiable, Sendable {
     let id: String
     let name: String
     let aliases: String
     let category: String
+    let english: String?
+    let traditional: String?
+
+    var displayName: String { label(in: NumiLocalized.currentLocale) }
+
+    func label(in locale: Locale) -> String {
+        guard locale.language.languageCode == .chinese else { return english ?? name }
+        return locale.language.script?.identifier == "Hant" ? (traditional ?? name) : name
+    }
 
     var url: URL? { Bundle.module.url(forResource: id, withExtension: "png", subdirectory: "PlanLogos") }
 
     func matches(_ text: String) -> Bool {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty || [name, aliases, id].contains { $0.localizedStandardContains(query) }
+        return query.isEmpty || [name, aliases, id, english ?? "", traditional ?? ""].contains { $0.localizedStandardContains(query) }
     }
 }
 
