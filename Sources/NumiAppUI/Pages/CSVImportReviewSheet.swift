@@ -57,8 +57,8 @@ public struct CSVImportReviewSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-                    if let summary {
-                        StatementTotals(ledger: context.ledger, summary: summary)
+                    if let summary, let preview {
+                        StatementTotals(ledger: context.ledger, sourceLabel: preview.sourceLabel, summary: summary)
                     }
                     if let preview = preview ?? prepared, !preview.merchants.isEmpty || !preview.accountCurrencies.isEmpty {
                         accountSettings(preview)

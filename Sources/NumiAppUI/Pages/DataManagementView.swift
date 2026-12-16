@@ -344,7 +344,7 @@ public struct DataManagementView: View {
     private func handleCSVImport(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else {
             if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
-                toast = NumiToastMessage(NumiLocalized.string("io.import.file.fail", error.localizedDescription), isError: true)
+                statementProblem = StatementFileProblem(StatementFileError.unreadable)
             }
             return
         }
@@ -353,20 +353,7 @@ public struct DataManagementView: View {
             defer { readingStatement = false }
             do {
                 let document = try await Task.detached(priority: .userInitiated) {
-                    let accessing = url.startAccessingSecurityScopedResource()
-                    defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-                    let xlsx = url.pathExtension.lowercased() == "xlsx"
-                    if xlsx, let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 20 * 1024 * 1024 {
-                        throw WalletWorkbookError.tooLarge
-                    }
-                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                    if xlsx { return try CSVImportDocument(walletWorkbook: data) }
-                    let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
-                        CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-                    guard let csv = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb) else {
-                        throw CSVImportDocumentError.missingHeader
-                    }
-                    return try CSVImportDocument(csv: csv)
+                    try CSVImportDocument(statementURL: url)
                 }.value
                 var snapshot = exportSnapshot()
                 // Also compare against deleted IDs, which remain reserved in the database.
@@ -381,16 +368,8 @@ public struct DataManagementView: View {
                 csvImportSnapshot = snapshot
                 csvImportLedger = targetLedger
                 showCSVImportReview = true
-            } catch WalletWorkbookError.tooLarge {
-                toast = NumiToastMessage(NumiLocalized.string("nm.xlsx.limit"), isError: true)
             } catch {
-                if let problem = StatementFileProblem(error) {
-                    statementProblem = problem
-                    return
-                }
-                let message = url.pathExtension.lowercased() == "xlsx" ? NumiLocalized.string("nm.xlsx.failed")
-                    : NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription)
-                toast = NumiToastMessage(message, isError: true)
+                statementProblem = StatementFileProblem(error) ?? StatementFileProblem(StatementFileError.unreadable)
             }
         }
     }

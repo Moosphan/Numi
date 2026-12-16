@@ -90,6 +90,12 @@ final class StatementSelectionTests: XCTestCase {
         NumiAppUILocalization.registerBundle()
         for code in ["zh-Hans", "zh-Hant", "en", "ja"] {
             let locale = Locale(identifier: code)
+            for key in ["statement.source.alipay", "statement.source.wechat"] {
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            for key in ["statement.source.one", "statement.source.rows"] {
+                XCTAssertTrue(NumiLocalized.format(key, arguments: [17], locale: locale).contains("17"))
+            }
             for column in WalletColumn.allCases {
                 let key = "statement.column." + column.rawValue
                 let name = NumiLocalized.lookup(key, locale: locale)
@@ -99,7 +105,8 @@ final class StatementSelectionTests: XCTestCase {
                     XCTAssertTrue(text.contains(name))
                 }
             }
-            for suffix in ["title", "original", "multiple", "split", "quote", "quoteHelp", "header", "headerHelp", "sheets", "retry"] {
+            for suffix in ["title", "original", "multiple", "split", "quote", "quoteHelp", "header", "headerHelp", "sheets", "retry",
+                           "empty", "emptyHelp", "encoding", "encodingHelp", "unreadable", "download", "format", "formatHelp", "limit", "workbook"] {
                 let key = "statement.file." + suffix
                 XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
             }
@@ -141,7 +148,33 @@ final class StatementSelectionTests: XCTestCase {
             XCTAssertFalse(problem.reason.isEmpty || problem.reason.contains("statement."))
             XCTAssertFalse(problem.advice.isEmpty || problem.advice.contains("statement."))
         }
-        XCTAssertNil(StatementFileProblem(WalletWorkbookError.tooLarge))
+        let fileErrors: [Error] = [StatementFileError.empty, StatementFileError.encoding, StatementFileError.unreadable,
+                                   StatementFileError.unsupportedFormat, WalletWorkbookError.tooLarge,
+                                   WalletWorkbookError.damaged, WalletWorkbookError.unsupported]
+        for error in fileErrors {
+            let problem = try XCTUnwrap(StatementFileProblem(error))
+            XCTAssertNil(problem.line)
+            XCTAssertFalse(problem.reason.hasPrefix("statement."))
+            XCTAssertFalse(problem.advice.hasPrefix("statement.") || problem.advice.hasPrefix("nm."))
+        }
+    }
+
+    func testSourceCountsIncludeSkippedRowsWithoutLeakingInput() throws {
+        NumiAppUILocalization.registerBundle()
+        let doc = try CSVImportDocument(csv: """
+        交易时间,交易对方,收/支,金额,交易状态,交易单号
+        2026-01-01 10:01:00,Private,支出,87.60,支付成功,A100123
+        2026-01-01 10:01:00,Private,支出,87.60,支付成功,A100123
+        2026-01-01 10:01:00,Private,支出,87.60,已退款,A100124
+        """)
+        let input = StatementPreview.Input(mapping: CSVImportMapping(headers: doc.headers), accounts: [:], rules: [:])
+        let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [], accounts: [])
+        let preview = StatementPreview(input: input, document: doc, context: context, existing: [])
+        let expected = [NumiLocalized.string("statement.source.wechat"), "CSV",
+                        NumiLocalized.string("statement.source.rows", 3)].joined(separator: " · ")
+        XCTAssertEqual(preview.sourceLabel, expected)
+        XCTAssertEqual(preview.candidates.count, 1)
+        XCTAssertEqual(preview.skipped.count, 2)
     }
 
     func testPreviewPartitionsEveryLineAndHidesSkippedAmounts() throws {

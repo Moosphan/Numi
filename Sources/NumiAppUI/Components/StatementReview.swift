@@ -64,6 +64,22 @@ struct StatementPreview: Sendable {
         }
     }
 
+    let source: CSVImportDocument.WalletSource?
+    let format: CSVImportDocument.Format
+
+    var sourceLabel: String {
+        var parts: [String] = []
+        switch source {
+        case .wechat: parts.append(NumiLocalized.string("statement.source.wechat"))
+        case .alipay: parts.append(NumiLocalized.string("statement.source.alipay"))
+        case nil: break
+        }
+        parts.append(format.rawValue)
+        let count = candidates.count + skipped.count
+        parts.append(NumiLocalized.string(count == 1 ? "statement.source.one" : "statement.source.rows", count))
+        return parts.joined(separator: " · ")
+    }
+
     let input: Input
     let candidates: [CSVImportCandidate]
     let skipped: [Skipped]
@@ -82,6 +98,8 @@ struct StatementPreview: Sendable {
 
     init(input: Input, document: CSVImportDocument, context: CSVImportContext, existing: [NumiCore.Transaction]) {
         self.input = input
+        source = document.walletSource
+        format = document.format
         showRowAccount = !document.wallet
         let preview = NumiCSVImporter.preview(document: document, mapping: input.mapping, context: context,
                                               existing: existing, merchantRules: input.rules, fallbackAccounts: input.accounts)
@@ -113,6 +131,7 @@ private extension TransactionType {
 
 struct StatementTotals: View {
     let ledger: Ledger
+    let sourceLabel: String
     let summary: StatementSelection.Summary
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
 
@@ -120,8 +139,15 @@ struct StatementTotals: View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             HStack {
                 NumiSymbol(systemName: "book", size: 24)
-                Text(ledger.localizedDisplayName).font(NumiFont.bodyStrong)
-                Spacer()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ledger.localizedDisplayName).font(NumiFont.bodyStrong)
+                    Text(sourceLabel)
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("statement.source")
+                }
+                Spacer(minLength: 0)
                 if !summary.overflow {
                     Text(NumiLocalized.string("statement.selected", summary.transactions.count))
                         .numiBadge()

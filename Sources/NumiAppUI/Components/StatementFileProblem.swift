@@ -31,6 +31,30 @@ struct StatementFileProblem: Identifiable {
             line = nil
             reason = NumiLocalized.string("statement.file.header")
             advice = NumiLocalized.string("statement.file.headerHelp")
+        case StatementFileError.empty:
+            line = nil
+            reason = NumiLocalized.string("statement.file.empty")
+            advice = NumiLocalized.string("statement.file.emptyHelp")
+        case StatementFileError.encoding:
+            line = nil
+            reason = NumiLocalized.string("statement.file.encoding")
+            advice = NumiLocalized.string("statement.file.encodingHelp")
+        case StatementFileError.unreadable:
+            line = nil
+            reason = NumiLocalized.string("statement.file.unreadable")
+            advice = NumiLocalized.string("statement.file.download")
+        case StatementFileError.unsupportedFormat:
+            line = nil
+            reason = NumiLocalized.string("statement.file.format")
+            advice = NumiLocalized.string("statement.file.formatHelp")
+        case WalletWorkbookError.tooLarge:
+            line = nil
+            reason = NumiLocalized.string("statement.file.limit")
+            advice = NumiLocalized.string("nm.xlsx.limit")
+        case WalletWorkbookError.unsupported, WalletWorkbookError.damaged:
+            line = nil
+            reason = NumiLocalized.string("statement.file.workbook")
+            advice = NumiLocalized.string("nm.xlsx.failed")
         case WalletWorkbookError.ambiguous:
             line = nil
             reason = NumiLocalized.string("statement.file.sheets")
