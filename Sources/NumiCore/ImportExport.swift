@@ -269,12 +269,19 @@ public struct CSVImportDocument: Equatable, Sendable {
     public let headers: [String]
     public let rows: [CSVImportRow]
 
-    public let wallet: Bool
+    public enum WalletSource: Sendable { case wechat, alipay }
+    public enum Format: String, Sendable { case csv = "CSV", xlsx = "XLSX" }
+
+    public let walletSource: WalletSource?
+    public let format: Format
+    public var wallet: Bool { walletSource != nil }
     public let skipped: [CSVImportError]
-    init(wallet normalized: WalletCSV) {
+
+    init(wallet normalized: WalletCSV, format: Format) {
         headers = normalized.headers
         rows = normalized.rows
-        wallet = true
+        walletSource = normalized.source
+        self.format = format
         skipped = normalized.skipped
     }
 
@@ -283,10 +290,11 @@ public struct CSVImportDocument: Equatable, Sendable {
             .replacingOccurrences(of: "\r", with: "\n")
             .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}")))
         if let normalized = try WalletCSV(records) {
-            self = Self(wallet: normalized)
+            self = Self(wallet: normalized, format: .csv)
             return
         }
-        wallet = false
+        walletSource = nil
+        format = .csv
         skipped = []
         guard let header = records.first?.values, !header.isEmpty else {
             throw CSVImportDocumentError.missingHeader

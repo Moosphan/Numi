@@ -57,6 +57,7 @@ struct WalletHeader {
 
 /// Normalize exported wallet CSV locally. Keep unsupported rows visible for review.
 struct WalletCSV {
+    let source: CSVImportDocument.WalletSource
     let headers = ["id", "type", "amount", "currency", "date", "note", "account"]
     var rows: [CSVImportRow] = []
     var skipped: [CSVImportError] = []
@@ -83,6 +84,7 @@ struct WalletCSV {
         }
         guard let (index, header) = found,
               let lastColumn = records[index].values.lastIndex(where: { !clean($0).isEmpty }) else { return nil }
+        source = header.wechat ? .wechat : .alipay
         let width = lastColumn + 1
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

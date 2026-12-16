@@ -7,8 +7,10 @@ public enum WalletWorkbookError: Error {
 
 /// Read only wallet exports. Never unpack archive paths to disk or evaluate Excel formulas.
 extension CSVImportDocument {
+    static let workbookByteLimit = 20 * 1024 * 1024
+
     public init(walletWorkbook data: Data) throws {
-        guard data.count <= 20 * 1024 * 1024 else { throw WalletWorkbookError.tooLarge }
+        guard data.count <= Self.workbookByteLimit else { throw WalletWorkbookError.tooLarge }
         let archive = try Archive(data: data, accessMode: .read)
         var remaining = 48 * 1024 * 1024
         var paths = Set<String>()
@@ -50,7 +52,7 @@ extension CSVImportDocument {
             match = wallet
         }
         guard let match else { throw WalletWorkbookError.unsupported }
-        self.init(wallet: match)
+        self.init(wallet: match, format: .xlsx)
     }
 }
 

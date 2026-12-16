@@ -47,6 +47,10 @@ final class WalletWorkbookTests: XCTestCase {
             let entries = NumiCSVImporter.preview(document: csv, mapping: mapping, context: context).transactions
             let preview = NumiCSVImporter.preview(document: workbook, mapping: mapping, context: context, existing: entries)
             XCTAssertTrue(workbook.wallet)
+            XCTAssertEqual(workbook.walletSource, wechat ? .wechat : .alipay)
+            XCTAssertEqual(workbook.walletSource, csv.walletSource)
+            XCTAssertEqual(workbook.format, .xlsx)
+            XCTAssertEqual(csv.format, .csv)
             XCTAssertEqual(workbook.rows.first?.lineNumber, 8)
             XCTAssertEqual(workbook.rows.first?.values[5], "咖啡")
             XCTAssertTrue(preview.transactions.isEmpty)
