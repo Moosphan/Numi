@@ -88,6 +88,7 @@ public struct SettingsCategoryCard: View {
 public struct SettingsCategoryPage<Content: View>: View {
     @Environment(\.openBackupReminder) private var openBackup
     @ObservedObject private var themeController = NumiThemeController.shared
+    @AppStorage(NumiCompanion.enabledKey) private var companion = true
     private let category: SettingsCategory
     private let content: Content
 
@@ -106,6 +107,15 @@ public struct SettingsCategoryPage<Content: View>: View {
 
                 VStack(spacing: 0) { content }
                     .numiCard()
+                if category == .appearance {
+                    Toggle(isOn: $companion) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(NumiLocalized.string("moment.title")).font(NumiFont.bodyStrong)
+                            Text(NumiLocalized.string("moment.help")).font(NumiFont.footnote)
+                                .foregroundStyle(NumiColor.textSecondary)
+                        }
+                    }.padding(NumiSpacing.s4).numiCard().accessibilityIdentifier("moment.enabled")
+                }
                 if category == .notifications {
                     PlanReminderSettings()
                     PlanReminderList()

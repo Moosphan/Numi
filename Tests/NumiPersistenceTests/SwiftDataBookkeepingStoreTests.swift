@@ -4,6 +4,27 @@ import NumiCore
 @testable import NumiPersistence
 
 final class SwiftDataBookkeepingStoreTests: XCTestCase {
+    @MainActor
+    func testWishIDPreventsDuplicateChargeEvenAfterSoftDelete() throws {
+        let store = try SwiftDataBookkeepingStore(inMemory: true)
+        try store.seedDefaultsIfNeeded()
+        let ledger = try XCTUnwrap(store.ledgers.first)
+        let account = try XCTUnwrap(store.accounts.first)
+        let id = UUID()
+        let amount = Money(minorUnits: 1500, currencyCode: account.balance.currencyCode)
+        func buy() throws {
+            _ = try store.createTransaction(type: .expense, amount: amount, categoryID: nil,
+                                            accountID: account.id, ledgerID: ledger.id, note: "VIP", purchaseID: id)
+        }
+        try buy()
+        XCTAssertThrowsError(try buy())
+        XCTAssertEqual(store.visibleTransactions.count, 1)
+        XCTAssertEqual(store.accounts.first?.balance, try account.balance.subtracting(amount))
+        try store.softDeleteTransaction(id: id)
+        XCTAssertThrowsError(try buy())
+        XCTAssertEqual(store.accounts.first?.balance, account.balance)
+    }
+
     private let languageKey = "app.language"
     private var originalLanguage: String?
 

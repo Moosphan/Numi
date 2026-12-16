@@ -99,6 +99,8 @@ struct RootShellView: View {
     @State private var entryDraft: TransactionDraft?
     @State private var homeScrollRequest = 0
     @State private var lastHomeTap: Date?
+    @AppStorage(NumiCompanion.enabledKey) private var companionEnabled = true
+    @State private var savedMoment = LedgerMoment.saved
     @State private var justSaved: NumiCore.Transaction?
     @State private var undoableSave: NumiCore.Transaction?
     @State private var afterAddRecordDismissal: (() -> Void)?
@@ -439,6 +441,12 @@ struct RootShellView: View {
                         occurredAt: occurredAt,
                         convertedAmountAtRecord: convertedAmountCapturedAtRecord(for: money, occurredAt: occurredAt)
                     )
+                    let now = Date()
+                    if companionEnabled, let saved = justSaved,
+                       let start = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: now)) {
+                        let rows = store.visibleTransactions(for: ledgerID, in: DateInterval(start: start, end: now))
+                        savedMoment = LedgerMoment.afterSaving(saved, rows: rows, now: now, calendar: calendar)
+                    } else { savedMoment = .saved }
                     alignHomeAnchorDate(to: occurredAt)
                     return true
                 } catch {
@@ -744,6 +752,13 @@ struct RootShellView: View {
         return NavigationStack {
             InsightsView(
                 summary: report.summary, receipt: report.receipt, openPlans: { selectedTab = .plans },
+                loadYearbook: {
+                    guard let ledger = currentLedger else { throw CocoaError(.fileReadUnknown) }
+                    let rows = try await store.transactionHistory(for: ledger.id)
+                    return YearbookInput(ledger: ledger, rows: rows, categories: categories,
+                                         subscriptions: store.subscriptions, history: rateService.history,
+                                         calendar: calendar)
+                },
                 previousPeriodSummary: report.previousSummary,
                 previousInterval: report.previousInterval,
                 trendPoints: report.trend,
@@ -842,6 +857,20 @@ struct RootShellView: View {
                     catch { showToast(NumiLocalized.string("nm.unavailable"), isError: true) }
                 },
                 ledger: currentLedger, ledgers: store.ledgers,
+                purchaseWish: { wish, accountID, categoryID in
+                    guard wish.ledgerID == currentLedger?.id, wish.amount.currencyCode == currentLedger?.currencyCode,
+                          wish.completed() != nil,
+                          store.accounts.contains(where: {
+                              $0.id == accountID && !$0.isHidden && $0.balance.currencyCode == wish.amount.currencyCode
+                          }),
+                          store.categories.contains(where: { $0.id == categoryID && !$0.isHidden && $0.kind == .expense })
+                    else { return false }
+                    do {
+                        _ = try store.createTransaction(type: .expense, amount: wish.amount, categoryID: categoryID,
+                            accountID: accountID, ledgerID: wish.ledgerID, note: wish.name, purchaseID: wish.id)
+                        return true
+                    } catch { return false }
+                },
                 subscriptions: store.subscriptions,
                 installmentPlans: store.installmentPlans,
                 installmentPeriods: store.installmentPeriods,
@@ -1951,8 +1980,9 @@ struct RootShellView: View {
 
     private func saveConfirmation(_ saved: NumiCore.Transaction) -> some View {
         HStack(spacing: 12) {
-            NumiCompanion(.saved, size: 40).id(saved.id)
-            Text(NumiLocalized.string("record.shortcut.saved")).font(NumiFont.bodyStrong)
+            NumiCompanion(savedMoment.illustration, size: 44).id(saved.id)
+            Text((companionEnabled ? savedMoment : .saved).title).font(NumiFont.bodyStrong)
+                .accessibilityIdentifier("moment.saved")
             Button(NumiLocalized.string("record.undo")) {
                 defer { undoableSave = nil }
                 guard saved == transaction(id: saved.id) else { return }

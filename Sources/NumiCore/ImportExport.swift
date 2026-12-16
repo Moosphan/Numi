@@ -42,6 +42,12 @@ extension BookkeepingSnapshot {
         if let preferences = backupPreferences {
             try checkIDs(preferences.templates)
             try checkIDs(preferences.goals)
+            if let wishes = preferences.wishes {
+                try checkIDs(wishes)
+                guard wishes.allSatisfy({ $0.valid && currencies[$0.ledgerID] == $0.amount.currencyCode }) else {
+                    throw SnapshotImportValidationError.invalidBackupPreferences
+                }
+            }
             guard preferences.templates.allSatisfy({ currencies[$0.record.ledgerID] != nil }),
                   preferences.goals.allSatisfy({ goal in
                       let target = goal.target

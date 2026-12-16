@@ -66,7 +66,7 @@ struct RestoreReviewSheet: View {
             Text(NumiLocalized.string("nm.restore.summary", snapshot.ledgers.count, snapshot.transactions.count, latest ?? "—"))
             if let preferences = snapshot.backupPreferences {
                 Text(NumiLocalized.string("nm.restore.extras", preferences.templates.count,
-                                          preferences.merchantRules.count, preferences.goals.count))
+                                          preferences.merchantRules.count, preferences.goals.count + (preferences.wishes?.count ?? 0)))
                     .foregroundStyle(NumiColor.textSecondary)
             } else {
                 Text(NumiLocalized.string("nm.restore.legacy")).foregroundStyle(NumiColor.accentDeep)

@@ -568,7 +568,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             type: .expense, amount: subscription.amount, categoryID: subscription.categoryID,
             accountID: accountID, ledgerID: ledger.id,
             note: subscription.note.isEmpty ? subscription.name : subscription.note,
-            occurredAt: subscription.nextBillingDate
+            occurredAt: subscription.nextBillingDate, matchedPlan: id
         ) { _ in
             entity.ledgerID = ledger.id
             entity.setBillingDate(from: next)
@@ -1240,6 +1240,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         reimbursementID: UUID? = nil,
         refundOfTransactionID: UUID? = nil,
         convertedAmountAtRecord: Money? = nil,
+        matchedPlan: UUID? = nil,
+        purchaseID: UUID? = nil,
         beforeSave: ((UUID) -> Void)? = nil
     ) throws -> Transaction {
         try validateTransactionAccounts(
@@ -1248,8 +1250,13 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             accountID: accountID,
             targetAccountID: targetAccountID
         )
+        // A wish always uses the same ID, even if the app exits before its local flag is written.
+        if let purchaseID {
+            let descriptor = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.id == purchaseID })
+            guard try context.fetchCount(descriptor) == 0 else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
+        }
         let transaction = TransactionEntity(
-            id: UUID(),
+            id: purchaseID ?? UUID(),
             type: type,
             amount: amount,
             occurredAt: occurredAt,
@@ -1263,6 +1270,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             convertedAmountAtRecord: convertedAmountAtRecord,
             isSoftDeleted: false
         )
+        transaction.matchedPlan = matchedPlan
         context.insert(transaction)
         do {
             try applyBalanceEffect(type: type, amount: amount, accountID: accountID, targetAccountID: targetAccountID)

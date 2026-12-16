@@ -52,6 +52,9 @@ public struct InsightsView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
+    private let loadYearbook: (() async throws -> YearbookInput)?
+    @State private var showYearbook = false
+    @AppStorage(NumiCompanion.enabledKey) private var companion = true
     private let receipt: MonthlyReceipt?
     private let openPlans: () -> Void
     private let summary: TransactionSummary
@@ -101,6 +104,7 @@ public struct InsightsView: View {
     public init(
         summary: TransactionSummary,
         receipt: MonthlyReceipt? = nil, openPlans: @escaping () -> Void = {},
+        loadYearbook: (() async throws -> YearbookInput)? = nil,
         previousPeriodSummary: TransactionSummary? = nil,
         previousInterval: DateInterval? = nil,
         trendPoints: [CashflowTrendPoint] = [],
@@ -124,6 +128,7 @@ public struct InsightsView: View {
         onApplyAccountFilter: @escaping (UUID?) -> Void = { _ in },
         onSelectCategory: @escaping (InsightsDistributionRow, String) -> Void = { _, _ in }
     ) {
+        self.loadYearbook = loadYearbook
         self.receipt = receipt
         self.openPlans = openPlans
         self.summary = summary
@@ -200,6 +205,30 @@ public struct InsightsView: View {
 
                 NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: currentAmountsUnavailable)
 
+                if loadYearbook != nil {
+                    Button { showYearbook = true } label: {
+                        HStack(spacing: 12) {
+                            PicnicIcon(name: "medal", size: 34)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(NumiLocalized.string("year.title")).font(NumiFont.bodyStrong)
+                                Text(NumiLocalized.string("year.help")).font(NumiFont.footnote)
+                                    .foregroundStyle(NumiColor.textSecondary)
+                            }
+                            Spacer()
+                            NumiSymbol(systemName: "chevron.right", size: 16)
+                        }.padding(14).numiCard()
+                    }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("year.open")
+                }
+
+                if showsAmounts, canCompare, companion, selectedDimension == .month, customRange == nil,
+                   let previousPeriodSummary, previousPeriodSummary.recordCount > 0,
+                   summary.balance.minorUnits > max(0, previousPeriodSummary.balance.minorUnits) {
+                    HStack {
+                        NumiCompanion(.growing, size: 46)
+                        Text(NumiLocalized.string("moment.growth")).font(NumiFont.bodySmall)
+                            .foregroundStyle(NumiColor.accentDeep)
+                    }
+                }
                 if showsAmounts, canCompare, let receipt { MonthlyReceiptView(model: receipt, budget: openPlans) }
 
                 if showsAmounts, !trendPoints.isEmpty {
@@ -260,6 +289,9 @@ public struct InsightsView: View {
                 transactions: day.mode.transactions(on: day.date, from: transactions, calendar: calendar),
                 categories: categories
             )
+        }
+        .numiSheet(isPresented: $showYearbook) {
+            if let loadYearbook { YearbookSheet(load: loadYearbook) }
         }
         .numiSheet(isPresented: $showsAdvancedOptions) {
             NavigationStack {

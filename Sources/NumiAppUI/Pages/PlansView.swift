@@ -83,6 +83,7 @@ public struct PlansView: View {
     private let allowance: MonthlyAllowance?
     private let expenses: [NumiCore.Transaction]
     private let link: (UpcomingPlanCashflowItem, UUID) -> Void
+    private let purchaseWish: (Wish, UUID, UUID) -> Bool
     private let ledger: Ledger?
     private let unassignedSubscriptions: [Subscription]
     private let unassignedPlans: [InstallmentPlan]
@@ -115,6 +116,7 @@ public struct PlansView: View {
         expenses: [NumiCore.Transaction] = [],
         link: @escaping (UpcomingPlanCashflowItem, UUID) -> Void = { _, _ in },
         ledger: Ledger? = nil, ledgers: [Ledger] = [],
+        purchaseWish: @escaping (Wish, UUID, UUID) -> Bool = { _, _, _ in false },
         subscriptions: [Subscription] = [],
         installmentPlans: [InstallmentPlan] = [],
         installmentPeriods: [InstallmentPeriod] = [],
@@ -141,6 +143,7 @@ public struct PlansView: View {
         self.allowance = allowance
         self.expenses = expenses
         self.link = link
+        self.purchaseWish = purchaseWish
         self.ledger = ledger
         let valid = Set(ledgers.map(\.id))
         func unassigned(_ id: UUID?) -> Bool {
@@ -211,7 +214,11 @@ public struct PlansView: View {
                 cashflowForecastSection
                 subscriptionsSection
                 installmentsSection
-                if let ledger { SavingsCard(ledger: ledger, accounts: accounts).id(ledger.id) }
+                if let ledger {
+                    WishList(ledger: ledger, accounts: accounts, categories: categories, purchase: purchaseWish)
+                        .id(LedgerBackup.wishesKey(ledger.id))
+                    SavingsCard(ledger: ledger, accounts: accounts).id(ledger.id)
+                }
             }
             .padding(NumiSpacing.s5)
             .padding(.bottom, 96)

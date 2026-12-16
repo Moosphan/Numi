@@ -1070,6 +1070,127 @@ final class NumiUITests: XCTestCase {
     }
 
     @discardableResult
+    private func companionApp(language: String = "zh-Hans", hidden: Bool = false, seeded: Bool = false) -> XCUIApplication {
+        launchApp(seedProfile: seeded ? "screenshot_showcase" : nil,
+                  languageCode: language, theme: language == "en" ? "ocean" : "warm",
+                  mode: language == "en" ? "dark" : "light",
+                  arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", hidden ? "YES" : "NO",
+                              "-companion.enabled", "YES"])
+    }
+
+    func testMomentSettingAndDisabledFeedback() {
+        let app = launchApp()
+        app.buttons["tab.settings"].tap()
+        openAppearanceSettings(in: app)
+        let toggle = app.switches["moment.enabled"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        if toggle.value as? String == "1" { toggle.tap() }
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["tab.transactions"].tap()
+        addFoodExpense(in: app)
+        let saved = app.staticTexts["moment.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertFalse(saved.label.contains("第一笔"))
+        app.buttons["action.undoSave"].tap()
+        app.buttons["tab.settings"].tap()
+        openAppearanceSettings(in: app)
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+    }
+
+    func testMomentStampUndo() {
+        let app = companionApp()
+        addFoodExpense(in: app)
+        let saved = app.staticTexts["moment.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("第一笔"))
+        saveScreenshot(named: "moment-stamp")
+        app.buttons["action.undoSave"].tap()
+        XCTAssertFalse(saved.exists)
+        app.buttons["tab.insights"].tap()
+        app.buttons["year.open"].tap()
+        XCTAssertTrue(app.staticTexts["year.empty"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["year.share"].exists)
+    }
+
+    func testMomentYearbook() {
+        let app = companionApp(seeded: true)
+        app.buttons["tab.insights"].tap()
+        XCTAssertTrue(app.buttons["year.open"].waitForExistence(timeout: 8))
+        app.buttons["year.open"].tap()
+        let net = app.staticTexts["year.net"]
+        XCTAssertTrue(net.waitForExistence(timeout: 10))
+        XCTAssertEqual(net.label, "••••")
+        let hide = app.descendants(matching: .any)["year.hide"]
+        hide.tap()
+        XCTAssertNotEqual(net.label, "••••")
+        saveScreenshot(named: "moment-year")
+        let share = app.buttons["year.share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 8))
+        app.scrollViews["year.scroll"].swipeUp()
+        XCTAssertTrue(share.isHittable)
+        saveScreenshot(named: "moment-share")
+    }
+
+    func testMomentPrivateYearbook() {
+        let app = companionApp(language: "en", hidden: true, seeded: true)
+        app.buttons["tab.insights"].tap()
+        app.buttons["year.open"].tap()
+        let net = app.staticTexts["year.net"]
+        XCTAssertTrue(net.waitForExistence(timeout: 10))
+        XCTAssertEqual(net.label, "••••")
+        XCTAssertFalse(app.descendants(matching: .any)["year.hide"].isEnabled)
+        saveScreenshot(named: "moment-private")
+    }
+
+    func testMomentWish() {
+        let app = companionApp()
+        func openPlans() {
+            app.buttons["tab.plans"].tap()
+            let scroll = app.scrollViews["scroll.plansHome"]
+            XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+            for _ in 0..<5 where !app.buttons["wish.add"].isHittable { scroll.swipeUp() }
+        }
+        openPlans()
+        app.buttons["wish.add"].tap()
+        app.buttons["logo.open"].tap()
+        app.buttons["logo.brand.tencent-video"].tap()
+        app.buttons["logo.apply"].tap()
+        let name = app.textFields["wish.name"]
+        name.tap()
+        name.typeText("VIP")
+        let price = app.textFields["wish.price"]
+        price.tap()
+        price.typeText("120")
+        app.buttons["wish.save"].tap()
+        let field = app.textFields["wish.change"]
+        func change(_ value: String, _ button: String) {
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(value)
+            app.buttons[button].tap()
+        }
+        change("90", "wish.in")
+        change("20", "wish.out")
+        saveScreenshot(named: "moment-saving")
+        change("50", "wish.in")
+        XCTAssertTrue(app.buttons["wish.buy"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "moment-funded")
+        app.buttons["wish.buy"].tap()
+        app.buttons["wish.confirm"].tap()
+        XCTAssertTrue(app.staticTexts["已记为支出"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["wish.buy"].exists)
+        app.terminate()
+        app.launch()
+        openPlans()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wish.row.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["已记为支出"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["wish.buy"].exists)
+    }
+
     private func newLogoPlan(installment: Bool = false) -> XCUIApplication {
         let app = launchApp(languageCode: installment ? "en" : "zh-Hans",
                             theme: installment ? "ocean" : "warm", mode: installment ? "dark" : "light",

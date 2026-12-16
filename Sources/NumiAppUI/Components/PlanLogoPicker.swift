@@ -15,12 +15,13 @@ private extension Optional where Wrapped == PlanLogo {
 struct PlanLogoField: View {
     @Binding var logo: PlanLogo?
     let fallback: String
+    var titleKey = "logo.title"
     @State private var showing = false
 
     var body: some View {
         Button { showing = true } label: {
             HStack(spacing: NumiSpacing.s2) {
-                Text(NumiLocalized.string("logo.title"))
+                Text(NumiLocalized.string(titleKey))
                 Spacer()
                 PlanSymbolBadge(iconName: fallback, logo: logo, size: 32)
                 Text(logo.displayName).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
@@ -30,7 +31,7 @@ struct PlanLogoField: View {
         }
         .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier("logo.open")
-        .accessibilityLabel(NumiLocalized.string("logo.title"))
+        .accessibilityLabel(NumiLocalized.string(titleKey))
         .accessibilityValue(logo.displayName)
         .numiSheet(isPresented: $showing) {
             PlanLogoPicker(logo: $logo, fallback: fallback)

@@ -45,6 +45,9 @@ struct SavingsCard: View {
             if let target {
                 if target.amount.currencyCode == ledger.currencyCode,
                    let status = target.progress(accounts: accounts, today: Date(), calendar: .current) {
+                    if !privacy.isHidden && status.saved.minorUnits >= target.amount.minorUnits {
+                        Celebration()
+                    }
                     Text(privacy.display(status.saved) + " / " + privacy.display(target.amount))
                     if !privacy.isHidden {
                         NumiBudgetTrack(progress: max(0, min(1, Double(status.saved.minorUnits) / Double(target.amount.minorUnits))),

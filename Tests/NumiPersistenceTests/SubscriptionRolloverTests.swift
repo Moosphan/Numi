@@ -42,6 +42,8 @@ final class SubscriptionRolloverTests: XCTestCase {
         XCTAssertEqual(reopened.subscriptions.first?.nextBillingDate, date(2, 28))
         let tx = try XCTUnwrap(reopened.recordNextSubscriptionBilling(id: id, asOf: date(2, 28), calendar: calendar))
         XCTAssertEqual(tx.note, "Family")
+        XCTAssertEqual(tx.matchedPlan, id)
+        XCTAssertEqual(reopened.visibleTransaction(id: tx.id)?.matchedPlan, id)
         XCTAssertEqual(reopened.subscriptions.first?.nextBillingDate, date(3, 31))
         XCTAssertEqual(try reopened.processDueSubscriptions(asOf: date(3, 30), calendar: calendar), 0)
     }

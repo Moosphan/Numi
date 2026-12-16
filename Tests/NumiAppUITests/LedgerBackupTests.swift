@@ -60,6 +60,33 @@ final class LedgerBackupTests: XCTestCase {
         XCTAssertEqual(copy.goals[1].target.manual.minorUnits, 800)
     }
 
+    func testWishesSurviveLegacyRestoreAndRoundTripByLedger() throws {
+        let backup = try populated()
+        let a = Wish(ledgerID: daily.id, name: "Music", logo: .brand("qq-music"), amount: amount, deadline: Date())
+        let b = Wish(ledgerID: daily.id, name: "Trip", logo: nil, amount: amount, deadline: Date())
+        let paid = try XCTUnwrap(a.applying(amount)?.completed())
+        let key = LedgerBackup.wishesKey(daily.id)
+        backup.defaults.set(try JSONEncoder().encode([paid, b]), forKey: key)
+        let snapshot = try backup.capture(ledger)
+        let encoded = try JSONEncoder().encode(snapshot)
+        let copy = try JSONDecoder().decode(BookkeepingSnapshot.self, from: encoded)
+        let destination = try device()
+        try destination.restore(copy) { _ in }
+        XCTAssertEqual(try destination.capture(ledger).backupPreferences?.wishes, [paid, b])
+        XCTAssertNil(destination.defaults.data(forKey: LedgerBackup.wishesKey(trip.id)))
+        var old = copy
+        old.backupPreferences?.wishes = nil
+        let legacy = try JSONDecoder().decode(BookkeepingSnapshot.self, from: JSONEncoder().encode(old))
+        try destination.restore(legacy) { _ in }
+        XCTAssertEqual(try destination.capture(ledger).backupPreferences?.wishes, [paid, b])
+        var invalid = copy
+        invalid.backupPreferences?.wishes = [paid, paid]
+        XCTAssertThrowsError(try destination.restore(invalid) { _ in XCTFail("invalid wishes") })
+        invalid.backupPreferences?.wishes = []
+        try destination.restore(invalid) { _ in }
+        XCTAssertNil(destination.defaults.data(forKey: key))
+    }
+
     func testEmptyClearsAndBothRecoveryFormatsUndoReplacement() throws {
         let device = try populated()
         let before = try device.capture(ledger)

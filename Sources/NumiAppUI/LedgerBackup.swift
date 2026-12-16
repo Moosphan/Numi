@@ -6,9 +6,19 @@ struct LedgerBackup {
     static let templatesKey = "record.templates.v2"
     static let pinsKey = "record.templatePins"
     static let rulesKey = "wallet.classification"
+    static func wishesKey(_ ledger: UUID) -> String { "wishes." + ledger.uuidString }
     static func goalKey(_ ledger: UUID) -> String { "savings." + ledger.uuidString }
 
     var defaults: UserDefaults = .standard
+
+    func wishes(for ledger: UUID) throws -> [Wish] {
+        guard let raw = defaults.data(forKey: Self.wishesKey(ledger)), !raw.isEmpty else { return [] }
+        let list = try JSONDecoder().decode([Wish].self, from: raw)
+        guard list.allSatisfy({ $0.ledgerID == ledger }) else {
+            throw SnapshotImportValidationError.invalidBackupPreferences
+        }
+        return list
+    }
 
     func capture(_ ledger: BookkeepingSnapshot) throws -> BookkeepingSnapshot {
         var snapshot = ledger
@@ -34,7 +44,9 @@ struct LedgerBackup {
             if let raw = defaults.data(forKey: Self.rulesKey), !raw.isEmpty {
                 preferences.merchantRules = try decoder.decode([String: UUID].self, from: raw)
             }
+            preferences.wishes = []
             for book in ledger.ledgers {
+                preferences.wishes?.append(contentsOf: try wishes(for: book.id))
                 guard let raw = defaults.data(forKey: Self.goalKey(book.id)), !raw.isEmpty else { continue }
                 preferences.goals.append(.init(ledgerID: book.id, target: try decoder.decode(SavingsTarget.self, from: raw)))
             }
@@ -57,11 +69,15 @@ struct LedgerBackup {
         let templates = String(decoding: try encoder.encode(preferences.templates), as: UTF8.self)
         let rules = try encoder.encode(preferences.merchantRules)
         let goals = try Dictionary(uniqueKeysWithValues: preferences.goals.map { ($0.ledgerID, try encoder.encode($0.target)) })
+        let lists = try preferences.wishes.map { wishes in
+            try Dictionary(grouping: wishes, by: \.ledgerID).mapValues { try encoder.encode($0) }
+        }
         try writeLedger(snapshot)
         defaults.set(templates, forKey: Self.templatesKey)
         defaults.removeObject(forKey: Self.pinsKey)
         defaults.set(rules, forKey: Self.rulesKey)
         for book in snapshot.ledgers {
+            if let lists { defaults.set(lists[book.id], forKey: Self.wishesKey(book.id)) }
             defaults.set(goals[book.id], forKey: Self.goalKey(book.id))
         }
     }
