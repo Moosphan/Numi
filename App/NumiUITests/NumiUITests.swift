@@ -3338,6 +3338,96 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["io.import.restorePrevious"].isEnabled)
     }
 
+    // Opt in via scripts/verify_statement_picker.py. The app receives no injected statement.
+    func testStatementSystemPicker() throws {
+        guard let folder = ProcessInfo.processInfo.environment["NUMI_PICKER_FIXTURES"],
+              folder.hasPrefix("NumiQA-") else { throw XCTSkip("Run scripts/verify_statement_picker.py on a simulator") }
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 12))
+        let settings = app.buttons["tab.settings"]
+        settings.tap()
+        if !app.scrollViews["scroll.settingsHome"].waitForExistence(timeout: 4), !settings.isSelected {
+            settings.tap()
+        }
+        openDataManagement(in: app)
+        app.buttons["settings.importExport"].tap()
+        let open = app.buttons["io.import.csv"]
+        let tabs = app.tabBars["DOC.browsingModeTabBar"]
+        let restore = app.buttons["io.import.restorePrevious"]
+        func item(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        }
+        func pick(_ name: String) {
+            XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+            let browse = tabs.buttons.element(boundBy: 2)
+            if !browse.isSelected { browse.tap() }
+            let target = item(name + "-" + folder.dropFirst("NumiQA-".count))
+            if !target.waitForExistence(timeout: 1) {
+                let local = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'DOC.sidebar.item.' AND label CONTAINS 'iPhone'")).firstMatch
+                let directory = item(folder)
+                if !directory.exists && !local.exists { browse.tap() }
+                if local.waitForExistence(timeout: 1) { local.tap() }
+                XCTAssertTrue(directory.waitForExistence(timeout: 5))
+                directory.tap()
+            }
+            XCTAssertTrue(target.waitForExistence(timeout: 5))
+            if name == "NumiEmpty" { saveScreenshot(named: "statement-picker") }
+            target.tap()
+        }
+
+        open.tap()
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+        app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel", "キャンセル"])).firstMatch.tap()
+        XCTAssertFalse(restore.isEnabled)
+        open.tap()
+        pick("NumiEmpty")
+        XCTAssertTrue(app.staticTexts["statement.problem.reason"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["statement.problem.reason"].label, "没有交易记录")
+        saveScreenshot(named: "statement-empty")
+        app.buttons["statement.problem.retry"].tap()
+        pick("NumiAlipay")
+        let source = app.staticTexts["statement.source"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        XCTAssertEqual(source.label, "支付宝 · CSV · 1 条记录")
+        let total = app.staticTexts["statement.total.CNY.expense"]
+        XCTAssertTrue(total.label.contains("18.50"))
+        XCTAssertTrue(app.buttons["statement.row.2"].label.contains("小满花店"))
+        chooseCash(in: app)
+        saveScreenshot(named: "statement-alipay")
+        let confirm = app.buttons["io.import.csv.confirm"]
+        confirm.tap()
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        XCTAssertTrue(restore.isEnabled)
+
+        open.tap()
+        pick("NumiRepeat")
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        XCTAssertEqual(source.label, "支付宝 · XLSX · 1 条记录")
+        app.buttons["statement.account.CNY"].tap()
+        app.buttons["现金"].firstMatch.tap()
+        let duplicate = app.descendants(matching: .any)["statement.skip.2"]
+        let matched = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '重复'"), object: duplicate)
+        wait(for: [matched], timeout: 5)
+        XCTAssertFalse(confirm.isEnabled)
+        saveScreenshot(named: "statement-repeat")
+        app.buttons["statement.cancel"].tap()
+
+        open.tap()
+        pick("NumiWeChat")
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        XCTAssertEqual(source.label, "微信支付 · CSV · 1 条记录")
+        chooseCash(in: app)
+        XCTAssertTrue(total.label.contains("18.50"))
+        saveScreenshot(named: "statement-wechat")
+        app.buttons["statement.cancel"].tap()
+        restore.tap()
+        let replace = app.buttons["restore.review.replace"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 5))
+        replace.tap()
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        XCTAssertFalse(restore.isEnabled)
+    }
+
     func testCSVImportEntryIsReachable() {
         let app = launchApp()
         tabButton("我的", in: app).tap()
