@@ -10,14 +10,7 @@ final class NumiUITests: XCTestCase {
     }
 
     func testLocalStoreKitLifecycle() async throws {
-        let session = try SKTestSession(configurationFileNamed: "NumiPro")
-        session.resetToDefaultState()
-        session.clearTransactions()
-        session.disableDialogs = true
-        defer {
-            session.clearTransactions()
-            session.resetToDefaultState()
-        }
+        let session = try localStoreKitSession()
         let monthly = "com.local.Numi.pro.monthly"
         let lifetime = "com.local.Numi.pro.lifetime"
         _ = try await session.buyProduct(identifier: monthly)
@@ -31,6 +24,78 @@ final class NumiUITests: XCTestCase {
         let purchase = try XCTUnwrap(session.allTransactions().first { $0.productIdentifier == lifetime })
         try session.refundTransaction(identifier: purchase.identifier)
         XCTAssertNotNil(session.allTransactions().first { $0.identifier == purchase.identifier }?.cancelDate)
+    }
+
+    private func localStoreKitSession() throws -> SKTestSession {
+        let session = try SKTestSession(configurationFileNamed: "NumiPro")
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        addTeardownBlock {
+            session.clearTransactions()
+            session.resetToDefaultState()
+        }
+        return session
+    }
+
+    private func openMembershipSettings(in app: XCUIApplication) {
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 10))
+        let tab = app.buttons["tab.settings"]
+        tab.tap()
+        let settings = app.scrollViews["scroll.settingsHome"]
+        if !settings.waitForExistence(timeout: 3), !tab.isSelected { tab.tap() }
+        XCTAssertTrue(app.buttons["settings.membership"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLocalStoreKitGracePeriod() async throws {
+        let session = try localStoreKitSession()
+        session.shouldEnterBillingRetryOnRenewal = true
+        session.billingGracePeriodIsEnabled = true
+        let monthly = "com.local.Numi.pro.monthly"
+        _ = try await session.buyProduct(identifier: monthly)
+        try session.forceRenewalOfSubscription(productIdentifier: monthly)
+        let app = launchApp(languageCode: "en", theme: "iris", mode: "dark")
+        openMembershipSettings(in: app)
+        app.buttons["settings.membership"].tap()
+        XCTAssertTrue(app.staticTexts["membership.subscription.grace"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["membership.subscription.manage"].isHittable)
+        XCTAssertTrue(app.descendants(matching: .any)["membership.comparison.aiQuickRecord"].isHittable)
+        saveScreenshot(named: "pro-grace")
+    }
+
+    @MainActor
+    func testLocalStoreKitSubscriptionManagement() async throws {
+        let session = try localStoreKitSession()
+        let monthly = "com.local.Numi.pro.monthly"
+        let purchase = try await session.buyProduct(identifier: monthly)
+        let app = launchApp(theme: "default", mode: "light")
+        openMembershipSettings(in: app)
+        let card = app.buttons["settings.membership"]
+        XCTAssertTrue(card.label.contains("Pro 已激活"), card.label)
+        card.tap()
+        let manage = app.buttons["membership.subscription.manage"]
+        let automatic = app.staticTexts["membership.subscription.automatic"]
+        XCTAssertTrue(automatic.waitForExistence(timeout: 8))
+        XCTAssertTrue(manage.isHittable)
+        saveScreenshot(named: "pro-recurring")
+        _ = try await session.buyProduct(identifier: "com.local.Numi.pro.lifetime")
+        let notice = app.staticTexts["membership.subscription.lifetime"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        XCTAssertTrue(automatic.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["membership.purchase"].exists)
+        XCTAssertTrue(manage.isHittable)
+        XCTAssertTrue(app.descendants(matching: .any)["membership.comparison.aiQuickRecord"].isHittable)
+        saveScreenshot(named: "pro-lifetime-renewing")
+        try session.disableAutoRenewForTransaction(identifier: UInt(purchase.id))
+        XCTAssertTrue(app.staticTexts["membership.subscription.ending"].waitForExistence(timeout: 8))
+        XCTAssertTrue(manage.isHittable)
+        saveScreenshot(named: "pro-lifetime-ending")
+        try session.expireSubscription(productIdentifier: monthly)
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: manage)], timeout: 8)
+        XCTAssertFalse(notice.exists)
+        XCTAssertFalse(app.buttons["membership.purchase"].exists)
+        saveScreenshot(named: "pro-lifetime-only")
     }
 
     @MainActor

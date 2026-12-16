@@ -41,7 +41,8 @@ public struct MembershipBenefitsView: View {
                             .background(NumiPaper(fill: NumiColor.controlFill))
                     }
                     MembershipCarousel(
-                        compact: compact, benefits: MembershipBenefit.ordered(for: context),
+                        compact: compact, inlineArt: compact && status.subscription != nil && !dynamicTypeSize.isAccessibilitySize,
+                        benefits: MembershipBenefit.ordered(for: context),
                         paused: example != nil || membership.messageKey != nil || confirmLifetimeUpgrade || isTransacting
                     ) { example = $0 }
                     if status.tier.isPro { membershipStatusSection }
@@ -270,38 +271,80 @@ public struct MembershipBenefitsView: View {
     }
 
     private var membershipStatusSection: some View {
-        VStack(spacing: NumiSpacing.s2) {
-            HStack {
-                PicnicIcon(name: "seal", size: 22)
-                Text(NumiLocalized.string(isLifetime ? "membership.plan.lifetime.term" : "membership.pro.active"))
-                    .font(NumiFont.bodyStrong)
-                if case .proRecurring(let plan, _) = status.tier {
-                    Text(NumiLocalized.string("membership.offer." + plan.rawValue))
-                        .font(NumiFont.bodySmall)
-                }
-            }
-            .accessibilityIdentifier("membership.pass.status")
-            if case .proRecurring(_, let expiration) = status.tier {
-                if let expiration {
+        VStack(alignment: .leading, spacing: NumiSpacing.s1) {
+            if let subscription = status.subscription {
+                ViewThatFits(in: .horizontal) {
                     HStack {
-                        Text(NumiLocalized.string("membership.commerce.period.end"))
-                        Text(expiration, style: .date)
-                    }.font(NumiFont.footnote)
+                        statusHeading.fixedSize()
+                        Spacer()
+                        manageSubscription.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        statusHeading
+                        manageSubscription
+                    }
                 }
-                Button {
-                    if let url = URL(string: "https://apps.apple.com/account/subscriptions") { openURL(url) }
-                } label: {
-                    Text(NumiLocalized.string("membership.commerce.manage"))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(NumiPressStyle())
+                subscriptionDetails(subscription)
+            } else {
+                statusHeading.frame(maxWidth: .infinity)
             }
         }
         .foregroundStyle(NumiColor.accentDeep)
-        .padding(NumiSpacing.s3)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, NumiSpacing.s3)
+        .padding(.vertical, NumiSpacing.s2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(NumiPaper(fill: NumiColor.controlFill))
+        .animation(NumiMotion.press(reduce: reduceMotion), value: status.subscription)
+        .task(id: status.lastUpdatedAt) { await membership.refreshRenewal() }
+    }
+
+    private var statusHeading: some View {
+        HStack {
+            PicnicIcon(name: "seal", size: 22).accessibilityHidden(true)
+            Text(NumiLocalized.string(isLifetime ? "membership.plan.lifetime.term" : "membership.pro.active"))
+                .font(NumiFont.bodyStrong)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("membership.pass.status")
+    }
+
+    private var manageSubscription: some View {
+        Button {
+            guard let url = URL(string: "https://apps.apple.com/account/subscriptions") else { return }
+            openURL(url) { accepted in
+                if !accepted { membership.messageKey = "membership.renewal.openFailed" }
+            }
+        } label: {
+            HStack(spacing: NumiSpacing.s1) {
+                Text(NumiLocalized.string("membership.commerce.manage")).font(NumiFont.bodySmall)
+                NumiSymbol(systemName: "chevron.right", size: 14).accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NumiPressStyle())
+        .accessibilityIdentifier("membership.subscription.manage")
+    }
+
+    private func subscriptionDetails(_ subscription: MembershipEntitlement) -> some View {
+        let summary = MembershipRenewalSummary(subscription: subscription)
+        return VStack(alignment: .leading, spacing: NumiSpacing.s1) {
+            Text(summary.title)
+                .font(NumiFont.bodySmall)
+                .foregroundStyle(NumiColor.textPrimary)
+                .accessibilityIdentifier("membership.subscription." + summary.state)
+            if let detail = summary.detail {
+                Text(detail).accessibilityIdentifier("membership.subscription.detail")
+            }
+            if isLifetime {
+                Text(NumiLocalized.string(subscription.renewal == .ending
+                    ? "membership.renewal.retained" : "membership.renewal.lifetime"))
+                    .accessibilityIdentifier("membership.subscription.lifetime")
+            }
+        }
+        .font(NumiFont.footnote)
+        .foregroundStyle(NumiColor.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var legalLinks: MembershipLegalLinks? {
@@ -317,6 +360,48 @@ public struct MembershipBenefitsView: View {
             return
         }
         openURL(url)
+    }
+}
+
+struct MembershipRenewalSummary {
+    let state: String
+    let title: String
+    let detail: String?
+
+    init(subscription: MembershipEntitlement, now: Date = Date()) {
+        func dated(_ key: String, _ date: Date?) -> String? {
+            guard let date, date > now else { return nil }
+            return NumiLocalized.string(key, date.numiFormatted(.dateTime.year().month().day()))
+        }
+
+        let plan = NumiLocalized.string("membership.offer." + subscription.plan.rawValue)
+        switch subscription.renewal {
+        case .automatic(let next):
+            state = "automatic"
+            var details = [String]()
+            if let renewal = dated("membership.renewal.next", subscription.expiresAt) {
+                details.append(renewal)
+            }
+            if let next, next != subscription.plan {
+                details.append(NumiLocalized.string("membership.renewal.change",
+                                                    NumiLocalized.string("membership.offer." + next.rawValue)))
+            }
+            detail = details.isEmpty ? nil : details.joined(separator: " · ")
+        case .ending:
+            state = "ending"
+            detail = dated("membership.renewal.until", subscription.expiresAt)
+        case .grace(let until):
+            state = "grace"
+            detail = dated("membership.renewal.graceEnd", until)
+        case .unknown:
+            state = "unknown"
+            if let end = subscription.expiresAt, end > now {
+                detail = NumiLocalized.string("membership.commerce.period.end") + " · " + end.numiFormatted(.dateTime.year().month().day())
+            } else {
+                detail = nil
+            }
+        }
+        title = plan + " · " + NumiLocalized.string("membership.renewal." + state)
     }
 }
 
@@ -425,6 +510,7 @@ enum MembershipHeroPalette: Equatable {
 
 private struct MembershipCarousel: View {
     let compact: Bool
+    let inlineArt: Bool
     let benefits: [MembershipBenefit]
     let paused: Bool
     let showExample: (MembershipBenefit) -> Void
@@ -500,24 +586,29 @@ private struct MembershipCarousel: View {
     }
 
     private func slide(_ benefit: MembershipBenefit) -> some View {
-        Button { showExample(benefit) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(NumiLocalized.string(benefit.titleKey))
-                        .font(NumiFont.rounded(size: compact ? 21 : 23, weight: .bold))
-                        .lineLimit(1).minimumScaleFactor(0.64)
-                        .foregroundStyle(NumiColor.textPrimary)
-                    Spacer(minLength: 0)
-                    NumiSymbol(systemName: benefit.icon, size: compact ? 25 : 29)
+        let layout = inlineArt ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 4))
+        return Button { showExample(benefit) } label: {
+            layout {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(NumiLocalized.string(benefit.titleKey))
+                            .font(NumiFont.rounded(size: compact ? 21 : 23, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.64)
+                            .foregroundStyle(NumiColor.textPrimary)
+                        Spacer(minLength: 0)
+                        if !inlineArt {
+                            NumiSymbol(systemName: benefit.icon, size: compact ? 25 : 29)
+                        }
+                    }
+                    Text(NumiLocalized.string(benefit.detailKey))
+                        .font(NumiFont.bodySmall)
+                        .lineLimit(2).minimumScaleFactor(0.85)
+                        .foregroundStyle(NumiColor.textSecondary)
                 }
-                Text(NumiLocalized.string(benefit.detailKey))
-                    .font(NumiFont.bodySmall)
-                    .lineLimit(2).minimumScaleFactor(0.85)
-                    .foregroundStyle(NumiColor.textSecondary)
                 PicnicArt.image(benefit.palette.scene)
                     .resizable().scaledToFit()
-                    .frame(height: compact ? 80 : 100)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: inlineArt ? 86 : nil, height: inlineArt ? 68 : (compact ? 80 : 100))
+                    .frame(maxWidth: inlineArt ? nil : .infinity)
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .multilineTextAlignment(.leading)

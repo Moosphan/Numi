@@ -165,6 +165,36 @@ final class MembershipCommerceTests: XCTestCase {
         XCTAssertEqual(status.tier, .proRecurring(plan: .yearlyPro, expiresAt: .distantFuture))
     }
 
+    func testRenewalSummaryUsesGraceDeadlineAndNeverGuessesAutoRenewal() {
+        NumiAppUILocalization.registerBundle()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expired = now.addingTimeInterval(-86_400)
+        let future = now.addingTimeInterval(86_400)
+        let date = future.numiFormatted(.dateTime.year().month().day())
+        func summary(_ renewal: MembershipRenewal, end: Date) -> MembershipRenewalSummary {
+            .init(subscription: .init(plan: .monthlyPro, expiresAt: end, renewal: renewal), now: now)
+        }
+        let grace = summary(.grace(until: future), end: expired)
+        XCTAssertEqual(grace.state, "grace")
+        XCTAssertTrue(grace.detail?.contains(date) == true)
+        XCTAssertNil(summary(.grace(until: nil), end: expired).detail)
+        let unknown = summary(.unknown, end: expired)
+        XCTAssertEqual(unknown.state, "unknown")
+        XCTAssertNil(unknown.detail)
+        XCTAssertTrue(summary(.unknown, end: future).detail?.contains(date) == true)
+        let change = summary(.automatic(nextPlan: .yearlyPro), end: future)
+        XCTAssertTrue(change.detail?.contains(NumiLocalized.string("membership.offer.yearlyPro")) == true)
+        XCTAssertTrue(change.detail?.contains(date) == true)
+        XCTAssertTrue(summary(.ending, end: future).detail?.contains(date) == true)
+        for language in ["zh-Hans", "zh-Hant", "en", "ja"] {
+            for suffix in ["automatic", "next", "change", "ending", "until", "unknown", "grace",
+                           "graceEnd", "lifetime", "retained", "openFailed"] {
+                let key = "membership.renewal." + suffix
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key)
+            }
+        }
+    }
+
     func testMembershipLegalLinksRequireBothHTTPSURLs() {
         XCTAssertNil(MembershipLegalLinks(terms: "file:///terms.html", privacy: "https://sample.org/privacy"))
         XCTAssertNil(MembershipLegalLinks(terms: "https://sample.org", privacy: "https://sample.org"))
