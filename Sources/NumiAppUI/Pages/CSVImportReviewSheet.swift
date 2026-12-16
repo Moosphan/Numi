@@ -11,6 +11,7 @@ public struct CSVImportReviewSheet: View {
     @State private var selection = StatementSelection()
     @State private var prepared: StatementPreview?
     @State private var tab = StatementTab.available
+    @State private var filter = StatementPreview.SkipFilter.all
     @State private var showMapping = false
     @State private var submitted = false
     private let existing: [NumiCore.Transaction]
@@ -52,13 +53,14 @@ public struct CSVImportReviewSheet: View {
         let preview = prepared?.input == input ? prepared : nil
         let summary = preview.map { selection.summary(for: $0.candidates) }
         let transactions = summary?.transactions ?? []
+        let canImport = !submitted && summary?.canImport == true
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: NumiSpacing.s4) {
                     if let summary {
                         StatementTotals(ledger: context.ledger, summary: summary)
                     }
-                    if let preview = preview ?? prepared, document.wallet || !preview.accountCurrencies.isEmpty {
+                    if let preview = preview ?? prepared, !preview.merchants.isEmpty || !preview.accountCurrencies.isEmpty {
                         accountSettings(preview)
                     }
                     if !document.wallet {
@@ -73,7 +75,7 @@ public struct CSVImportReviewSheet: View {
                         if summary?.totals.contains(where: { $0.amount.currencyCode != context.ledger.currencyCode.uppercased() }) == true {
                             currencyWarning
                         }
-                        StatementRows(preview: preview, selection: $selection, tab: $tab)
+                        StatementRows(preview: preview, selection: $selection, tab: $tab, filter: $filter)
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }
@@ -92,13 +94,19 @@ public struct CSVImportReviewSheet: View {
                         .accessibilityIdentifier("statement.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("statement.import", transactions.count)) {
-                        guard !submitted, summary?.canImport == true else { return }
+                    Button {
+                        guard canImport, !submitted else { return }
                         submitted = true
                         onImport(transactions)
                         dismiss()
+                    } label: {
+                        Text(NumiLocalized.string("statement.import", transactions.count))
+                            .font(NumiFont.bodyStrong)
+                            .foregroundStyle(canImport ? NumiColor.accentDeep : NumiColor.textTertiary)
+                            .frame(minHeight: 44)
                     }
-                    .disabled(submitted || summary?.canImport != true)
+                    .buttonStyle(NumiPressStyle())
+                    .disabled(!canImport)
                     .accessibilityIdentifier("io.import.csv.confirm")
                 }
             }
@@ -113,6 +121,7 @@ public struct CSVImportReviewSheet: View {
             if prepared == nil && !document.wallet && output.candidates.isEmpty { showMapping = true }
             if output.candidates.isEmpty { tab = .skipped }
             else if output.skipped.isEmpty || prepared?.candidates.isEmpty == true { tab = .available }
+            if output.rows(for: filter).isEmpty { filter = .all }
             prepared = output
         }
         .numiSheet(isPresented: $showsTemplateNameEditor) {
@@ -173,7 +182,7 @@ public struct CSVImportReviewSheet: View {
                     Text(NumiLocalized.string("statement.unassigned")).foregroundStyle(NumiColor.textSecondary)
                 }
             }
-            if document.wallet {
+            if !preview.merchants.isEmpty {
                 if !preview.accountCurrencies.isEmpty { NumiInsetDivider(leadingInset: 0) }
                 DisclosureGroup(NumiLocalized.string("nm.rules")) {
                     LazyVStack(alignment: .leading) {

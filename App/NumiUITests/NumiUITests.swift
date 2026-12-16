@@ -3126,6 +3126,73 @@ final class NumiUITests: XCTestCase {
     2026-12-09 10:00:00,水果店,消费,支出,"1,25",支付成功,100005
     """
 
+    private let disputedWalletCSV = """
+    交易时间,交易对方,交易分类,收/支,金额,交易状态,交易订单号
+    2026-12-08 09:20:00,街角咖啡,餐饮,支出,18.50,交易成功,A100001
+    2026-12-08 09:20:00,街角咖啡,餐饮,支出,28.50,交易成功,A100001
+    2026-12-08 10:05:00,春日书店,购物,支出,35.90,交易成功,A100002
+    2026-12-08 10:05:00,春日书店,购物,支出,35.90,已部分退款￥5.90,A100002
+    2026-12-08 11:20:00,手作集市,购物,支出,42.00,交易成功,A100003
+    2026-12-08 11:20:00,手作集市,购物,支出,42,交易成功,A100003
+    2026-12-09 10:20:00,果园,购物,支出,7.50,交易成功,A100004
+    """
+
+    func testStatementConflictFiltersPreserveSelection() {
+        let app = statementApp(csv: disputedWalletCSV)
+        app.buttons["statement.reviewConflicts"].tap()
+        chooseCash(in: app)
+        XCTAssertTrue(app.buttons["statement.filter.conflict"].isSelected)
+        app.buttons["statement.tab.available"].tap()
+        let total = app.staticTexts["statement.total.CNY.expense"]
+        XCTAssertTrue(total.label.contains("49.50"))
+        let review = app.buttons["statement.reviewConflicts"]
+        XCTAssertTrue(review.label.contains("3"))
+        saveScreenshot(named: "statement-warning")
+        app.buttons["statement.row.6"].tap()
+        XCTAssertTrue(total.label.contains("7.50"))
+        review.tap()
+        let skipped = app.descendants(matching: .any)
+        XCTAssertTrue(skipped["statement.skip.2"].waitForExistence(timeout: 4))
+        XCTAssertTrue(skipped["statement.skip.2"].label.contains("#3"))
+        XCTAssertTrue(skipped["statement.skip.4"].label.contains("#5"))
+        XCTAssertTrue(app.buttons["statement.filter.conflict"].isSelected)
+        XCTAssertFalse(skipped["statement.skip.5"].exists)
+        saveScreenshot(named: "statement-conflicts")
+        app.buttons["statement.filter.refund"].tap()
+        XCTAssertTrue(skipped["statement.skip.5"].label.contains("退款"))
+        XCTAssertFalse(skipped["statement.skip.2"].exists)
+        app.buttons["statement.filter.duplicate"].tap()
+        XCTAssertTrue(skipped["statement.skip.7"].label.contains("重复"))
+        app.buttons["statement.filter.all"].tap()
+        XCTAssertTrue(skipped["statement.skip.2"].exists)
+        app.buttons["statement.tab.available"].tap()
+        XCTAssertFalse(app.buttons["statement.row.6"].isSelected)
+        XCTAssertEqual(app.buttons["io.import.csv.confirm"].label, "导入 1 笔")
+        XCTAssertTrue(total.label.contains("7.50"))
+    }
+
+    func testStatementConflictOnlyInEnglish() {
+        let csv = disputedWalletCSV.split(separator: "\n").prefix(5).joined(separator: "\n")
+        let app = statementApp(csv: csv, english: true)
+        let confirm = app.buttons["io.import.csv.confirm"]
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertFalse(app.buttons["statement.account.CNY"].exists)
+        XCTAssertFalse(app.staticTexts["statement.total.CNY.expense"].exists)
+        let skipped = app.descendants(matching: .any)
+        let payment = skipped["statement.skip.4"]
+        XCTAssertTrue(payment.label.contains("Compare with #5"))
+        XCTAssertFalse(payment.label.contains("A100002") || payment.label.contains("35.90"))
+        XCTAssertFalse(skipped["statement.skip.5"].label.contains("5.90"))
+        saveScreenshot(named: "statement-conflicts-en")
+        app.buttons["statement.filter.refund"].tap()
+        XCTAssertFalse(payment.exists)
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["statement.tab.available"].tap()
+        app.buttons["statement.reviewConflicts"].tap()
+        XCTAssertTrue(payment.waitForExistence(timeout: 4))
+        XCTAssertFalse(confirm.isEnabled)
+    }
+
     private func chooseCash(in app: XCUIApplication) {
         let confirm = app.buttons["io.import.csv.confirm"]
         XCTAssertFalse(confirm.isEnabled)

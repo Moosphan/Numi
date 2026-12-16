@@ -95,6 +95,8 @@ final class StatementSelectionTests: XCTestCase {
                 XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
             }
             XCTAssertTrue(NumiLocalized.format("statement.compare", arguments: [27], locale: locale).contains("#27"))
+            XCTAssertTrue(NumiLocalized.format("statement.conflict.review", arguments: [27], locale: locale).contains("27"))
+            XCTAssertNotEqual(NumiLocalized.lookup("statement.conflict.help", locale: locale), "statement.conflict.help")
             for reason in WalletReviewReason.allCases {
                 let key = "statement.skip." + reason.rawValue
                 XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)

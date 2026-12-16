@@ -161,6 +161,8 @@ struct StatementRows: View {
     let preview: StatementPreview
     @Binding var selection: StatementSelection
     @Binding var tab: StatementTab
+    @Binding var filter: StatementPreview.SkipFilter
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
 
     var body: some View {
@@ -172,9 +174,25 @@ struct StatementRows: View {
                 }
             }
             if tab == .skipped && !preview.skipped.isEmpty {
+                if preview.filters.count > 2 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        NumiTabs(selection: $filter, values: preview.filters, prefix: "statement.filter.", scrollable: true) {
+                            $0.title + " " + String(preview.rows(for: $0).count)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                if !preview.rows(for: .conflict).isEmpty && (filter == .all || filter == .conflict) {
+                    Text(NumiLocalized.string("statement.conflict.help"))
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                let rows = preview.rows(for: filter)
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(preview.skipped, id: \.line) { row in
-                        if row.line != preview.skipped.first?.line { NumiInsetDivider(leadingInset: 16) }
+                    ForEach(rows, id: \.line) { row in
+                        if row.line != rows.first?.line { NumiInsetDivider(leadingInset: 16) }
                         HStack(alignment: .top, spacing: NumiSpacing.s2) {
                             Text("#" + String(row.line)).numiBadge()
                             Text(row.message(privacy: privacy))
@@ -187,34 +205,65 @@ struct StatementRows: View {
                     }
                 }
                 .numiCard()
-            } else if preview.candidates.isEmpty {
-                Text(NumiLocalized.string("statement.empty")).font(NumiFont.bodySmall)
             } else {
-                HStack {
-                    Button { selection.reset() } label: {
-                        Text(NumiLocalized.string("statement.reset")).frame(minHeight: 44)
+                let conflicts = preview.rows(for: .conflict).count
+                if conflicts > 0 {
+                    Button {
+                        withAnimation(NumiMotion.tab(reduce: reduce)) {
+                            filter = .conflict
+                            tab = .skipped
+                        }
+                    } label: {
+                        HStack(spacing: NumiSpacing.s2) {
+                            NumiSymbol(systemName: "exclamationmark.triangle", size: 20)
+                            Text(NumiLocalized.string("statement.conflict.review", conflicts))
+                                .font(NumiFont.bodySmall)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            NumiSymbol(systemName: "chevron.right", size: 14)
+                        }
+                        .foregroundStyle(NumiColor.expenseText)
+                        .padding(.horizontal, NumiSpacing.s3)
+                        .frame(minHeight: 44)
+                        .background(NumiPaper(fill: NumiColor.expenseBackground))
                     }
-                    .accessibilityIdentifier("statement.reset")
-                    Spacer()
-                    Button { selection.clear() } label: {
-                        Text(NumiLocalized.string("common.clear")).frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("statement.clear")
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityIdentifier("statement.reviewConflicts")
                 }
-                .font(NumiFont.bodySmall)
-                .buttonStyle(NumiPressStyle())
-                .foregroundStyle(NumiColor.accentDeep)
-                .frame(minHeight: 44)
-                LazyVStack(spacing: 0) {
-                    ForEach(preview.candidates, id: \.line) { row in
-                        if row.line != preview.candidates.first?.line { NumiInsetDivider(leadingInset: 48) }
-                        candidate(row)
-                    }
+                if preview.candidates.isEmpty {
+                    Text(NumiLocalized.string("statement.empty")).font(NumiFont.bodySmall)
+                } else {
+                    availableRows
                 }
-                .numiCard()
             }
         }
         .foregroundStyle(NumiColor.textPrimary)
+    }
+
+    @ViewBuilder
+    private var availableRows: some View {
+        HStack {
+            Button { selection.reset() } label: {
+                Text(NumiLocalized.string("statement.reset")).frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("statement.reset")
+            Spacer()
+            Button { selection.clear() } label: {
+                Text(NumiLocalized.string("common.clear")).frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("statement.clear")
+        }
+        .font(NumiFont.bodySmall)
+        .buttonStyle(NumiPressStyle())
+        .foregroundStyle(NumiColor.accentDeep)
+        .frame(minHeight: 44)
+        LazyVStack(spacing: 0) {
+            ForEach(preview.candidates, id: \.line) { row in
+                if row.line != preview.candidates.first?.line { NumiInsetDivider(leadingInset: 48) }
+                candidate(row)
+            }
+        }
+        .numiCard()
     }
 
     private func candidate(_ row: CSVImportCandidate) -> some View {
