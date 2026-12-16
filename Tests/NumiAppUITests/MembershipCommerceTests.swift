@@ -110,6 +110,41 @@ final class MembershipCommerceTests: XCTestCase {
         }
     }
 
+    func testLifetimeKeepsLatestSubscriptionForManagementOnly() {
+        let monthly = MembershipEntitlement(plan: .monthlyPro, expiresAt: .distantPast)
+        let yearly = MembershipEntitlement(plan: .yearlyPro, expiresAt: .distantFuture, renewal: .ending)
+        let lifetime = MembershipEntitlement(plan: .lifetimePro)
+        for entries in [[monthly, lifetime, yearly], [yearly, monthly, lifetime]] {
+            let status = MembershipEntitlementResolver.status(for: entries)
+            XCTAssertEqual(status.tier, .proLifetime)
+            XCTAssertEqual(status.subscription, yearly)
+            XCTAssertEqual(status.capabilities, MembershipStatus(tier: .proLifetime).capabilities)
+        }
+        XCTAssertNil(MembershipEntitlementResolver.status(for: [lifetime]).subscription)
+        XCTAssertNil(MembershipStatus(tier: .free, subscription: yearly).subscription)
+    }
+
+    func testGracePeriodAndUnknownRenewalKeepAccess() {
+        let grace = MembershipEntitlement(plan: .monthlyPro, expiresAt: .distantPast,
+                                          renewal: .grace(until: .distantFuture))
+        let status = MembershipEntitlementResolver.status(for: [grace])
+        XCTAssertEqual(status.subscription, grace)
+        XCTAssertEqual(status.tier, .proRecurring(plan: .monthlyPro, expiresAt: .distantPast))
+        let legacy = MembershipStatus(tier: status.tier)
+        XCTAssertEqual(legacy.subscription?.renewal, .unknown)
+        XCTAssertEqual(legacy.capabilities, status.capabilities)
+    }
+
+    func testEqualPeriodEndHasDeterministicPlanAndRenewal() {
+        let monthly = MembershipEntitlement(plan: .monthlyPro, renewal: .ending)
+        let yearly = MembershipEntitlement(plan: .yearlyPro, renewal: .automatic(nextPlan: .monthlyPro))
+        for entries in [[monthly, yearly], [yearly, monthly]] {
+            let status = MembershipEntitlementResolver.status(for: entries)
+            XCTAssertEqual(status.subscription, yearly)
+            XCTAssertEqual(status.tier, .proRecurring(plan: .yearlyPro, expiresAt: nil))
+        }
+    }
+
     func testNoCurrentEntitlementRemovesAccess() {
         let status = MembershipEntitlementResolver.status(for: [])
         XCTAssertEqual(status.tier, .free)

@@ -69,17 +69,28 @@ public struct MembershipStatus: Equatable, Sendable {
     public let capabilities: Set<MembershipCapability>
     public let lastUpdatedAt: Date
     public let source: MembershipStatusSource
+    public let subscription: MembershipEntitlement?
 
     public init(
         tier: MembershipTier,
         capabilities: Set<MembershipCapability>? = nil,
         lastUpdatedAt: Date = Date(),
-        source: MembershipStatusSource = .unknown
+        source: MembershipStatusSource = .unknown,
+        subscription: MembershipEntitlement? = nil
     ) {
         self.tier = tier
         self.capabilities = capabilities ?? MembershipCapabilityResolver.capabilities(for: tier)
         self.lastUpdatedAt = lastUpdatedAt
         self.source = source
+        switch tier {
+        case .free:
+            self.subscription = nil
+        case .proLifetime:
+            self.subscription = subscription?.plan == .lifetimePro ? nil : subscription
+        case .proRecurring(let plan, let expiration):
+            let matches = subscription?.plan == plan && subscription?.expiresAt == expiration
+            self.subscription = matches ? subscription : MembershipEntitlement(plan: plan, expiresAt: expiration)
+        }
     }
 
     public static let free = MembershipStatus(tier: .free)

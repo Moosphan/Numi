@@ -43,30 +43,44 @@ public struct MembershipProduct: Equatable, Sendable, Identifiable {
     }
 }
 
+/// Advisory billing information. Never used to grant or revoke access.
+public enum MembershipRenewal: Equatable, Sendable {
+    case unknown
+    case automatic(nextPlan: MembershipPlan?)
+    case ending
+    case grace(until: Date?)
+}
+
 /// Only verified, currently entitled StoreKit transactions enter the resolver.
 /// currentEntitlements includes billing grace periods; do not reject those by expirationDate alone.
 public struct MembershipEntitlement: Equatable, Sendable {
     public let plan: MembershipPlan
     public let expiresAt: Date?
-    public init(plan: MembershipPlan, expiresAt: Date? = nil) {
+    public let renewal: MembershipRenewal
+
+    public init(plan: MembershipPlan, expiresAt: Date? = nil, renewal: MembershipRenewal = .unknown) {
         self.plan = plan
         self.expiresAt = expiresAt
+        self.renewal = renewal
     }
 }
 
 public enum MembershipEntitlementResolver {
     public static func status(for entitlements: [MembershipEntitlement], now: Date = Date()) -> MembershipStatus {
+        // Buying lifetime access doesn't cancel an existing App Store subscription.
+        let recurring = entitlements.filter { $0.plan != .lifetimePro }.max {
+            if $0.expiresAt == $1.expiresAt { return $0.plan == .monthlyPro && $1.plan == .yearlyPro }
+            return ($0.expiresAt ?? .distantPast) < ($1.expiresAt ?? .distantPast)
+        }
         let tier: MembershipTier
         if entitlements.contains(where: { $0.plan == .lifetimePro }) {
             tier = .proLifetime
-        } else if let recurring = entitlements.max(by: {
-            ($0.expiresAt ?? .distantPast) < ($1.expiresAt ?? .distantPast)
-        }) {
+        } else if let recurring {
             tier = .proRecurring(plan: recurring.plan, expiresAt: recurring.expiresAt)
         } else {
             tier = .free
         }
-        return MembershipStatus(tier: tier, lastUpdatedAt: now, source: .storeKit)
+        return MembershipStatus(tier: tier, lastUpdatedAt: now, source: .storeKit, subscription: recurring)
     }
 }
 
