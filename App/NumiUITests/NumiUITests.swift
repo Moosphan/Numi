@@ -3099,10 +3099,11 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(restoreButton.isEnabled)
     }
 
-    private func statementApp(csv: String, english: Bool = false) -> XCUIApplication {
+    private func statementApp(csv: String, english: Bool = false, retry: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["NUMI_UI_TEST_STORE_ID"] = uiTestStoreID
         app.launchEnvironment["NUMI_UI_TEST_STATEMENT"] = csv
+        app.launchEnvironment["NUMI_UI_TEST_STATEMENT_RETRY"] = retry
         app.launchEnvironment["NUMI_UI_TEST_APP_LANGUAGE"] = english ? "en" : "zh-Hans"
         app.launchEnvironment["NUMI_UI_TEST_MODE"] = english ? "dark" : "light"
         app.launchArguments = ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", english ? "YES" : "NO"]
@@ -3111,7 +3112,8 @@ final class NumiUITests: XCTestCase {
         openDataManagement(in: app)
         app.buttons["settings.importExport"].tap()
         app.buttons["io.import.csv"].tap()
-        XCTAssertTrue(app.staticTexts["statement.selected"].waitForExistence(timeout: 5))
+        let expected = retry == nil ? "statement.selected" : "statement.problem.reason"
+        XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 5))
         return app
     }
 
@@ -3191,6 +3193,61 @@ final class NumiUITests: XCTestCase {
         app.buttons["statement.reviewConflicts"].tap()
         XCTAssertTrue(payment.waitForExistence(timeout: 4))
         XCTAssertFalse(confirm.isEnabled)
+    }
+
+    private let shiftedCSV = """
+    交易时间,交易对方,收/支,交易状态,交易订单号,金额
+    2026-12-08 09:20:00,小满花店,支出,交易成功,A123,1,234.56
+    2026-12-08 10:20:00,街角咖啡,支出,交易成功,A124,18.50
+    2026-12-08 11:20:00,A222333,支出,交易成功,87.65
+    2026-12-08 11:25:00,春日书店,支出,已退款￥5.90,A126,5.90
+    """
+
+    func testStatementRepairAndFilterColumns() {
+        let damaged = "账单明细\n交易时间,交易对方,收/支,交易状态,交易单号,金额,金额(元)\n" +
+            "2026-12-08 09:20:00,小满花店,支出,交易成功,A123,50,80"
+        let app = statementApp(csv: damaged, retry: shiftedCSV)
+        XCTAssertTrue(app.staticTexts["statement.problem.reason"].label.contains("金额"))
+        XCTAssertEqual(app.staticTexts["statement.problem.line"].label, "#2")
+        XCTAssertFalse(app.buttons["io.import.csv.confirm"].exists)
+        saveScreenshot(named: "statement-header")
+        app.buttons["statement.problem.retry"].tap()
+        let review = app.buttons["statement.reviewColumns"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        chooseCash(in: app)
+        XCTAssertTrue(app.staticTexts["statement.total.CNY.expense"].label.contains("18.50"))
+        XCTAssertTrue(review.label.contains("2"))
+        review.tap()
+        let skipped = app.descendants(matching: .any)
+        XCTAssertTrue(skipped["statement.skip.2"].waitForExistence(timeout: 4))
+        XCTAssertFalse(skipped["statement.skip.2"].label.contains("小满花店"))
+        XCTAssertFalse(skipped["statement.skip.4"].label.contains("A222333"))
+        XCTAssertTrue(skipped["statement.skip.4"].label.contains("列数"))
+        XCTAssertFalse(skipped["statement.skip.5"].exists)
+        XCTAssertTrue(app.buttons["statement.filter.columns"].isSelected)
+        saveScreenshot(named: "statement-columns")
+        app.buttons["statement.filter.all"].tap()
+        XCTAssertTrue(skipped["statement.skip.5"].exists)
+        XCTAssertEqual(app.buttons["io.import.csv.confirm"].label, "导入 1 笔")
+        app.buttons["statement.cancel"].tap()
+        XCTAssertFalse(app.buttons["io.import.restorePrevious"].isEnabled)
+    }
+
+    func testStatementBrokenQuotesInEnglish() {
+        let damaged = "type,amount,note\nexpense,18.50,\"Book\nshop\"\nexpense,\"87\"65,Private"
+        let app = statementApp(csv: damaged, english: true, retry: shiftedCSV)
+        XCTAssertTrue(app.staticTexts["statement.problem.reason"].label.contains("quotes"))
+        XCTAssertEqual(app.staticTexts["statement.problem.line"].label, "#4")
+        saveScreenshot(named: "statement-quotes-en")
+        app.buttons["statement.problem.retry"].tap()
+        XCTAssertTrue(app.buttons["statement.reviewColumns"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["statement.total.CNY.expense"].label, "••••")
+        app.buttons["statement.reviewColumns"].tap()
+        let row = app.descendants(matching: .any)["statement.skip.4"]
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+        XCTAssertFalse(row.label.contains("A222333") || row.label.contains("87.65"))
+        XCTAssertFalse(app.buttons["io.import.csv.confirm"].isEnabled)
+        saveScreenshot(named: "statement-columns-en")
     }
 
     private func chooseCash(in app: XCUIApplication) {

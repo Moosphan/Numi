@@ -38,6 +38,8 @@ public struct DataManagementView: View {
     @State private var showImportJSON = false
     @State private var showImportCSV = false
     @State private var readingStatement = false
+    @State private var statementProblem: StatementFileProblem?
+    @State private var selectAnotherStatement = false
     @State private var showCSVImportReview = false
     @State private var csvImportDocument: CSVImportDocument?
     @State private var csvImportSnapshot: BookkeepingSnapshot?
@@ -95,6 +97,16 @@ public struct DataManagementView: View {
             RestoreReviewSheet(review: item, cancel: { review = nil }) {
                 review = nil
                 confirmImport(item)
+            }
+        }
+        .numiSheet(item: $statementProblem, onDismiss: {
+            guard selectAnotherStatement else { return }
+            selectAnotherStatement = false
+            selectStatement(retry: true)
+        }) { problem in
+            StatementProblemSheet(problem: problem, close: { statementProblem = nil }) {
+                selectAnotherStatement = true
+                statementProblem = nil
             }
         }
         .numiSheet(isPresented: $showCSVImportReview) {
@@ -179,19 +191,7 @@ public struct DataManagementView: View {
                 NumiInsetDivider(leadingInset: 48)
 
                 Button {
-                    #if DEBUG
-                    let env = ProcessInfo.processInfo.environment
-                    if let id = env["NUMI_UI_TEST_STORE_ID"], UUID(uuidString: id) != nil,
-                       let csv = env["NUMI_UI_TEST_STATEMENT"] {
-                        let url = FileManager.default.temporaryDirectory.appendingPathComponent(id + ".csv")
-                        do {
-                            try csv.write(to: url, atomically: true, encoding: .utf8)
-                            handleCSVImport(.success(url))
-                        } catch { handleCSVImport(.failure(error)) }
-                        return
-                    }
-                    #endif
-                    showImportCSV = true
+                    selectStatement()
                 } label: {
                     exportRow(
                         icon: "tablecells.badge.ellipsis",
@@ -325,6 +325,22 @@ public struct DataManagementView: View {
         toast = NumiToastMessage(message, isError: true)
     }
 
+    private func selectStatement(retry: Bool = false) {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let id = env["NUMI_UI_TEST_STORE_ID"], UUID(uuidString: id) != nil,
+           let csv = env[retry ? "NUMI_UI_TEST_STATEMENT_RETRY" : "NUMI_UI_TEST_STATEMENT"] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(id + ".csv")
+            do {
+                try csv.write(to: url, atomically: true, encoding: .utf8)
+                handleCSVImport(.success(url))
+            } catch { handleCSVImport(.failure(error)) }
+            return
+        }
+        #endif
+        showImportCSV = true
+    }
+
     private func handleCSVImport(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else {
             if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
@@ -367,9 +383,11 @@ public struct DataManagementView: View {
                 showCSVImportReview = true
             } catch WalletWorkbookError.tooLarge {
                 toast = NumiToastMessage(NumiLocalized.string("nm.xlsx.limit"), isError: true)
-            } catch WalletWorkbookError.ambiguous {
-                toast = NumiToastMessage(NumiLocalized.string("nm.xlsx.multiple"), isError: true)
             } catch {
+                if let problem = StatementFileProblem(error) {
+                    statementProblem = problem
+                    return
+                }
                 let message = url.pathExtension.lowercased() == "xlsx" ? NumiLocalized.string("nm.xlsx.failed")
                     : NumiLocalized.string("io.import.csv.file.fail", error.localizedDescription)
                 toast = NumiToastMessage(message, isError: true)

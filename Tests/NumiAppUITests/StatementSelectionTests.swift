@@ -90,6 +90,20 @@ final class StatementSelectionTests: XCTestCase {
         NumiAppUILocalization.registerBundle()
         for code in ["zh-Hans", "zh-Hant", "en", "ja"] {
             let locale = Locale(identifier: code)
+            for column in WalletColumn.allCases {
+                let key = "statement.column." + column.rawValue
+                let name = NumiLocalized.lookup(key, locale: locale)
+                XCTAssertNotEqual(name, key)
+                for reason in ["duplicate", "missing"] {
+                    let text = NumiLocalized.format("statement.file." + reason, arguments: [name], locale: locale)
+                    XCTAssertTrue(text.contains(name))
+                }
+            }
+            for suffix in ["title", "original", "multiple", "split", "quote", "quoteHelp", "header", "headerHelp", "sheets", "retry"] {
+                let key = "statement.file." + suffix
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            XCTAssertTrue(NumiLocalized.format("statement.columns.review", arguments: [12], locale: locale).contains("12"))
             for filter in StatementPreview.SkipFilter.allCases {
                 let key = "statement.filter." + filter.rawValue
                 XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
@@ -110,6 +124,24 @@ final class StatementSelectionTests: XCTestCase {
                 XCTAssertTrue(label.contains("37"))
             }
         }
+    }
+
+    func testFileProblemUsesSourceLineAndSafeMessages() throws {
+        NumiAppUILocalization.registerBundle()
+        let errors: [Error] = [WalletHeaderError.missing(line: 3, column: .order),
+                               WalletHeaderError.duplicate(line: 4, column: .amount),
+                               WalletHeaderError.multiple(line: 7),
+                               CSVImportDocumentError.malformedQuotedField(line: 12),
+                               CSVImportDocumentError.unterminatedQuotedField(line: 13),
+                               CSVImportDocumentError.missingHeader, CSVImportDocumentError.duplicateHeader,
+                               WalletWorkbookError.ambiguous]
+        let problems = try errors.map { try XCTUnwrap(StatementFileProblem($0)) }
+        XCTAssertEqual(problems.map(\.line), [3, 4, 7, 12, 13, nil, nil, nil])
+        for problem in problems {
+            XCTAssertFalse(problem.reason.isEmpty || problem.reason.contains("statement."))
+            XCTAssertFalse(problem.advice.isEmpty || problem.advice.contains("statement."))
+        }
+        XCTAssertNil(StatementFileProblem(WalletWorkbookError.tooLarge))
     }
 
     func testPreviewPartitionsEveryLineAndHidesSkippedAmounts() throws {

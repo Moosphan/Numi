@@ -9,7 +9,7 @@ struct StatementPreview: Sendable {
     }
 
     enum SkipFilter: String, CaseIterable, Sendable {
-        case all, conflict, duplicate, refund, transfer, other
+        case all, conflict, columns, duplicate, refund, transfer, other
 
         var title: String { NumiLocalized.string("statement.filter." + rawValue) }
     }
@@ -31,6 +31,7 @@ struct StatementPreview: Sendable {
             case .invalid(let error):
                 switch error.code {
                 case .walletReview(.orderConflict): return .conflict
+                case .walletReview(.columns): return .columns
                 case .walletReview(.refund): return .refund
                 case .walletReview(.transfer): return .transfer
                 default: return .other
@@ -206,30 +207,8 @@ struct StatementRows: View {
                 }
                 .numiCard()
             } else {
-                let conflicts = preview.rows(for: .conflict).count
-                if conflicts > 0 {
-                    Button {
-                        withAnimation(NumiMotion.tab(reduce: reduce)) {
-                            filter = .conflict
-                            tab = .skipped
-                        }
-                    } label: {
-                        HStack(spacing: NumiSpacing.s2) {
-                            NumiSymbol(systemName: "exclamationmark.triangle", size: 20)
-                            Text(NumiLocalized.string("statement.conflict.review", conflicts))
-                                .font(NumiFont.bodySmall)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                            NumiSymbol(systemName: "chevron.right", size: 14)
-                        }
-                        .foregroundStyle(NumiColor.expenseText)
-                        .padding(.horizontal, NumiSpacing.s3)
-                        .frame(minHeight: 44)
-                        .background(NumiPaper(fill: NumiColor.expenseBackground))
-                    }
-                    .buttonStyle(NumiPressStyle())
-                    .accessibilityIdentifier("statement.reviewConflicts")
-                }
+                reviewButton(.conflict)
+                reviewButton(.columns)
                 if preview.candidates.isEmpty {
                     Text(NumiLocalized.string("statement.empty")).font(NumiFont.bodySmall)
                 } else {
@@ -238,6 +217,34 @@ struct StatementRows: View {
             }
         }
         .foregroundStyle(NumiColor.textPrimary)
+    }
+
+    @ViewBuilder
+    private func reviewButton(_ reason: StatementPreview.SkipFilter) -> some View {
+        let count = preview.rows(for: reason).count
+        if count > 0 {
+            Button {
+                withAnimation(NumiMotion.tab(reduce: reduce)) {
+                    filter = reason
+                    tab = .skipped
+                }
+            } label: {
+                HStack(spacing: NumiSpacing.s2) {
+                    NumiSymbol(systemName: "exclamationmark.triangle", size: 20)
+                    Text(NumiLocalized.string("statement." + reason.rawValue + ".review", count))
+                        .font(NumiFont.bodySmall)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    NumiSymbol(systemName: "chevron.right", size: 14)
+                }
+                .foregroundStyle(NumiColor.expenseText)
+                .padding(.horizontal, NumiSpacing.s3)
+                .frame(minHeight: 44)
+                .background(NumiPaper(fill: NumiColor.expenseBackground))
+            }
+            .buttonStyle(NumiPressStyle())
+            .accessibilityIdentifier(reason == .conflict ? "statement.reviewConflicts" : "statement.reviewColumns")
+        }
     }
 
     @ViewBuilder
