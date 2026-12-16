@@ -2,57 +2,43 @@ import SwiftUI
 import NumiCore
 
 struct GrowthEntry: View {
-    var home = false
     @Environment(\.growth) private var model
     @AppStorage(NumiCompanion.enabledKey) private var enabled = true
-    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        if let model, enabled || !home {
+        if let model {
             if model.failed {
                 Button(NumiLocalized.string("grow.retry")) { model.retry += 1 }
                     .buttonStyle(NumiPressStyle()).frame(minHeight: 44)
             } else if let diary = model.diary {
-                HStack(spacing: 8) {
-                    Button { model.presented = true } label: {
-                        HStack(spacing: 8) {
-                            PicnicIcon(name: GrowthArt.stamps[diary.journal.stamp], size: home ? 24 : 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(NumiLocalized.string(home ? "grow.home" : "grow.title"))
-                                    .font(home ? NumiFont.bodySmall : NumiFont.bodyStrong)
-                                if let id = model.unlocked, enabled {
-                                    Text(NumiLocalized.string("grow.new", NumiLocalized.string("badge." + id)))
-                                        .font(NumiFont.caption).foregroundStyle(NumiColor.accentDeep)
-                                        .transition(reduce ? .identity : .scale.combined(with: .opacity))
-                                } else if !home {
-                                    Text(NumiLocalized.string("grow.stats", diary.days.count, diary.journal.awards.count))
-                                        .font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
-                                } else {
-                                    Text(NumiLocalized.string("grow.week", diary.week, diary.journal.weeklyGoal))
-                                        .font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
-                                }
+                Button { model.presented = true } label: {
+                    HStack(spacing: 8) {
+                        PicnicIcon(name: GrowthArt.stamps[diary.journal.stamp], size: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(NumiLocalized.string("grow.title")).font(NumiFont.bodyStrong)
+                            if let id = model.unlocked, enabled {
+                                Text(NumiLocalized.string("grow.new", NumiLocalized.string("badge." + id)))
+                                    .font(NumiFont.caption).foregroundStyle(NumiColor.accentDeep)
+                            } else {
+                                Text(NumiLocalized.string("grow.stats", diary.days.count, diary.journal.awards.count))
+                                    .font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
                             }
-                            Spacer(minLength: 0)
-                            if !home {
-                                HStack(spacing: -4) {
-                                    ForEach(diary.journal.pins, id: \.self) { id in
-                                        BadgeArt(id: id, size: 32)
-                                    }
-                                }
-                            }
-                            PicnicIcon(name: "next", size: 14)
-                        }.contentShape(Rectangle()).frame(minHeight: 44)
-                    }.buttonStyle(NumiPressStyle()).accessibilityIdentifier(home ? "growth.home" : "growth.profile")
-                    if home && !diary.spent { QuietButton(model: model, diary: diary) }
-                }.padding(.horizontal, home ? 8 : 14).padding(.vertical, home ? 2 : 12)
-                    .background(NumiPaper(fill: home ? NumiColor.surfaceCardSubtle : NumiColor.surfaceCard))
-                    .animation(NumiMotion.feedback(reduce: reduce), value: model.unlocked)
+                        }
+                        Spacer(minLength: 0)
+                        HStack(spacing: -4) {
+                            ForEach(diary.journal.pins, id: \.self) { id in BadgeArt(id: id, size: 32) }
+                        }
+                        PicnicIcon(name: "next", size: 14)
+                    }.contentShape(Rectangle()).frame(minHeight: 44)
+                }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("growth.profile")
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .background(NumiPaper(fill: NumiColor.surfaceCard))
             }
         }
     }
 }
 
-private struct QuietButton: View {
+struct QuietButton: View {
     let model: GrowthCoordinator
     let diary: GrowthDiary
     @State private var confirming = false
@@ -92,6 +78,18 @@ struct GrowthCenter: View {
     @AppStorage(NumiCompanion.enabledKey) private var enabled = true
     @AppStorage("growth.widget") private var widget = false
     @State private var page: Page?
+    @State private var detail: Detail?
+
+    private enum Detail {
+        case badge(GrowthBadge)
+        case letter(GrowthLetter)
+    }
+
+    @MainActor init(model: GrowthCoordinator, ledger: UUID) {
+        self.model = model
+        self.ledger = ledger
+        _page = State(initialValue: model.opensMailbox ? .mail : nil)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -113,8 +111,8 @@ struct GrowthCenter: View {
                         switch page {
                         case nil: overview(diary)
                         case .calendar: Footprints(diary: diary, model: model)
-                        case .badges: BadgeAlbum(model: model, diary: diary)
-                        case .mail: Mailbox(model: model, diary: diary)
+                        case .badges: BadgeAlbum(model: model, diary: diary) { detail = .badge($0) }
+                        case .mail: Mailbox(diary: diary, select: openLetter)
                         case .garden: WishGarden(diary: diary)
                         case .collection: CollectionShelf(diary: diary, model: model)
                         }
@@ -124,6 +122,31 @@ struct GrowthCenter: View {
             } else { Text(NumiLocalized.string("nm.unavailable")) }
         }.background(NumiColor.surfacePage).foregroundStyle(NumiColor.textPrimary)
             .animation(NumiMotion.panel(reduce: reduce), value: page)
+            .accessibilityHidden(detail != nil)
+            .allowsHitTesting(detail == nil)
+            .interactiveDismissDisabled(detail != nil)
+            .overlay {
+                if let detail {
+                    switch detail {
+                    case .badge(let badge):
+                        GrowthPopup(kind: .badge, close: { self.detail = nil }) {
+                            BadgeDetail(model: model, badge: badge)
+                        }
+                    case .letter(let letter):
+                        GrowthPopup(kind: .mail, close: { self.detail = nil }) {
+                            LetterDetail(letter: letter, next: model.diary?.nextUnread(after: letter.id), select: openLetter)
+                                .id(letter.id)
+                                .transition(reduce ? .identity : .opacity)
+                        }
+                    }
+                }
+            }
+            .animation(NumiMotion.panel(reduce: reduce), value: detail != nil)
+    }
+
+    @MainActor private func openLetter(_ letter: GrowthLetter) {
+        if !letter.read { model.send(.read(letter.id)) }
+        withAnimation(NumiMotion.feedback(reduce: reduce)) { detail = .letter(letter) }
     }
 
     @MainActor @ViewBuilder private func overview(_ diary: GrowthDiary) -> some View {

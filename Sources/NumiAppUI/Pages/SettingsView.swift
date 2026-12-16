@@ -74,6 +74,7 @@ public struct SettingsView: View {
     @AppStorage("app.privacy.passcode") private var storedPasscode: String = ""
     @State private var showLockMethodSheet = false
     @State private var showPasscodeSetup = false
+    @State private var pendingLockMethod: String?
     @State private var passcodeMode: PasscodeMode = .setup
     @State private var showLanguageSheet = false
     @State private var isSearching = false
@@ -209,14 +210,22 @@ public struct SettingsView: View {
                     editingDeepseekKey = deepseekAPIKey
                 }
         }
-        .numiSheet(isPresented: $showLockMethodSheet) {
+        .numiSheet(isPresented: $showLockMethodSheet, onDismiss: {
+            if pendingLockMethod != nil {
+                passcodeMode = .setup
+                showPasscodeSetup = true
+            }
+        }) {
             lockMethodSheet
                 .presentationDetents([.height(280), .large])
         }
-        .numiSheet(isPresented: $showPasscodeSetup) {
+        .numiSheet(isPresented: $showPasscodeSetup, onDismiss: { pendingLockMethod = nil }) {
             NumiPasscodeSheet(
                 isPresented: $showPasscodeSetup,
-                mode: passcodeMode
+                mode: passcodeMode,
+                onVerified: {
+                    if let method = pendingLockMethod { enableLock(method) }
+                }
             )
             .presentationDetents([.height(480), .large])
         }
@@ -603,16 +612,14 @@ public struct SettingsView: View {
 
             Spacer(minLength: NumiSpacing.s3)
 
-            Toggle("", isOn: $isLockEnabled)
+            Toggle("", isOn: Binding(get: { isLockEnabled }, set: { enabled in
+                if enabled { showLockMethodSheet = true }
+                else { isLockEnabled = false }
+            }))
                 .toggleStyle(NumiSwitchStyle(showsLabel: false))
                 .tint(NumiColor.accentDeep)
                 .accessibilityLabel(NumiLocalized.string("setting.privacy.lock"))
                 .accessibilityIdentifier("toggle.privacyLock")
-                .onChange(of: isLockEnabled) { _, newValue in
-                    if newValue {
-                        showLockMethodSheet = true
-                    }
-                }
         }
         .padding(.horizontal, NumiSpacing.s4)
         .padding(.vertical, 12)
@@ -741,6 +748,11 @@ public struct SettingsView: View {
         return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
     }
 
+    private func enableLock(_ method: String) {
+        lockMethod = method
+        isLockEnabled = true
+    }
+
     private var lockMethodSheet: some View {
         NumiOptionSheet(
             title: NumiLocalized.string( "setting.unlock.method"),
@@ -768,12 +780,11 @@ public struct SettingsView: View {
             ],
             selectedID: lockMethod,
             onSelect: { option in
-                lockMethod = option.id
-                if option.id == "passcode" || option.id == "both" {
-                    if storedPasscode.isEmpty {
-                        passcodeMode = .setup
-                        showPasscodeSetup = true
-                    }
+                // A dismissed setup must preserve the previously working method.
+                if (option.id == "passcode" || option.id == "both") && storedPasscode.isEmpty {
+                    pendingLockMethod = option.id
+                } else {
+                    enableLock(option.id)
                 }
                 showLockMethodSheet = false
             },

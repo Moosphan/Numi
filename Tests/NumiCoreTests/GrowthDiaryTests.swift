@@ -102,6 +102,38 @@ final class GrowthDiaryTests: XCTestCase {
         XCTAssertEqual(diary([], date: day(2, 18), previous: foreign).journal.id, ledger.id)
     }
 
+    func testReplacePinPreservesOrderAndRejectsStaleOrUnearnedSelections() throws {
+        var value = diary((1...12).map { row(day(2, $0)) }, date: day(2, 13))
+        for id in ["hello", "three", "seven"] { value.apply(.pin(id)) }
+        let before = value.journal
+        value.apply(.replacePin(old: "three", new: "seven"))
+        value.apply(.replacePin(old: "three", new: "dream"))
+        value.apply(.replacePin(old: "missing", new: "pages"))
+        XCTAssertEqual(value.journal, before)
+        value.apply(.replacePin(old: "three", new: "pages"))
+        XCTAssertEqual(value.journal.pins, ["hello", "pages", "seven"])
+        XCTAssertEqual(value.journal.awards, before.awards)
+        XCTAssertTrue(value.journal.valid)
+        let data = try JSONEncoder().encode(value.journal)
+        let saved = try JSONDecoder().decode(GrowthJournal.self, from: data)
+        XCTAssertEqual(diary([], date: day(2, 14), previous: saved).journal.pins, value.journal.pins)
+    }
+
+    func testNextUnreadWrapsAndDoesNotReadUntilOpened() throws {
+        var value = diary((1...9).map { row(day(2, $0)) }, date: day(3, 1))
+        let letters = value.journal.letters
+        XCTAssertEqual(letters.count, 3)
+        XCTAssertNil(value.nextUnread(after: "foreign"))
+        value.apply(.read(letters[1].id))
+        XCTAssertEqual(value.nextUnread(after: letters[1].id)?.id, letters[2].id)
+        XCTAssertEqual(value.unread, 2)
+        value.apply(.read(letters[2].id))
+        XCTAssertEqual(value.nextUnread(after: letters[2].id)?.id, letters[0].id)
+        value.apply(.read(letters[0].id))
+        XCTAssertNil(value.nextUnread(after: letters[0].id))
+        XCTAssertEqual(diary([], date: day(3, 2), previous: value.journal).unread, 0)
+    }
+
     func testClosedMonthsSubscriptionAndPaidInstallments() {
         let cap = BudgetSetting(period: .month, amount: amount(20), ledgerID: ledger.id)
         let sub = Subscription(ledgerID: ledger.id, name: "TV", amount: amount(10), cycle: .monthly, nextBillingDate: day(4, 5))

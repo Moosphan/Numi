@@ -7,6 +7,7 @@ public struct GrowthJournal: Identifiable, Codable, Equatable, Sendable {
     public internal(set) var weeklyGoal = 7
     public internal(set) var quietDays: Set<Int> = []
     public internal(set) var awards: [String: Date] = [:]
+    public static let pinLimit = 3
     public internal(set) var pins: [String] = []
     public internal(set) var letters: [GrowthLetter] = []
     public internal(set) var events: [String: Date] = [:]
@@ -18,7 +19,7 @@ public struct GrowthJournal: Identifiable, Codable, Equatable, Sendable {
     public init(ledgerID: UUID) { id = ledgerID }
 
     public var valid: Bool {
-        [3, 5, 7].contains(weeklyGoal) && pins.count <= 3 && Set(pins).count == pins.count
+        [3, 5, 7].contains(weeklyGoal) && pins.count <= Self.pinLimit && Set(pins).count == pins.count
             && pins.allSatisfy { awards[$0] != nil } && Set(letters.map(\.id)).count == letters.count
             && letters.allSatisfy { $0.days >= 0 } && highWater >= 0
             && quietDays.allSatisfy { GrowthDay.date($0, calendar: Calendar(identifier: .gregorian)) != nil }
@@ -51,6 +52,7 @@ public enum GrowthDay {
 
 public enum GrowthAction: Sendable {
     case quiet(Bool), goal(Int), pin(String), read(String), outfit(Int), stamp(Int)
+    case replacePin(old: String, new: String)
     case reviewed, backdated, revisited, stopped, theme(String)
 }
 

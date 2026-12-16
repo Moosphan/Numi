@@ -26,7 +26,6 @@ public struct NumiPasscodeSheet: View {
     @State private var currentPasscode: String = ""
     @State private var step: PasscodeStep = .enter
     @State private var error: String?
-    @State private var digits: [String] = Array(repeating: "", count: 6)
 
     @AppStorage("app.privacy.passcode") private var storedPasscode: String = ""
 
@@ -72,19 +71,8 @@ public struct NumiPasscodeSheet: View {
                 }
                 .padding(.top, 0)
 
-                // Passcode dots
-                HStack(spacing: 16) {
-                    ForEach(0..<6, id: \.self) { index in
-                        Circle()
-                            .fill(index < currentInput.count ? NumiColor.accentDeep : NumiColor.surfaceCardSubtle)
-                            .frame(width: 16, height: 16)
-                            .overlay {
-                                Circle()
-                                    .strokeBorder(NumiColor.separator, lineWidth: 1)
-                            }
-                    }
-                }
-                .padding(.vertical, NumiSpacing.s2)
+                PasscodeDots(count: currentInput.count)
+                    .padding(.vertical, NumiSpacing.s2)
 
                 // Error message
                 if let error {
@@ -94,37 +82,8 @@ public struct NumiPasscodeSheet: View {
                         .transition(.opacity)
                 }
 
-                // Number pad
-                VStack(spacing: 12) {
-                    ForEach(0..<3) { row in
-                        HStack(spacing: 24) {
-                            ForEach(1...3, id: \.self) { col in
-                                let number = row * 3 + col
-                                numberButton("\(number)")
-                            }
-                        }
-                    }
-                    HStack(spacing: 24) {
-                        // Empty space
-                        Color.clear
-                            .frame(width: 72, height: 72)
-
-                        numberButton("0")
-
-                        // Delete button
-                        Button {
-                            deleteDigit()
-                        } label: {
-                            NumiSymbol(systemName: "delete.left", size: 24)
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .frame(width: 72, height: 72)
-                        }
-                        .buttonStyle(NumiPressStyle())
-                        .disabled(currentInput.isEmpty)
-                        .accessibilityLabel(NumiLocalized.string("common.delete"))
-                        .accessibilityIdentifier("sheet.passcode.delete")
-                    }
-                }
+                PasscodePad(count: currentInput.count, prefix: "sheet.passcode", size: 64,
+                            enter: addDigit, delete: deleteDigit)
                 .padding(.bottom, NumiSpacing.s4)
             }
             .padding(.horizontal, NumiSpacing.s4)
@@ -176,23 +135,6 @@ public struct NumiPasscodeSheet: View {
         case .verify:
             return NumiLocalized.string( "security.enter.to.unlock")
         }
-    }
-
-    private func numberButton(_ number: String) -> some View {
-        Button {
-            addDigit(number)
-        } label: {
-            NumiHandwrittenDigit(value: number)
-                .frame(width: 64, height: 64)
-                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 19))
-        }
-        .buttonStyle(NumiPressStyle())
-        .disabled(isInputFull)
-        .accessibilityIdentifier("sheet.passcode.key.\(number)")
-    }
-
-    private var isInputFull: Bool {
-        currentInput.count >= 6
     }
 
     private func addDigit(_ digit: String) {
@@ -299,147 +241,97 @@ public struct NumiLockScreen: View {
         self._isLocked = isLocked
     }
 
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(NumiCompanion.enabledKey) private var companionEnabled = true
+
     public var body: some View {
-        ZStack {
-            // Blurred background
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .ignoresSafeArea()
-
-            VStack(spacing: NumiSpacing.s4) {
-                NumiSymbol(systemName: "lock.fill", size: 48)
-                    .foregroundStyle(NumiColor.textSecondary)
-
-                Text(NumiLocalized.string("security.app.locked"))
-                    .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.textPrimary)
-
-                if showPasscodeEntry {
-                    // Passcode entry
-                    VStack(spacing: NumiSpacing.s3) {
-                        // Passcode dots
-                        HStack(spacing: 16) {
-                            ForEach(0..<6, id: \.self) { index in
-                                Circle()
-                                    .fill(index < passcode.count ? NumiColor.accentDeep : NumiColor.surfaceCardSubtle)
-                                    .frame(width: 16, height: 16)
-                                    .overlay {
-                                        Circle()
-                                            .strokeBorder(NumiColor.separator, lineWidth: 1)
-                                    }
-                            }
-                        }
-
-                        if let error {
-                            Text(error)
-                                .font(NumiFont.footnote)
-                                .foregroundStyle(NumiColor.negativeText)
-                        }
-
-                        // Number pad
-                        VStack(spacing: 12) {
-                            ForEach(0..<3) { row in
-                                HStack(spacing: 24) {
-                                    ForEach(1...3, id: \.self) { col in
-                                        let number = row * 3 + col
-                                        numberButton("\(number)")
-                                    }
-                                }
-                            }
-                            HStack(spacing: 24) {
-                                Color.clear
-                                    .frame(width: 72, height: 72)
-
-                                numberButton("0")
-
-                                Button {
-                                    if !passcode.isEmpty {
-                                        passcode.removeLast()
-                                        error = nil
-                                    }
-                                } label: {
-                                    NumiSymbol(systemName: "delete.left", size: 24)
-                                        .foregroundStyle(NumiColor.textPrimary)
-                                        .frame(width: 72, height: 72)
-                                }
-                                .buttonStyle(NumiPressStyle())
-                                .disabled(passcode.isEmpty)
-                                .accessibilityLabel(NumiLocalized.string("common.delete"))
-                            }
-                        }
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 18) {
+                    if companionEnabled {
+                        PicnicIcon(name: "diary", size: showPasscodeEntry ? 84 : 124)
+                    } else {
+                        NumiSymbol(systemName: "lock.fill", size: 48)
                     }
-                    .padding(.horizontal, NumiSpacing.s5)
-                } else {
-                    // Unlock buttons
-                    VStack(spacing: NumiSpacing.s3) {
-                        if lockMethod == "biometric" || lockMethod == "both" {
-                            Button {
-                                authenticateWithBiometric()
-                            } label: {
-                                HStack {
-                                    NumiSymbol(systemName: LAContext.numiBiometricSymbol, size: 23)
-                                    Text(biometricTitle)
-                                        .font(NumiFont.bodyStrong)
-                                }
-                            }
-                            .buttonStyle(NumiActionStyle())
-                        }
-
-                        if lockMethod == "passcode" || lockMethod == "both" {
-                            Button {
-                                withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
-                                    showPasscodeEntry = true
-                                }
-                            } label: {
-                                HStack {
-                                    NumiSymbol(systemName: "key.fill", size: 23)
-                                    Text(NumiLocalized.string("security.passcode.unlock"))
-                                        .font(NumiFont.bodyStrong)
-                                }
-                            }
-                            .buttonStyle(NumiActionStyle(primary: lockMethod == "passcode"))
-                        }
-
-                        if lockMethod == "biometric" {
-                            Button {
-                                withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
-                                    showPasscodeEntry = true
-                                }
-                            } label: {
-                                Text(NumiLocalized.string("security.use.passcode"))
-                                    .font(NumiFont.bodySmall)
-                                    .foregroundStyle(NumiColor.textSecondary)
-                                    .frame(minHeight: 44)
-                            }
-                            .buttonStyle(NumiPressStyle())
-                        }
+                    Text(NumiLocalized.string("security.app.locked")).font(NumiFont.title)
+                    if showPasscodeEntry {
+                        keypad
+                    } else {
+                        methods
                     }
-                    .frame(maxWidth: 320)
-                    .padding(.horizontal, NumiSpacing.s5)
                 }
+                .foregroundStyle(NumiColor.textPrimary)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(NumiColor.surfacePage.ignoresSafeArea())
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                passcode = ""
+                error = nil
             }
         }
     }
 
+    private var methods: some View {
+        VStack(spacing: 12) {
+            if lockMethod == "biometric" || lockMethod == "both" {
+                Button(action: authenticateWithBiometric) {
+                    HStack {
+                        NumiSymbol(systemName: LAContext.numiBiometricSymbol, size: 23)
+                        Text(biometricTitle)
+                    }
+                }.buttonStyle(NumiActionStyle())
+            }
+            if !storedPasscode.isEmpty {
+                Button {
+                    withAnimation(NumiMotion.panel(reduce: reduceMotion)) {
+                        error = nil
+                        showPasscodeEntry = true
+                    }
+                } label: {
+                    HStack {
+                        NumiSymbol(systemName: "key.fill", size: 23)
+                        Text(NumiLocalized.string(lockMethod == "biometric" ? "security.use.passcode" : "security.passcode.unlock"))
+                    }
+                }.buttonStyle(NumiActionStyle(primary: lockMethod == "passcode"))
+            } else if lockMethod == "passcode" {
+                Text(NumiLocalized.string("security.missingPIN")).font(NumiFont.body)
+            }
+            if let error {
+                Text(error).font(NumiFont.footnote).foregroundStyle(NumiColor.negativeText)
+            }
+        }.multilineTextAlignment(.center).frame(maxWidth: 320).padding(.horizontal, 16)
+    }
+
+    private var keypad: some View {
+        VStack(spacing: 12) {
+            PasscodeDots(count: passcode.count)
+            Text(error ?? NumiLocalized.string("security.enter.to.unlock"))
+                .font(NumiFont.footnote)
+                .foregroundStyle(error == nil ? NumiColor.textSecondary : NumiColor.negativeText)
+                .multilineTextAlignment(.center)
+            PasscodePad(count: passcode.count, prefix: "lock", size: 72, enter: addDigit, delete: {
+                if !passcode.isEmpty {
+                    passcode.removeLast()
+                    error = nil
+                }
+            }, biometric: lockMethod == "passcode" ? nil : authenticateWithBiometric,
+                        biometricTitle: biometricTitle)
+        }
+        .sensoryFeedback(.error, trigger: error) { _, new in new != nil && !reduceMotion }
+    }
+
     private var biometricTitle: String {
+        guard lockMethod != "passcode" else { return "" }
         let context = LAContext()
         var error: NSError?
         if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
             return context.biometryType == .faceID ? NumiLocalized.string( "security.faceid.unlock") : NumiLocalized.string( "security.touchid.unlock")
         }
         return NumiLocalized.string( "security.biometric.unlock")
-    }
-
-    private func numberButton(_ number: String) -> some View {
-        Button {
-            addDigit(number)
-        } label: {
-            NumiHandwrittenDigit(value: number)
-                .frame(width: 72, height: 72)
-                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 19))
-        }
-        .buttonStyle(NumiPressStyle())
-        .disabled(passcode.count >= 6)
     }
 
     private func addDigit(_ digit: String) {
@@ -478,6 +370,75 @@ public struct NumiLockScreen: View {
                     }
                 }
             }
+        } else {
+            self.error = NumiLocalized.string("setting.lock.biometric.unavailable")
         }
+    }
+}
+
+
+private struct PasscodeDots: View {
+    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ForEach(0..<6) { index in
+                Circle()
+                    .fill(index < count ? NumiColor.accentDeep : NumiColor.surfaceCardSubtle)
+                    .frame(width: 16, height: 16)
+                    .overlay(Circle().strokeBorder(NumiColor.strongStroke, lineWidth: 1))
+                    .scaleEffect(index < count && !reduce ? 1.12 : 1)
+            }
+        }.animation(NumiMotion.press(reduce: reduce), value: count)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(NumiLocalized.string("security.enter.password"))
+            .accessibilityValue("\(count) / 6")
+    }
+}
+
+/// Both modes share layout and hit targets. Only the parent owns the entered digits.
+private struct PasscodePad: View {
+    let count: Int
+    let prefix: String
+    let size: CGFloat
+    let enter: (String) -> Void
+    let delete: () -> Void
+    var biometric: (() -> Void)?
+    var biometricTitle = ""
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(0..<3) { row in
+                HStack(spacing: 24) {
+                    ForEach(1...3, id: \.self) { col in key(String(row * 3 + col)) }
+                }
+            }
+            HStack(spacing: 24) {
+                if let biometric {
+                    Button(action: biometric) {
+                        NumiSymbol(systemName: LAContext.numiBiometricSymbol, size: 25)
+                            .frame(width: size, height: size).contentShape(Rectangle())
+                    }.buttonStyle(NumiPressStyle()).accessibilityLabel(biometricTitle)
+                } else { Color.clear.frame(width: size, height: size) }
+                key("0")
+                Button(action: delete) {
+                    NumiSymbol(systemName: "delete.left", size: 24)
+                        .frame(width: size, height: size).contentShape(Rectangle())
+                }.buttonStyle(NumiPressStyle()).disabled(count == 0)
+                    .accessibilityLabel(NumiLocalized.string("common.delete"))
+                    .accessibilityIdentifier(prefix + ".delete")
+            }
+        }.foregroundStyle(NumiColor.textPrimary)
+    }
+
+    private func key(_ digit: String) -> some View {
+        Button { enter(digit) } label: {
+            NumiHandwrittenDigit(value: digit)
+                .frame(width: size, height: size)
+                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 19))
+                .contentShape(Rectangle())
+        }.buttonStyle(NumiPressStyle()).disabled(count >= 6)
+            .accessibilityLabel(digit).accessibilityIdentifier(prefix + ".key." + digit)
     }
 }

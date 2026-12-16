@@ -49,10 +49,25 @@ public struct GrowthInput: Sendable {
 }
 
 @MainActor @Observable public final class GrowthCoordinator {
-    public var presented = false
+    public var presented = false {
+        didSet { if !presented { opensMailbox = false } }
+    }
+    private(set) var opensMailbox = false
+
+    func openMailbox() {
+        opensMailbox = true
+        presented = true
+    }
+
     private(set) var diary: GrowthDiary?
     private(set) var failed = false
-    private(set) var unlocked: String?
+    // The album keeps its pending award after the home banner expires.
+    private(set) var unlocked: String? {
+        didSet {
+            highlightDeadline = unlocked == nil ? nil : ContinuousClock.now.advanced(by: .seconds(5))
+        }
+    }
+    private(set) var highlightDeadline: ContinuousClock.Instant?
     var retry = 0
     private var generation = 0
     private var owner: UUID?

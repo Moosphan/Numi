@@ -317,11 +317,31 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["action.undoSave"].exists)
     }
 
+    func testLockProtectsNormalLaunchAndAllowsRetry() {
+        let app = launchApp(seedProfile: "screenshot_showcase", arguments: [
+            "-app.privacy.lockEnabled", "YES", "-app.privacy.lockMethod", "passcode",
+            "-app.privacy.passcode", "456123"
+        ])
+        let locked = app.staticTexts["应用已锁定"]
+        XCTAssertTrue(locked.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["button.addRecord"].exists)
+        XCTAssertFalse(app.staticTexts["summary.home.expense.value"].exists)
+        app.buttons["密码解锁"].tap()
+        for digit in "123123" { app.buttons[String(digit)].tap() }
+        XCTAssertTrue(app.staticTexts["密码错误"].waitForExistence(timeout: 4))
+        XCTAssertTrue(locked.exists)
+        saveScreenshot(named: "lock-retry")
+        for digit in "456123" { app.buttons[String(digit)].tap() }
+        XCTAssertTrue(app.buttons["home.period.title"].waitForExistence(timeout: 5))
+        XCTAssertFalse(locked.exists)
+    }
+
     @MainActor
     func testWidgetRefreshWaitsForUnlock() {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES", "-app.privacy.lockMethod", "passcode",
                                         "-app.privacy.passcode", "456123"])
-        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.scrollViews["scroll.transactionsHome"].exists)
         XCUIDevice.shared.system.open(URL(string: "numi://refresh")!)
         XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
         let message = app.staticTexts["已请求刷新桌面小组件"]
@@ -348,7 +368,8 @@ final class NumiUITests: XCTestCase {
     @MainActor
     func testWidgetSpendingLinkRespectsLock() {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
-        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.scrollViews["scroll.transactionsHome"].exists)
         XCUIDevice.shared.system.open(URL(string: "numi://week")!)
         XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts["search.total.expense"].exists)
@@ -358,7 +379,8 @@ final class NumiUITests: XCTestCase {
     @MainActor
     func testWidgetEntryRespectsLock() {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
-        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.scrollViews["scroll.transactionsHome"].exists)
         XCUIDevice.shared.system.open(URL(string: "numi://templates")!)
         XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.navigationBars["记账模板"].exists)
@@ -961,7 +983,8 @@ final class NumiUITests: XCTestCase {
     @MainActor
     func testAIEntryLinkRespectsLock() {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "YES"])
-        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.scrollViews["scroll.transactionsHome"].exists)
         XCUIDevice.shared.system.open(URL(string: "numi://record?text=private")!)
         XCTAssertTrue(app.staticTexts["应用已锁定"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.textViews["input.aiQuickRecordPrompt"].exists)
@@ -1069,12 +1092,98 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["action.undoSave"].exists)
     }
 
-    @discardableResult
+    private func waitForGrowthButton(_ button: XCUIElement) {
+        let ready = NSPredicate(format: "exists == true AND hittable == true")
+        wait(for: [XCTNSPredicateExpectation(predicate: ready, object: button)], timeout: 6)
+    }
+
     private func openGrowth(_ app: XCUIApplication) {
         let entry = app.buttons["growth.home"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         entry.tap()
         XCTAssertTrue(app.buttons["growth.calendar"].waitForExistence(timeout: 6))
+    }
+
+    func testGrowthHomeHeaderOpensInboxAndDiary() {
+        let app = companionApp(seeded: true)
+        let inbox = app.buttons["growth.inbox"]
+        XCTAssertTrue(inbox.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["growth.home"].label.contains("我的糯米"))
+        XCTAssertTrue(app.buttons["growth.home"].label.contains("本周已记录"))
+        XCTAssertLessThan(inbox.frame.midY, app.buttons["home.period.title"].frame.minY)
+        saveScreenshot(named: "home-b")
+        inbox.tap()
+        let welcome = app.buttons["mail.welcome0"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 6))
+        welcome.tap()
+        XCTAssertTrue(app.buttons["mail.close"].waitForExistence(timeout: 6))
+        app.buttons["mail.close"].tap()
+        waitForGrowthButton(app.buttons["growth.close"])
+        app.buttons["growth.close"].tap()
+        waitForGrowthButton(app.buttons["growth.home"])
+        openGrowth(app)
+    }
+
+    func testGrowthUnreadFilterAndReadNext() {
+        let app = companionApp(seeded: true)
+        let inbox = app.buttons["growth.inbox"]
+        waitForGrowthButton(inbox)
+        XCTAssertFalse((inbox.value as? String ?? "").isEmpty)
+        inbox.tap()
+        let unread = app.buttons["mail.filter.unread"]
+        waitForGrowthButton(unread)
+        unread.tap()
+        let welcome = app.buttons["mail.welcome0"]
+        waitForGrowthButton(welcome)
+        saveScreenshot(named: "mail-unread")
+        welcome.tap()
+        let next = app.buttons["mail.next"]
+        waitForGrowthButton(next)
+        saveScreenshot(named: "mail-open")
+        next.tap()
+        waitForGrowthButton(app.buttons["mail.close"])
+        app.buttons["mail.close"].tap()
+        waitForGrowthButton(unread)
+        XCTAssertFalse(welcome.exists)
+        XCTAssertTrue(app.staticTexts["信都读完啦"].waitForExistence(timeout: 5))
+        app.buttons["mail.filter.all"].tap()
+        waitForGrowthButton(welcome)
+        XCTAssertFalse(welcome.label.contains("未读"))
+        app.buttons["growth.close"].tap()
+        waitForGrowthButton(inbox)
+        XCTAssertTrue((inbox.value as? String ?? "").isEmpty)
+    }
+
+    func testGrowthReplaceFullBadgeSelection() {
+        let app = companionApp(seeded: true)
+        openGrowth(app)
+        app.buttons["growth.badges"].tap()
+        let earned = app.buttons["badge.filter.earned"]
+        waitForGrowthButton(earned)
+        app.buttons["badge.filter.inProgress"].tap()
+        XCTAssertTrue(app.buttons["badge.month"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["badge.hello"].exists)
+        earned.tap()
+        for id in ["hello", "three", "seven", "pages"] {
+            let item = app.buttons["badge." + id]
+            waitForGrowthButton(item)
+            item.tap()
+            let pin = app.buttons["growth.pin"]
+            waitForGrowthButton(pin)
+            pin.tap()
+            if id == "pages" {
+                let slot = app.buttons["growth.replace.three"]
+                waitForGrowthButton(slot)
+                saveScreenshot(named: "badge-replace")
+                slot.tap()
+            }
+            waitForLabel("从主页取下", on: pin)
+            app.buttons["badge.close"].tap()
+            waitForGrowthButton(item)
+        }
+        XCTAssertTrue(app.buttons["badge.pages"].label.contains("展示中"))
+        XCTAssertFalse(app.buttons["badge.three"].label.contains("展示中"))
+        saveScreenshot(named: "badge-earned")
     }
 
     func testGrowthQuietDayAndExpense() {
@@ -1103,8 +1212,11 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "growth-center")
         app.buttons["growth.room"].tap()
         app.buttons["growth.calendar"].tap()
-        app.buttons["growth.goal.5"].tap()
-        XCTAssertTrue(app.buttons["growth.goal.5"].isSelected)
+        let goal = app.buttons["growth.goal.5"]
+        waitForGrowthButton(goal)
+        goal.tap()
+        let selected = NSPredicate(format: "isSelected == true")
+        wait(for: [XCTNSPredicateExpectation(predicate: selected, object: goal)], timeout: 4)
         saveScreenshot(named: "growth-footprints")
         app.buttons["growth.annual"].tap()
         XCTAssertTrue(app.buttons["growth.annual"].waitForExistence(timeout: 6))
@@ -1116,7 +1228,8 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 8))
         entry.tap()
         app.buttons["growth.calendar"].tap()
-        XCTAssertTrue(app.buttons["growth.goal.5"].isSelected)
+        waitForGrowthButton(goal)
+        XCTAssertTrue(goal.isSelected)
     }
 
     func testGrowthBadgePinPreviewAndMail() {
@@ -1126,6 +1239,8 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["badge.hello"].waitForExistence(timeout: 6))
         saveScreenshot(named: "growth-badges")
         app.buttons["badge.hello"].tap()
+        XCTAssertTrue(app.buttons["growth.pin"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "badge-detail")
         app.buttons["growth.pin"].tap()
         XCTAssertTrue(app.buttons["从主页取下"].waitForExistence(timeout: 6))
         app.buttons["growth.preview"].tap()
@@ -1159,6 +1274,8 @@ final class NumiUITests: XCTestCase {
 
     func testGrowthRoomInEnglishDarkMode() {
         let app = companionApp(language: "en", hidden: true, seeded: true)
+        XCTAssertTrue(app.buttons["growth.inbox"].waitForExistence(timeout: 8))
+        saveScreenshot(named: "home-b-dark")
         openGrowth(app)
         saveScreenshot(named: "growth-dark")
         app.buttons["growth.garden"].tap()
@@ -3015,6 +3132,9 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["sheet.passcode.key.0"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["sheet.passcode.key.9"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["sheet.passcode.delete"].waitForExistence(timeout: 5))
+        app.buttons["sheet.passcode.close"].tap()
+        XCTAssertEqual(privacyLockSwitch.value as? String, "0")
+        XCTAssertFalse(app.buttons["settings.lockMethod"].exists)
     }
 
     func testSettingsUsesCardSectionsWithReadableHeaders() {
@@ -3099,7 +3219,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertNotEqual(homeExpense.label, "••••")
     }
 
-    func testChangingHomePeriodUpdatesCenteredTitle() {
+    func testChangingHomePeriodUpdatesCardTitle() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
         let titleButton = app.buttons["home.period.title"]
@@ -3123,24 +3243,31 @@ final class NumiUITests: XCTestCase {
             let previous = app.buttons[page + ".period.previous"]
             let next = app.buttons[page + ".period.next"]
             let title = app.descendants(matching: .any)[page + ".period.title"]
-            XCTAssertTrue(previous.waitForExistence(timeout: 5))
             XCTAssertTrue(title.waitForExistence(timeout: 5))
-            Thread.sleep(forTimeInterval: 0.75)
+            let initial = title.label
+            if page == "home" {
+                XCTAssertFalse(previous.exists)
+                XCTAssertFalse(next.exists)
+                title.tap()
+            }
+            XCTAssertTrue(previous.waitForExistence(timeout: 5))
             for button in [previous, next] {
-                XCTAssertEqual(button.frame.width, 44, accuracy: 1)
-                XCTAssertEqual(button.frame.height, 44, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+                XCTAssertEqual(button.frame.height, 44, accuracy: 0.5)
                 XCTAssertFalse(button.label.isEmpty)
             }
             XCTAssertEqual(previous.frame.midY, next.frame.midY, accuracy: 1)
             if page == "home" { XCTAssertFalse(next.isEnabled) }
             saveScreenshot(named: "icon-period-" + page)
-            let initial = title.label
             previous.tap()
-            XCTAssertNotEqual(title.label, initial)
+            if page == "insights" { XCTAssertNotEqual(title.label, initial) }
             XCTAssertTrue(next.isEnabled)
             next.tap()
+            if page == "home" {
+                XCTAssertFalse(next.isEnabled)
+                app.buttons["sheet.homePeriodPicker.close"].tap()
+            }
             waitForLabel(initial, on: title)
-            if page == "home" { XCTAssertFalse(next.isEnabled) }
         }
     }
 
@@ -3168,6 +3295,35 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(meal.isSelected)
     }
 
+    func testHomeCanReturnDirectlyFromOlderPeriods() {
+        let app = companionApp(seeded: true)
+        let title = app.buttons["home.period.title"]
+        let current = app.buttons["home.period.current"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        XCTAssertFalse(current.exists)
+        let initial = title.label
+        title.swipeRight()
+        XCTAssertTrue(current.waitForExistence(timeout: 5))
+        title.swipeRight()
+        XCTAssertNotEqual(initial, title.label)
+        XCTAssertFalse(app.buttons["growth.quiet"].exists)
+        saveScreenshot(named: "history")
+        current.tap()
+        waitForLabel(initial, on: title)
+        XCTAssertFalse(current.exists)
+        title.tap()
+        app.buttons["home.period.option.week"].tap()
+        let week = title.label
+        title.tap()
+        app.buttons["home.period.previous"].tap()
+        let reset = app.buttons["sheet.homePeriodPicker.current"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        XCTAssertEqual(reset.label, "回到本周")
+        reset.tap()
+        waitForLabel(week, on: title)
+        XCTAssertFalse(current.exists)
+    }
+
     func testHomePeriodNavigationMovesBetweenIntervals() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 
@@ -3175,21 +3331,14 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(titleButton.waitForExistence(timeout: 5))
         let initialTitle = titleButton.label
 
-        let previousButton = app.buttons["home.period.previous"]
-        XCTAssertTrue(previousButton.waitForExistence(timeout: 5))
-        previousButton.tap()
-
-        let movedTitle = app.buttons["home.period.title"]
-        XCTAssertTrue(movedTitle.waitForExistence(timeout: 5))
-        XCTAssertNotEqual(initialTitle, movedTitle.label)
-
-        let nextButton = app.buttons["home.period.next"]
-        XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
-        nextButton.tap()
-
-        let returnedTitle = app.buttons["home.period.title"]
-        XCTAssertTrue(returnedTitle.waitForExistence(timeout: 5))
-        XCTAssertEqual(initialTitle, returnedTitle.label)
+        titleButton.swipeRight()
+        XCTAssertTrue(titleButton.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(initialTitle, titleButton.label)
+        XCTAssertFalse(app.buttons["sheet.homePeriodPicker.close"].exists)
+        titleButton.swipeLeft()
+        waitForLabel(initialTitle, on: titleButton)
+        titleButton.swipeLeft()
+        waitForLabel(initialTitle, on: titleButton)
     }
 
     func testHomeListShowsDateSectionsInsteadOfDetailTitle() {

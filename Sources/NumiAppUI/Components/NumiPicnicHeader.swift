@@ -69,10 +69,20 @@ struct NumiPicnicHeader<Content: View>: View {
     }
 }
 
-struct NumiCashflowHeader: View {
+struct NumiCashflowHeader<Period: View>: View {
     let summary: TransactionSummary
     let analysis: Bool
-    var amountsUnavailable = false
+    let amountsUnavailable: Bool
+    let period: Period
+
+    init(summary: TransactionSummary, analysis: Bool, amountsUnavailable: Bool = false,
+         @ViewBuilder period: () -> Period = { EmptyView() }) {
+        self.summary = summary
+        self.analysis = analysis
+        self.amountsUnavailable = amountsUnavailable
+        self.period = period()
+    }
+
     @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @AppStorage("app.privacy.hideAmounts") private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -90,6 +100,7 @@ struct NumiCashflowHeader: View {
         VStack(spacing: 12) {
             NumiPicnicHeader(scene: analysis ? .analysis : .ledger, reservesFullWidth: expense.count > 14, isHome: !analysis) {
                 VStack(alignment: .leading, spacing: 0) {
+                    period
                     HStack(spacing: 3) {
                         Text(NumiLocalized.string(analysis ? "insight.expense" : "record.expense"))
                             .font(NumiFont.body.weight(.semibold))

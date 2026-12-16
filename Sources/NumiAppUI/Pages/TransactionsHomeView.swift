@@ -83,10 +83,13 @@ public struct TransactionsHomeView: View {
     private let ledgers: [Ledger]
     private let scrollRequest: Int
     private let onReuse: (NumiCore.Transaction, Bool) -> Void
+    @Environment(\.growth) private var growth
+    @AppStorage(NumiCompanion.enabledKey) private var companionEnabled = true
     @State private var collapsed = false
     @State private var direction: Edge = .trailing
     private let onPreviousPeriod: () -> Void
     private let onNextPeriod: () -> Void
+    private let onCurrentPeriod: () -> Void
     private let onSelectPeriod: (HomePeriod) -> Void
     private let onSelect: (NumiCore.Transaction) -> Void
     private let onPrimaryAction: () -> Void
@@ -129,6 +132,7 @@ public struct TransactionsHomeView: View {
         onReuse: @escaping (NumiCore.Transaction, Bool) -> Void = { _, _ in },
         onPreviousPeriod: @escaping () -> Void = {},
         onNextPeriod: @escaping () -> Void = {},
+        onCurrentPeriod: @escaping () -> Void,
         onSelectPeriod: @escaping (HomePeriod) -> Void = { _ in },
         onSearch: @escaping () -> Void = {},
         onSelect: @escaping (NumiCore.Transaction) -> Void = { _ in },
@@ -156,6 +160,7 @@ public struct TransactionsHomeView: View {
         self.onReuse = onReuse
         self.onPreviousPeriod = onPreviousPeriod
         self.onNextPeriod = onNextPeriod
+        self.onCurrentPeriod = onCurrentPeriod
         self.onSelectPeriod = onSelectPeriod
         self.onSearch = onSearch
         self.onSelect = onSelect
@@ -171,20 +176,25 @@ public struct TransactionsHomeView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            ScrollViewReader { reader in
-                contentView
-                    .onChange(of: scrollRequest) { _, _ in
-                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+            VStack(spacing: 0) {
+                homeHeader
+                ScrollViewReader { reader in
+                    contentView
+                        .onChange(of: scrollRequest) { _, _ in
+                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
+                                reader.scrollTo("home.top", anchor: .top)
+                            }
+                        }
+                        .onChange(of: periodTitle) { _, _ in
+                            collapsed = false
                             reader.scrollTo("home.top", anchor: .top)
                         }
-                    }
-                    .onChange(of: periodTitle) { _, _ in
-                        collapsed = false
-                        reader.scrollTo("home.top", anchor: .top)
-                    }
+                }
             }
                 .background(NumiColor.surfacePage)
-                .modifier(HomeToolbarChrome(periodToolbarControl: periodToolbarControl, searchToolbarButton: searchToolbarButton))
+                #if os(iOS)
+                .toolbar(.hidden, for: .navigationBar)
+                #endif
                 .numiPrompt(
                     NumiLocalized.string("record.delete.confirm"),
                     isPresented: deleteConfirmationBinding,
@@ -228,7 +238,7 @@ public struct TransactionsHomeView: View {
         }
         .numiSheet(isPresented: $showsPeriodPicker) {
             homePeriodPickerSheet
-                .presentationDetents([.height(375), .large])
+                .presentationDetents([.height(450), .large])
         }
         .numiSheet(isPresented: $showsLedgerPicker) {
             ledgerPickerSheet
@@ -261,51 +271,97 @@ public struct TransactionsHomeView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { action() }
     }
 
-    private var periodToolbarControl: some View {
-        HStack(spacing: 2) {
-            NumiPeriodButton(direction: .previous, context: .home) {
-                changePeriod(.leading, onPreviousPeriod)
+    @MainActor private var homeHeader: some View {
+        HStack(spacing: 6) {
+            if collapsed {
+                periodControl(compact: true).highPriorityGesture(periodSwipe)
+            } else if companionEnabled, let growth, growth.failed {
+                Button(NumiLocalized.string("grow.retry")) { growth.retry += 1 }
+                    .buttonStyle(NumiPressStyle()).frame(minHeight: 44)
+                Spacer()
+            } else if companionEnabled, let growth, let diary = growth.diary {
+                GrowthHomeHeader(model: growth, diary: diary)
+            } else {
+                ledgerSwitcherChip
+                Spacer(minLength: 0)
             }
-            Button {
-                showsPeriodPicker = true
-            } label: {
-                HStack(spacing: 2) {
-                    VStack(spacing: 0) {
-                        Text(periodTitle)
-                            .font(NumiFont.rounded(size: collapsed ? 14 : 17, weight: .semibold))
-                            .foregroundStyle(NumiColor.textPrimary)
-                            .id(periodTitle)
-                            .transition(reduceMotion ? .identity : .asymmetric(
-                                insertion: .move(edge: direction).combined(with: .opacity),
-                                removal: .opacity))
-                        if collapsed && !hasUnavailableHistoricalRate {
-                            Text(NumiLocalized.string("record.expense") + " " + privacyAmountDisplayPolicy.display(summary.expense))
-                                .font(NumiFont.caption)
-                                .foregroundStyle(NumiColor.textSecondary)
-                        }
+            searchToolbarButton
+        }
+        .foregroundStyle(NumiColor.textPrimary)
+        .padding(.horizontal, NumiSpacing.s5)
+        .padding(.vertical, collapsed ? 0 : 4)
+    }
+
+    private func periodControl(compact: Bool) -> some View {
+        Button { showsPeriodPicker = true } label: {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(periodTitle)
+                        .font(NumiFont.rounded(size: compact ? 14 : 18, weight: .bold))
+                        .id(periodTitle)
+                        .transition(reduceMotion ? .identity : .asymmetric(
+                            insertion: .move(edge: direction).combined(with: .opacity), removal: .opacity))
+                    if compact && !hasUnavailableHistoricalRate {
+                        Text(NumiLocalized.string("record.expense") + " " + privacyAmountDisplayPolicy.display(summary.expense))
+                            .font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
                     }
-                    .lineLimit(1).minimumScaleFactor(0.75).clipped()
-                    NumiSymbol(systemName: "chevron.down", size: 16)
-                        .foregroundStyle(NumiColor.textTertiary)
-                        .padding(.horizontal, 2)
                 }
-                .frame(minWidth: 118, minHeight: 44)
-                .contentShape(Rectangle())
+                .lineLimit(1).minimumScaleFactor(0.7).clipped()
+                PicnicIcon(name: "next", size: 15).rotationEffect(.degrees(90))
             }
-            .buttonStyle(NumiPressStyle())
-            .accessibilityIdentifier("home.period.title")
-            .accessibilityLabel(periodTitle)
-            NumiPeriodButton(direction: .next, context: .home) {
-                changePeriod(.trailing, onNextPeriod)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(NumiPressStyle())
+        .accessibilityIdentifier("home.period.title")
+        .accessibilityLabel(periodTitle)
+        .accessibilityAdjustableAction { adjustment in
+            switch adjustment {
+            case .decrement: changePeriod(.leading, onPreviousPeriod)
+            case .increment where isNextPeriodEnabled: changePeriod(.trailing, onNextPeriod)
+            default: break
             }
-            .disabled(!isNextPeriodEnabled)
         }
     }
 
-    private var summaryGrid: some View {
+    private var periodSwipe: some Gesture {
+        DragGesture(minimumDistance: 24).onEnded { value in
+            let dx = value.translation.width
+            guard abs(dx) >= 30, abs(dx) > 1.5 * abs(value.translation.height) else { return }
+            if dx > 0 {
+                changePeriod(.leading, onPreviousPeriod)
+            } else if isNextPeriodEnabled {
+                changePeriod(.trailing, onNextPeriod)
+            }
+        }
+    }
+
+    private func returnToCurrentPeriod(inPicker: Bool) -> some View {
+        Button {
+            showsPeriodPicker = false
+            changePeriod(.trailing, onCurrentPeriod)
+        } label: {
+            HStack(spacing: 6) {
+                PicnicIcon(name: "sticker30", size: 21)
+                Text(NumiLocalized.string("home.return." + selectedPeriod.rawValue))
+                    .font(NumiFont.bodySmall.weight(.semibold))
+            }.foregroundStyle(NumiColor.accentDeep).frame(minHeight: 44)
+                .padding(.horizontal, 12).contentShape(Rectangle())
+        }.buttonStyle(NumiPressStyle()).accessibilityIdentifier(inPicker ? "sheet.homePeriodPicker.current" : "home.period.current")
+    }
+
+    @MainActor private var summaryGrid: some View {
         VStack(spacing: NumiSpacing.s2) {
-            NumiCashflowHeader(summary: summary, analysis: false, amountsUnavailable: hasUnavailableHistoricalRate)
-            GrowthEntry(home: true)
+            if companionEnabled, growth?.diary != nil || growth?.failed == true { ledgerSwitcherChip }
+            NumiCashflowHeader(summary: summary, analysis: false, amountsUnavailable: hasUnavailableHistoricalRate) {
+                periodControl(compact: false).accessibilityHidden(collapsed)
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(periodSwipe)
+            if isNextPeriodEnabled {
+                returnToCurrentPeriod(inPicker: false)
+            } else if companionEnabled, let growth, !growth.failed, let diary = growth.diary, !diary.spent {
+                QuietButton(model: growth, diary: diary)
+            }
             if showAllowance, let available = allowance?.available {
                 Text(NumiLocalized.string(available.minorUnits < 0 ? "nm.short" : "nm.left",
                                           privacyAmountDisplayPolicy.display(available)))
@@ -315,37 +371,32 @@ public struct TransactionsHomeView: View {
     }
 
     @ViewBuilder
-    private var contentView: some View {
+    @MainActor private var contentView: some View {
         if sections.isEmpty {
             GeometryReader { proxy in
                 NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.transactionsHome") {
                     VStack(spacing: NumiSpacing.s5) {
-                        ledgerSwitcherChip.id("home.top")
-                        summaryGrid
+                        summaryGrid.id("home.top")
                         if hasUnavailableHistoricalRate { currencySummaryNotice }
                         homeEmptyState
-                            .frame(minHeight: max(proxy.size.height - 220, 360))
                     }
                     .padding(.horizontal, NumiSpacing.s5)
-                    .padding(.top, NumiSpacing.s3)
+                    .padding(.top, NumiSpacing.s2)
                     .padding(.bottom, isBatchEditing ? 220 : 120)
+                    .frame(minHeight: proxy.size.height)
                 }
             }
         } else {
             NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.transactionsHome", onScroll: { offset in
-                let next = offset > 156
+                let next = offset > (collapsed ? 60 : 128)
                 if collapsed != next {
                     withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { collapsed = next }
                 }
             }) {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Color.clear.frame(height: 1).id("home.top")
-                    ledgerSwitcherChip
-                        .padding(.horizontal, NumiSpacing.s5)
-                        .padding(.top, NumiSpacing.s3)
-                        .padding(.bottom, NumiSpacing.s2)
-
                     summaryGrid
+                        .padding(.top, NumiSpacing.s2)
                         .padding(.horizontal, NumiSpacing.s5)
                         .padding(.bottom, NumiSpacing.s4)
 
@@ -530,11 +581,11 @@ public struct TransactionsHomeView: View {
             Spacer(minLength: 0)
             NumiCompanion(.empty, size: 92)
             VStack(spacing: NumiSpacing.s2) {
-                Text(NumiLocalized.string("empty.home.title"))
+                Text(NumiLocalized.string(isNextPeriodEnabled ? "home.historyEmpty" : "empty.home.title"))
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                     .accessibilityIdentifier("home.empty.title")
-                Text(NumiLocalized.string("empty.home.desc"))
+                Text(NumiLocalized.string(isNextPeriodEnabled ? "home.historyHint" : "empty.home.desc"))
                     .font(NumiFont.bodySmall)
                     .foregroundStyle(NumiColor.textTertiary)
                     .multilineTextAlignment(.center)
@@ -635,6 +686,23 @@ public struct TransactionsHomeView: View {
             }
         ) {
             VStack(spacing: NumiSpacing.s2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        periodStep(previous: true)
+                        Text(periodTitle).font(NumiFont.bodyStrong).lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                        periodStep(previous: false).disabled(!isNextPeriodEnabled)
+                    }
+                    VStack {
+                        Text(periodTitle).font(NumiFont.bodyStrong)
+                        HStack {
+                            periodStep(previous: true)
+                            Spacer()
+                            periodStep(previous: false).disabled(!isNextPeriodEnabled)
+                        }
+                    }
+                }
+                if isNextPeriodEnabled { returnToCurrentPeriod(inPicker: true) }
                 ForEach(HomePeriod.allCases) { period in
                     Button {
                         onSelectPeriod(period)
@@ -670,6 +738,18 @@ public struct TransactionsHomeView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.homePeriodPicker")
+    }
+
+    private func periodStep(previous: Bool) -> some View {
+        let key = previous ? "home.period.previous" : "home.period.next"
+        return Button {
+            if previous { changePeriod(.leading, onPreviousPeriod) }
+            else if isNextPeriodEnabled { changePeriod(.trailing, onNextPeriod) }
+        } label: {
+            Text(NumiLocalized.string(key)).font(NumiFont.bodySmall)
+                .frame(minWidth: 68, minHeight: 44).padding(.horizontal, 6)
+                .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 12))
+        }.buttonStyle(NumiPressStyle()).accessibilityIdentifier(key)
     }
 
     private func periodTitle(for period: HomePeriod) -> String {
@@ -979,29 +1059,6 @@ public struct TransactionsHomeView: View {
             accounts: accounts,
             fallbackSubtitle: row.fallbackSubtitle
         )
-    }
-}
-
-private struct HomeToolbarChrome<Principal: View, Trailing: View>: ViewModifier {
-    let periodToolbarControl: Principal
-    let searchToolbarButton: Trailing
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        #if os(iOS)
-        content
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    periodToolbarControl
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    searchToolbarButton
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-        #else
-        content
-        #endif
     }
 }
 

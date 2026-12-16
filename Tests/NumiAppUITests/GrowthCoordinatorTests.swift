@@ -42,6 +42,22 @@ final class GrowthCoordinatorTests: XCTestCase {
         XCTAssertNil(reopened.unlocked)
     }
 
+    @MainActor func testBadgeNoticeSurvivesRefreshWithoutRestartingAndClearsOnLedgerSwitch() async throws {
+        let model = GrowthCoordinator(defaults: try defaults())
+        await model.refresh(id: ledger.id, theme: "warm") { self.input(self.ledger, empty: true) }
+        model.send(.quiet(true))
+        let deadline = try XCTUnwrap(model.highlightDeadline)
+        XCTAssertEqual(model.unlocked, "pause")
+        await model.refresh(id: ledger.id, theme: "warm") { self.input(self.ledger, empty: true) }
+        XCTAssertEqual(model.highlightDeadline, deadline)
+        model.openMailbox()
+        await model.refresh(id: other.id, theme: "warm") { self.input(self.other, empty: true) }
+        XCTAssertNil(model.highlightDeadline)
+        XCTAssertNil(model.unlocked)
+        XCTAssertFalse(model.presented)
+        XCTAssertFalse(model.opensMailbox)
+    }
+
     @MainActor func testUnreadableSettingsAreNotOverwrittenAndReloadCanRecover() async throws {
         let defaults = try defaults()
         let key = GrowthStorage.key(ledger.id)
@@ -89,9 +105,10 @@ final class GrowthCoordinatorTests: XCTestCase {
     func testEveryBadgeHasArtworkAndFourTranslations() {
         NumiAppUILocalization.registerBundle()
         XCTAssertEqual(GrowthBadge.all.count, 36)
-        XCTAssertEqual(Set(GrowthBadge.all.map(\.id)), Set(GrowthArt.icons.keys))
+        XCTAssertNotNil(PicnicArt.bitmap("diary"))
+        XCTAssertEqual(Set(GrowthBadge.all.map(\.id)).count, 36)
         for badge in GrowthBadge.all {
-            XCTAssertNotNil(PicnicArt.bitmap(GrowthArt.icons[badge.id] ?? ""))
+            XCTAssertNotNil(PicnicArt.bitmap(GrowthArt.badge(badge.id)))
             for language in NumiBuiltInCatalog.supportedLanguageCodes {
                 for prefix in ["badge.", "story."] {
                     let key = prefix + badge.id

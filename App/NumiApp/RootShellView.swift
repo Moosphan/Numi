@@ -165,9 +165,8 @@ struct RootShellView: View {
         let initialStore = Self.storeBootstrap.store()
         _store = StateObject(wrappedValue: initialStore.store)
         _initializationError = State(initialValue: initialStore.initializationError)
-        if ReminderNotificationInbox.shared.pending != nil && UserDefaults.standard.bool(forKey: "app.privacy.lockEnabled") {
-            _isLocked = State(initialValue: true)
-        }
+        // Protect the first frame for regular launches as well as notification routes.
+        _isLocked = State(initialValue: UserDefaults.standard.bool(forKey: "app.privacy.lockEnabled"))
 
         // 注入 CloudKit 同步闭包
         iCloudSyncService.shared.onPerformSync = {
@@ -188,7 +187,10 @@ struct RootShellView: View {
 
     private var pagesWithNavigation: some View {
         ZStack(alignment: .bottom) {
-            if let initializationError {
+            // A navigation stack can expose its descendants to VoiceOver through a visual cover.
+            if isLocked {
+                NumiColor.surfacePage.ignoresSafeArea()
+            } else if let initializationError {
                 VStack(spacing: NumiSpacing.s3) {
                     PicnicIcon(name: "alert", size: 36)
                         .foregroundStyle(NumiColor.negativeText)
@@ -669,6 +671,7 @@ struct RootShellView: View {
                 onReuse: reuseTransaction,
                 onPreviousPeriod: moveHomePeriodBackward,
                 onNextPeriod: moveHomePeriodForward,
+                onCurrentPeriod: { homeAnchorDate = Date() },
                 onSelectPeriod: { period in
                     homeAnchorDate = HomePeriodSelectionBehavior.anchorDate(
                         currentPeriod: selectedHomePeriod,

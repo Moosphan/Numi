@@ -14,7 +14,15 @@ public struct GrowthDiary: Sendable {
     public var quiet: Bool { journal.quietDays.contains(facts.todayKey) }
     public var spent: Bool { facts.expenses.contains(facts.todayKey) }
     public var active: Bool { days.contains(facts.today) }
-    public var unread: Int { journal.letters.filter { !$0.read }.count }
+    public var unread: Int { journal.letters.lazy.filter { !$0.read }.count }
+
+    /// Follow the visible newest-first order, wrapping once if a reader started mid-list.
+    public func nextUnread(after id: String) -> GrowthLetter? {
+        let letters = journal.letters
+        guard let index = letters.firstIndex(where: { $0.id == id }) else { return nil }
+        return letters.suffix(from: index + 1).first(where: { !$0.read })
+            ?? letters.prefix(upTo: index).first(where: { !$0.read })
+    }
 
     public init(facts: GrowthFacts, journal: GrowthJournal) {
         self.facts = facts
@@ -48,7 +56,12 @@ public struct GrowthDiary: Sendable {
         case .pin(let id):
             guard journal.awards[id] != nil else { return }
             if journal.pins.contains(id) { journal.pins.removeAll { $0 == id } }
-            else if journal.pins.count < 3 { journal.pins.append(id) }
+            else if journal.pins.count < GrowthJournal.pinLimit { journal.pins.append(id) }
+            return
+        case .replacePin(let old, let new):
+            guard let slot = journal.pins.firstIndex(of: old), journal.awards[new] != nil,
+                  !journal.pins.contains(new) else { return }
+            journal.pins[slot] = new
             return
         case .read(let id):
             if let index = journal.letters.firstIndex(where: { $0.id == id }) { journal.letters[index].read = true }

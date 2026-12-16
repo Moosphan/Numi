@@ -4,75 +4,26 @@ import NumiCore
 enum GrowthArt {
     static let stamps = ["seal", "orange", "goldHeart", "sun", "sticker28", "cup"]
     static let charms = ["flower", "case", "pen", "sticker9", "sticker27", "medal"]
-    static let icons = [
-        "hello":"sticker28", "three":"sticker0", "seven":"flower", "month":"moon",
-        "hundred":"growth", "seasons":"globe", "return":"heart", "pause":"scene3", "picnic":"flower",
-        "pages":"pen", "journal":"receipt", "library":"sticker11", "sprout":"orange", "maple":"sticker18",
-        "forest":"sticker7", "weekend":"sun", "quarter":"clock", "calendar":"sticker30",
-        "bean":"sticker15", "jar":"sticker26", "dream":"goldHeart", "garden":"sticker23",
-        "balance":"cash", "shield":"sticker19", "light":"sticker30", "graduate":"cup", "review":"seal",
-        "cycle":"music", "refund":"claim", "anniversary":"medal", "spring":"packet",
-        "time":"sticker20", "world":"bus", "paint":"lipstick", "reunion":"sticker12", "post":"chat"
-    ]
+    static func badge(_ id: String) -> String { "badge-" + id }
 }
 
-private struct Rosette: Shape {
-    let scallops: Int
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        for i in 0...180 {
-            let a = Double(i) * .pi / 90
-            let r = min(rect.width, rect.height) * (0.46 + 0.029 * cos(a * Double(scallops)) + 0.008 * sin(a * 3))
-            let point = CGPoint(x: rect.midX + r * cos(a), y: rect.midY + r * sin(a))
-            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-        }
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// A stitched edge, individual illustrated center and paired ribbons.
 struct BadgeArt: View {
     let id: String
     let size: CGFloat
     var locked = false
     var mystery = false
+
     var body: some View {
-        let index = GrowthBadge.all.firstIndex { $0.id == id } ?? 0
-        let edge = Rosette(scallops: 9 + index % 6)
-        let palette = [NumiColor.passGold, NumiColor.pupLeaf, NumiColor.pupBlush, NumiColor.pupOrange]
-        let fill = locked ? NumiColor.surfaceCardSubtle : palette[index % palette.count]
-        let ink = locked ? NumiColor.textTertiary : NumiColor.pupInk
-        ZStack {
-            ForEach([-1, 1], id: \.self) { side in
-                RoundedRectangle(cornerRadius: 2).fill(fill)
-                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(ink, lineWidth: size / 60))
-                    .frame(width: size * 0.21, height: size * 0.35)
-                    .rotationEffect(.degrees(-Double(side) * 18))
-                    .offset(x: CGFloat(side) * size * 0.14, y: size * 0.29)
+        Group {
+            if mystery {
+                Circle().fill(NumiColor.surfaceCardSubtle)
+                    .overlay(Circle().stroke(NumiColor.strongStroke, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4])))
+                    .overlay(Text("?").font(NumiFont.rounded(size: size * 0.4, weight: .bold)))
+                    .padding(size * 0.08)
+            } else {
+                PicnicIcon(name: GrowthArt.badge(id), size: size)
+                    .saturation(locked ? 0 : 1).opacity(locked ? 0.48 : 1)
             }
-            ZStack {
-                edge.fill(fill).overlay(edge.stroke(ink, lineWidth: size / 46))
-                Circle().fill(locked ? NumiColor.surfaceCard : NumiColor.pupCream)
-                    .padding(size * 0.105)
-                Circle().stroke(ink, style: StrokeStyle(lineWidth: size / 80, lineCap: .round, dash: [size / 34, size / 25]))
-                    .padding(size * 0.077)
-                if mystery { Text("?").font(NumiFont.rounded(size: size * 0.36, weight: .bold)) }
-                else {
-                    Group {
-                        if id == "picnic" {
-                            HStack(spacing: -size * 0.07) {
-                                ForEach(-1...1, id: \.self) { index in
-                                    PicnicIcon(name: "flower", size: size * 0.22)
-                                        .offset(y: index == 0 ? -size * 0.09 : size * 0.04)
-                                }
-                            }
-                        } else {
-                            PicnicIcon(name: GrowthArt.icons[id] ?? "medal", size: size * (id == "pause" ? 0.61 : 0.48))
-                        }
-                    }.foregroundStyle(ink).saturation(locked ? 0 : 1).opacity(locked ? 0.54 : 1)
-                }
-            }.frame(width: size * 0.88, height: size * 0.88).offset(y: -size * 0.05)
         }.frame(width: size, height: size).accessibilityHidden(true)
     }
 }
@@ -80,15 +31,28 @@ struct BadgeArt: View {
 struct BadgeAlbum: View {
     let model: GrowthCoordinator
     let diary: GrowthDiary
-    @State private var selected: GrowthBadge?
+    let select: (GrowthBadge) -> Void
+    @State private var filter = "allBadges"
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
+        let badges = GrowthBadge.all.filter { badge in
+            filter == "allBadges" || (diary.journal.awards[badge.id] != nil) == (filter == "earned")
+        }
+        NumiTabs(selection: $filter, values: ["allBadges", "earned", "inProgress"], prefix: "badge.filter.") {
+            NumiLocalized.string("grow." + $0)
+        }
         Text(NumiLocalized.string("grow.pinHelp")).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+        if badges.isEmpty {
+            Text(NumiLocalized.string(filter == "earned" ? "grow.noBadges" : "grow.allEarned"))
+                .font(NumiFont.body).frame(maxWidth: .infinity).padding(.vertical, 40)
+        }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 10)], spacing: 12) {
-            ForEach(GrowthBadge.all) { badge in
+            ForEach(badges) { badge in
                 let locked = diary.journal.awards[badge.id] == nil
                 let secret = badge.secret && locked
-                Button { selected = badge } label: {
+                let pinned = diary.journal.pins.contains(badge.id)
+                Button { select(badge) } label: {
                     VStack(spacing: 6) {
                         BadgeArt(id: badge.id, size: 74, locked: locked, mystery: secret)
                         Text(NumiLocalized.string(secret ? "grow.secret" : "badge." + badge.id))
@@ -96,65 +60,103 @@ struct BadgeAlbum: View {
                         if locked && !secret {
                             Text("\(diary.progress[badge.id] ?? 0) / \(badge.target)").font(NumiFont.caption)
                         } else {
-                            Text(NumiLocalized.string(locked ? "grow.clue" : "grow.earned"))
+                            Text(NumiLocalized.string(locked ? "grow.clue" : (pinned ? "grow.pinned" : "grow.earned")))
                                 .font(NumiFont.caption).foregroundStyle(NumiColor.accentDeep)
                         }
                     }.frame(maxWidth: .infinity, minHeight: 140).padding(4).numiCard()
                         .overlay(alignment: .topTrailing) {
-                            if diary.journal.pins.contains(badge.id) { PicnicIcon(name: "pinActive", size: 18).padding(4) }
+                            if pinned { PicnicIcon(name: "pinActive", size: 18).padding(4) }
                         }
                 }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("badge." + badge.id)
             }
         }
-        .numiSheet(item: $selected) { badge in BadgeDetail(model: model, badge: badge) }
+        .animation(NumiMotion.feedback(reduce: reduce), value: filter)
         .onAppear {
-            if let id = model.unlocked {
-                selected = GrowthBadge.all.first { $0.id == id }
+            if let id = model.unlocked, let badge = GrowthBadge.all.first(where: { $0.id == id }) {
+                select(badge)
                 model.acknowledge()
             }
         }
     }
 }
 
-private struct BadgeDetail: View {
+struct BadgeDetail: View {
     let model: GrowthCoordinator
     let badge: GrowthBadge
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.dismiss) private var dismiss
     @State private var appeared = false
     @State private var sharing = false
+    @State private var replacing = false
     var body: some View {
         if let diary = model.diary {
             let earned = diary.journal.awards[badge.id]
             let secret = badge.secret && earned == nil
             let pinned = diary.journal.pins.contains(badge.id)
-            ScrollView {
-                VStack(spacing: 16) {
-                    BadgeArt(id: badge.id, size: 154, locked: earned == nil, mystery: secret)
-                        .scaleEffect(appeared || reduce ? 1 : 0.45)
-                        .rotationEffect(.degrees(appeared || reduce ? 0 : -20))
-                    Text(NumiLocalized.string(secret ? "grow.secret" : "badge." + badge.id)).font(NumiFont.title)
-                    Text(NumiLocalized.string("story." + badge.id)).font(NumiFont.body)
-                    if let earned {
-                        Text(earned.formatted(date: .long, time: .omitted)).font(NumiFont.bodySmall)
-                        Button(NumiLocalized.string(pinned ? "grow.unpin" : "grow.pin")) { model.send(.pin(badge.id)) }
-                            .buttonStyle(NumiActionStyle()).accessibilityIdentifier("growth.pin")
-                            .disabled(!pinned && diary.journal.pins.count >= 3)
-                        #if os(iOS)
-                        Button(NumiLocalized.string("grow.preview")) { sharing = true }
-                            .buttonStyle(NumiActionStyle(primary: false)).accessibilityIdentifier("growth.preview")
-                            .numiSheet(isPresented: $sharing) { BadgeShare(badge: badge) }
-                        #endif
-                    } else if !secret {
-                        Text("\(diary.progress[badge.id] ?? 0) / \(badge.target)").font(NumiFont.bodyStrong)
+            VStack(spacing: 12) {
+                BadgeArt(id: badge.id, size: 152, locked: earned == nil, mystery: secret)
+                    .scaleEffect(appeared || reduce ? 1 : 0.65)
+                    .rotationEffect(.degrees(appeared || reduce ? 0 : -14))
+                    .shadow(color: NumiColor.pupInk.opacity(0.18), radius: 3, y: 4)
+                Text(NumiLocalized.string(secret ? "grow.secret" : "badge." + badge.id))
+                    .font(NumiFont.title).numiSectionHeading()
+                Text(NumiLocalized.string("story." + badge.id)).font(NumiFont.body)
+                if let earned {
+                    Text(earned.formatted(date: .long, time: .omitted))
+                        .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+                    let full = diary.journal.pins.count == GrowthJournal.pinLimit
+                    if replacing && full && !pinned {
+                        replacements(diary.journal.pins)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack { actions(pinned: pinned, full: full).fixedSize(horizontal: true, vertical: false) }
+                            VStack { actions(pinned: pinned, full: full) }
+                        }.padding(.top, 6)
                     }
-                    Button(NumiLocalized.string("common.close")) { dismiss() }
-                        .buttonStyle(NumiPressStyle()).frame(minHeight: 44).accessibilityIdentifier("badge.close")
-                }.multilineTextAlignment(.center).padding(24)
-            }.presentationDetents([.large]).onAppear {
-                withAnimation(NumiMotion.feedback(reduce: reduce)) { appeared = true }
+                } else if !secret {
+                    Text("\(diary.progress[badge.id] ?? 0) / \(badge.target)").font(NumiFont.bodyStrong)
+                }
+            }.multilineTextAlignment(.center).padding(24)
+                .padding(.top, 4)
+                .animation(NumiMotion.feedback(reduce: reduce), value: pinned)
+                .sensoryFeedback(.selection, trigger: pinned) { _, _ in !reduce }
+                .onAppear { withAnimation(NumiMotion.feedback(reduce: reduce)) { appeared = true } }
+                #if os(iOS)
+                .numiSheet(isPresented: $sharing) { BadgeShare(badge: badge) }
+                #endif
+        }
+    }
+
+    @MainActor @ViewBuilder private func replacements(_ pins: [String]) -> some View {
+        Text(NumiLocalized.string("grow.replaceWhich")).font(NumiFont.bodyStrong)
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(pins, id: \.self) { id in
+                Button {
+                    model.send(.replacePin(old: id, new: badge.id))
+                    replacing = false
+                } label: {
+                    VStack(spacing: 4) {
+                        BadgeArt(id: id, size: 58)
+                        Text(NumiLocalized.string("badge." + id)).font(NumiFont.footnote)
+                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("growth.replace." + id)
             }
         }
+        Button(NumiLocalized.string("common.cancel")) {
+            withAnimation(NumiMotion.panel(reduce: reduce)) { replacing = false }
+        }.buttonStyle(NumiPressStyle()).frame(minHeight: 44)
+    }
+
+    @MainActor @ViewBuilder private func actions(pinned: Bool, full: Bool) -> some View {
+        let title = pinned ? "grow.unpin" : full ? "grow.replace" : "grow.pin"
+        Button(NumiLocalized.string(title)) {
+            if full && !pinned {
+                withAnimation(NumiMotion.panel(reduce: reduce)) { replacing = true }
+            } else { model.send(.pin(badge.id)) }
+        }.buttonStyle(NumiActionStyle()).accessibilityIdentifier("growth.pin")
+        #if os(iOS)
+        Button(NumiLocalized.string("grow.preview")) { sharing = true }
+            .buttonStyle(NumiActionStyle(primary: false)).accessibilityIdentifier("growth.preview")
+        #endif
     }
 }
 
