@@ -80,7 +80,7 @@ public struct MembershipBenefitsView: View {
                 Button(NumiLocalized.string("membership.offer.restore")) {
                     Task { await membership.restore() }
                 }
-                .disabled(membership.state.isBusy)
+                .disabled(!membership.canRestore)
                 .accessibilityLabel(NumiLocalized.string("membership.purchase.restore"))
                 .accessibilityIdentifier("membership.restore")
             }

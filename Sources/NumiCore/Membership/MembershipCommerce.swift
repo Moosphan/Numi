@@ -101,5 +101,6 @@ public protocol MembershipCommerceService: AnyObject {
     func purchase(_ plan: MembershipPlan) async throws -> MembershipPurchaseOutcome
     func restore() async throws -> MembershipStatus
     func currentStatus() async -> MembershipStatus
+    func renewal(for subscription: MembershipEntitlement) async -> MembershipRenewal
     func observeUpdates() -> AsyncStream<Void>
 }

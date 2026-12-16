@@ -238,7 +238,7 @@ public struct SettingsView: View {
 #if DEBUG
                 Button {
                     if membership.isTestProMembershipEnabled {
-                        membership.disableTestProMembership()
+                        Task { await membership.disableTestProMembership() }
                     } else {
                         membership.enableTestProMembership()
                     }

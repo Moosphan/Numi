@@ -71,6 +71,20 @@ public final class MembershipController: ObservableObject {
         apply(resolved)
     }
 
+    public func refreshRenewal() async {
+        let snapshot = status
+        guard let subscription = snapshot.subscription, snapshot.source == .storeKit else { return }
+        let generation = refreshGeneration
+        let renewal = await service.renewal(for: subscription)
+        guard !Task.isCancelled, generation == refreshGeneration, status == snapshot,
+              renewal != subscription.renewal else { return }
+        status = MembershipStatus(
+            tier: snapshot.tier, capabilities: snapshot.capabilities,
+            lastUpdatedAt: snapshot.lastUpdatedAt, source: snapshot.source,
+            subscription: .init(plan: subscription.plan, expiresAt: subscription.expiresAt, renewal: renewal)
+        )
+    }
+
     public func loadProducts() async {
         guard !state.isBusy else { return }
         state = .loadingProducts
@@ -87,10 +101,7 @@ public final class MembershipController: ObservableObject {
 
     public func purchase(_ plan: MembershipPlan) async {
         guard !state.isBusy, products.contains(where: { $0.plan == plan }) else { return }
-        guard status.tier != .proLifetime else { return }
-        if case .proRecurring = status.tier, plan == .lifetimePro {
-            // The paywall requires confirmation before this method is called.
-        }
+        guard status.tier != .proLifetime, status.subscription?.plan != plan else { return }
         state = .purchasing(plan)
         messageKey = nil
         defer { state = .ready }
@@ -110,8 +121,15 @@ public final class MembershipController: ObservableObject {
         }
     }
 
+    public var canRestore: Bool {
+#if DEBUG
+        if isTestProMembershipEnabled { return false }
+#endif
+        return !state.isBusy
+    }
+
     public func restore() async {
-        guard !state.isBusy else { return }
+        guard canRestore else { return }
         state = .restoring
         messageKey = nil
         defer { state = .ready }
@@ -131,16 +149,20 @@ public final class MembershipController: ObservableObject {
 
 #if DEBUG
     public func enableTestProMembership() {
+        if case .purchasing = state { return }
+        guard state != .restoring else { return }
         refreshGeneration += 1
         isTestProMembershipEnabled = true
         applyTestProStatus()
     }
 
-    public func disableTestProMembership() {
+    public func disableTestProMembership() async {
+        guard isTestProMembershipEnabled else { return }
         isTestProMembershipEnabled = false
         status = .free
         cachedTier = nil
         hasResolvedStatus = false
+        await refreshStatus()
     }
 
     private func applyTestProStatus() {

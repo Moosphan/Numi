@@ -301,6 +301,46 @@ final class MembershipCommerceTests: XCTestCase {
     }
 
     @MainActor
+    func testLeavingTestModeRefreshesSubscriptionAndNeverSyncsWhileTesting() async {
+        let service = CommerceStub()
+        let controller = controller(service)
+        controller.enableTestProMembership()
+        await controller.restore()
+        XCTAssertEqual(service.restoreCount, 0)
+        XCTAssertEqual(controller.status.tier, .proLifetime)
+
+        service.current = .init(tier: .proRecurring(plan: .yearlyPro, expiresAt: .distantFuture), source: .storeKit)
+        await controller.disableTestProMembership()
+        XCTAssertTrue(controller.hasResolvedStatus)
+        XCTAssertEqual(controller.status, service.current)
+        await controller.loadProducts()
+        await controller.purchase(.yearlyPro)
+        XCTAssertEqual(service.purchaseCount, 0)
+    }
+
+    @MainActor
+    func testRenewalLookupOnlyEnrichesCurrentSubscription() async {
+        let service = CommerceStub()
+        let controller = controller(service)
+        service.current = MembershipEntitlementResolver.status(for: [
+            .init(plan: .lifetimePro), .init(plan: .monthlyPro)
+        ])
+        await controller.refreshStatus()
+        await controller.refreshRenewal()
+        XCTAssertEqual(controller.status.subscription?.renewal, .ending)
+        XCTAssertEqual(controller.status.tier, .proLifetime)
+        XCTAssertEqual(controller.status.lastUpdatedAt, service.current.lastUpdatedAt)
+
+        service.onLookup = {
+            service.current = .free
+            await controller.refreshStatus()
+        }
+        await controller.refreshRenewal()
+        service.onLookup = nil
+        XCTAssertEqual(controller.status, .free)
+    }
+
+    @MainActor
     func testCacheDoesNotGrantAccessOnRestart() async {
         let service = CommerceStub()
         let suite = UserDefaults(suiteName: "membership.tests.\(UUID().uuidString)")!
@@ -329,6 +369,12 @@ private final class CommerceStub: MembershipCommerceService {
     var restoreError: Error?
     var loadError: Error?
     var purchaseCount = 0
+    var restoreCount = 0
+    var onLookup: (() async -> Void)?
+    func renewal(for subscription: MembershipEntitlement) async -> MembershipRenewal {
+        await onLookup?()
+        return .ending
+    }
     func loadProducts() async throws -> [MembershipProduct] {
         if let loadError { throw loadError }
         return catalog
@@ -339,6 +385,7 @@ private final class CommerceStub: MembershipCommerceService {
         return outcome
     }
     func restore() async throws -> MembershipStatus {
+        restoreCount += 1
         if let restoreError { throw restoreError }
         return current
     }
