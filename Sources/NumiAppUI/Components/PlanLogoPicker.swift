@@ -211,7 +211,7 @@ private struct PlanLogoPicker: View {
 
     private var library: some View {
         let searching = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let brands = PlanLogoCatalog.brands.filter { searching ? $0.matches(search) : $0.category == category }
+        let brands = searching ? PlanLogoCatalog.search(search) : PlanLogoCatalog.brands.filter { $0.category == category }
         return VStack(spacing: NumiSpacing.s3) {
             HStack(spacing: NumiSpacing.s2) {
                 NumiSymbol(systemName: "magnifyingglass", size: 21)

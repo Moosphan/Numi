@@ -1090,15 +1090,19 @@ final class NumiUITests: XCTestCase {
 
     func testPlanLogoSubscription() {
         let app = newLogoPlan()
-        app.buttons["logo.brand.spotify"].tap()
-        XCTAssertEqual(app.staticTexts["logo.preview"].label, "Spotify")
+        app.buttons["logo.brand.tencent-video"].tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "腾讯视频")
+        saveScreenshot(named: "logo-video")
+        app.buttons["logo.category.music"].tap()
+        app.buttons["logo.brand.qq-music"].tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "QQ音乐")
         saveScreenshot(named: "logo-library")
         app.buttons["logo.apply"].tap()
         let field = app.buttons["logo.open"]
-        XCTAssertEqual(field.value as? String, "Spotify")
+        XCTAssertEqual(field.value as? String, "QQ音乐")
         let name = app.textFields["input.subscriptionName"]
         name.tap()
-        name.typeText("Spotify")
+        name.typeText("QQ Music")
         let amount = app.textFields["input.subscriptionAmount"]
         amount.tap()
         amount.typeText("38")
@@ -1116,11 +1120,12 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["action.editSubscription"].waitForExistence(timeout: 12))
         app.buttons["action.editSubscription"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 12))
-        XCTAssertEqual(field.value as? String, "Spotify")
+        XCTAssertEqual(field.value as? String, "QQ音乐")
         field.tap()
+        XCTAssertTrue(app.buttons["logo.brand.qq-music"].isSelected)
         app.buttons["logo.remove"].tap()
         app.buttons["logo.cancel"].tap()
-        XCTAssertEqual(field.value as? String, "Spotify")
+        XCTAssertEqual(field.value as? String, "QQ音乐")
         field.tap()
         app.buttons["logo.remove"].tap()
         app.buttons["logo.apply"].tap()
@@ -1136,14 +1141,14 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "logo-dark")
         let search = app.textFields["logo.search"]
         search.tap()
-        search.typeText("Netf")
-        app.buttons["logo.brand.netflix"].tap()
-        XCTAssertEqual(app.staticTexts["logo.preview"].label, "Netflix")
+        search.typeText("Tap Tap")
+        app.buttons["logo.brand.taptap"].tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "TapTap")
         app.buttons["logo.apply"].tap()
-        XCTAssertEqual(app.buttons["logo.open"].value as? String, "Netflix")
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "TapTap")
         let name = app.textFields["input.installmentName"]
         name.tap()
-        name.typeText("Netflix")
+        name.typeText("TapTap")
         let amount = app.textFields["input.installmentTotal"]
         amount.tap()
         amount.typeText("180")
@@ -1156,12 +1161,12 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["scroll.installmentDetail"].waitForExistence(timeout: 12))
         app.buttons["Edit"].firstMatch.tap()
         XCTAssertTrue(app.buttons["logo.open"].waitForExistence(timeout: 12))
-        XCTAssertEqual(app.buttons["logo.open"].value as? String, "Netflix")
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "TapTap")
     }
 
     func testPlanLogoInvalidLink() {
         let app = newLogoPlan()
-        app.buttons["logo.brand.netflix"].tap()
+        app.buttons["logo.brand.iqiyi"].tap()
         app.buttons["logo.link"].tap()
         let url = app.textFields["logo.url"]
         XCTAssertTrue(url.waitForExistence(timeout: 12))
@@ -1169,10 +1174,26 @@ final class NumiUITests: XCTestCase {
         url.typeText("http://example.com")
         app.buttons["logo.extract"].tap()
         XCTAssertTrue(app.staticTexts["logo.error"].waitForExistence(timeout: 12))
-        XCTAssertEqual(app.staticTexts["logo.preview"].label, "Netflix")
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "爱奇艺")
         saveScreenshot(named: "logo-link")
         app.buttons["logo.cancel"].tap()
         XCTAssertEqual(app.buttons["logo.open"].value as? String, "默认图标")
+    }
+
+    func testPlanLogoGamesAndStreaming() {
+        let app = newLogoPlan()
+        app.buttons["logo.category.games"].tap()
+        let game = app.buttons["logo.brand.taptap"]
+        XCTAssertTrue(game.waitForExistence(timeout: 5))
+        game.tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "TapTap")
+        saveScreenshot(named: "logo-games")
+        app.buttons["logo.category.live"].tap()
+        app.buttons["logo.brand.huya"].tap()
+        XCTAssertEqual(app.staticTexts["logo.preview"].label, "虎牙直播")
+        saveScreenshot(named: "logo-stream")
+        app.buttons["logo.apply"].tap()
+        XCTAssertEqual(app.buttons["logo.open"].value as? String, "虎牙直播")
     }
 
     func testPlanLogoSystemFile() throws {

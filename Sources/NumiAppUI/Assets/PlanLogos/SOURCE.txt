@@ -1,7 +1,102 @@
-theSVG Color · https://github.com/glincker/thesvg
-MIT license included in LICENSE.txt. Trademarks belong to their respective owners.
+Plan icons for product identification. Trademarks and artwork belong to their
+respective owners. No endorsement is implied.
+
+All IDs except the ones listed below use theSVG Color.
+https://github.com/glincker/thesvg
 Source package: @iconify-json/thesvg-color 1.2.38
 https://www.npmjs.com/package/@iconify-json/thesvg-color/v/1.2.38
-The id in catalog.json is the upstream icon key. Selected vectors are bundled as
-144 × 144 transparent PNG files rendered with @resvg/resvg-js 2.6.2.
-Local display labels and search aliases are provided for product identification.
+Each such ID is its upstream key. Rendered at 144 × 144 with @resvg/resvg-js
+2.6.2. The accompanying MIT LICENSE.txt applies to this collection only.
+
+Publisher artwork from the China App Store (product URL and bundle identifier)
+or the product website (icon URL). These assets are not under theSVG's license.
+The app bundles PNG thumbnails and never requests these URLs at runtime.
+
+bilibili  哔哩哔哩  https://apps.apple.com/cn/app/id736536022  tv.danmaku.bilianime
+tencent-video  腾讯视频  https://vfiles.gtimg.cn/wuji_dashboard/xy/starter/4ea79867.png
+iqiyi  爱奇艺  https://apps.apple.com/cn/app/id393765873  com.qiyi.iphone
+youku  优酷  https://apps.apple.com/cn/app/id336141475  com.youku.YouKu
+mgtv  芒果TV  https://static.hitv.com/pc/icons/icon_64x64.1b7ca7.png
+migu-video  咪咕视频  https://www.miguvideo.com/favicon.ico
+sohu-video  搜狐视频  https://css.tv.itc.cn/channel/v1/images/logo.png
+xigua  西瓜视频  https://apps.apple.com/cn/app/id1134496215  com.ss.iphone.article.Video
+acfun  AcFun  https://cdn.aixifan.com/ico/favicon.ico
+yangshipin  央视频  https://apps.apple.com/cn/app/id1479814602  com.cctv.yangshipin.app.iphone
+hongguo  红果短剧  https://apps.apple.com/cn/app/id6451407032  com.phoenix.video
+cctv-video  央视影音  https://apps.apple.com/cn/app/id331259725  cn.vuclip.mobiletv
+cctv-sports  央视体育  https://apps.apple.com/cn/app/id879996273  com.cctv.cctv5ultimate
+netease-cloud-music  网易云音乐  https://apps.apple.com/cn/app/id590338362  com.netease.cloudmusic
+qq-music  QQ音乐  https://apps.apple.com/cn/app/id414603431  com.tencent.QQMusic
+kugou  酷狗音乐  https://apps.apple.com/cn/app/id472208016  com.kugou.kugou1002
+kuwo  酷我音乐  https://apps.apple.com/cn/app/id588673713  com.yeelion.kwplayer
+qishui-music  汽水音乐  https://apps.apple.com/cn/app/id1605585211  com.soda.music
+migu-music  咪咕音乐  https://apps.apple.com/cn/app/id725215315  com.migu.migumobilemusic
+ximalaya  喜马拉雅  https://apps.apple.com/cn/app/id876336838  com.gemd.iting
+cosmos  小宇宙  https://apps.apple.com/cn/app/id1488894313  app.podcast.cosmos
+wesing  全民K歌  https://apps.apple.com/cn/app/id910513149  com.tencent.QQKSong
+bodian-music  波点音乐  https://apps.apple.com/cn/app/id1541981555  com.wenyu.bodian
+5sing  5sing  https://apps.apple.com/cn/app/id473613148  com.5sing.5sing
+lanren  懒人听书  https://assets.lrts.me/fed-assets/images/favicon.ico
+fanqie-audio  番茄畅听  https://apps.apple.com/cn/app/id1508443800  com.xs.fm
+taptap  TapTap  https://apps.apple.com/cn/app/id1444595166  com.easyplay.taptap.now
+wegame  WeGame  https://www.wegame.com.cn/favicon.ico
+xiaoheihe  小黑盒  https://apps.apple.com/cn/app/id1244505010  com.max.xiaoheihe
+netease-uu  UU加速器  https://apps.apple.com/cn/app/id1319788668  com.netease.cnuu
+mihoyo-community  米游社  https://apps.apple.com/cn/app/id1470182559  com.miHoYo.mhybbs
+netease-gamer  网易大神  https://apps.apple.com/cn/app/id1359055423  com.netease.godlike
+tencent-helper  腾讯游戏助手  https://apps.apple.com/cn/app/id1039328791  com.tencent.gamehelper
+4399  4399游戏盒  https://apps.apple.com/cn/app/id1438381485  cn.4399.gamehotspot
+tencent-start  START云游戏  https://apps.apple.com/cn/app/id6756707424  com.tencent.start
+netease-cloud-gaming  网易云游戏  https://apps.apple.com/cn/app/id1600879249  com.netease.cloudparty
+buff  网易BUFF  https://apps.apple.com/cn/app/id1324408585  com.netease.buff
+kook  KOOK  https://apps.apple.com/cn/app/id1501289327  com.xiaoyaoyixia.kaihei
+honor-of-kings  王者荣耀  https://apps.apple.com/cn/app/id989673964  com.tencent.smoba
+genshin-impact  原神  https://apps.apple.com/cn/app/id1467190251  com.miHoYo.Yuanshen
+game-for-peace  和平精英  https://apps.apple.com/cn/app/id1321803705  com.tencent.tmgp.pubgmhd
+egg-party  蛋仔派对  https://apps.apple.com/cn/app/id1544884479  com.netease.party
+honkai-star-rail  崩坏：星穹铁道  https://apps.apple.com/cn/app/id1523037824  com.miHoYo.hkrpg
+arknights  明日方舟  https://apps.apple.com/cn/app/id1454663939  com.hypergryph.arknights
+zenless-zone-zero  绝区零  https://apps.apple.com/cn/app/id1606359076  com.miHoYo.Nap
+delta-force  三角洲行动  https://apps.apple.com/cn/app/id1642894547  com.tencent.tmgp.dfm
+wuthering-waves  鸣潮  https://apps.apple.com/cn/app/id6450693428  com.kurogame.mingchao
+lol-mobile  英雄联盟手游  https://apps.apple.com/cn/app/id1455054000  com.tencent.lolm
+valorant-mobile  无畏契约手游  https://apps.apple.com/cn/app/id6535673811  com.tencent.tmgp.codev
+reverse-1999  重返未来：1999  https://apps.apple.com/cn/app/id1611712418  com.bluepoch.m.reverse1999
+honkai-impact-3  崩坏3  https://apps.apple.com/cn/app/id1143402987  com.miHoYo.bh3
+arena-breakout  暗区突围  https://apps.apple.com/cn/app/id1505445106  com.tencent.mf.uam
+ace-racer  王牌竞速  https://apps.apple.com/cn/app/id1570194962  com.netease.racer
+cloud-genshin  云·原神  https://apps.apple.com/cn/app/id1569029742  com.miHoYo.cloudgames.ys
+thunder-booster  雷神加速器  https://apps.apple.com/cn/app/id1613506145  com.aolafu.leishen
+xunyou  迅游加速器  https://apps.apple.com/cn/app/id1032660607  com.subao.GameMaster
+biubiu  biubiu加速器  https://apps.apple.com/cn/app/id1452958918  com.njh.biubiu.cn
+heybox-booster  小黑盒加速器  https://apps.apple.com/cn/app/id1450920208  com.max.MaxAccelerator
+uu-console  UU主机加速器  https://apps.apple.com/cn/app/id1440256574  com.netease.uurouter
+hok-camp  王者营地  https://apps.apple.com/cn/app/id1102305688  com.tencent.smobagamehelper
+kurobbs  库街区  https://apps.apple.com/cn/app/id1659339393  com.kurogame.kjq
+game-science  游戏科学  https://www.gamesci.com.cn/favicon.ico
+233leyuan  233乐园  https://apps.apple.com/cn/app/id1508067856  com.meta.leyuan
+douyin  抖音  https://apps.apple.com/cn/app/id1142110895  com.ss.iphone.ugc.Aweme
+kuaishou  快手  https://apps.apple.com/cn/app/id440948110  com.jiangjia.gif
+huya  虎牙直播  https://apps.apple.com/cn/app/id871095743  com.yy.kiwi
+douyu  斗鱼直播  https://apps.apple.com/cn/app/id863882795  tv.douyu.live
+yy  YY直播  https://apps.apple.com/cn/app/id427941017  yyvoice
+inke  映客直播  https://apps.apple.com/cn/app/id978985106  com.meelive.ingkee
+huajiao  花椒直播  https://apps.apple.com/cn/app/id988396858  com.huajiao.seeding
+doubao  豆包  https://apps.apple.com/cn/app/id6459478672  com.bot.doubao
+baiducloud  百度网盘  https://apps.apple.com/cn/app/id547166701  com.baidu.netdisk
+quark-drive  夸克网盘  https://apps.apple.com/cn/app/id6755949705  com.quark.clouddrive
+quark  夸克  https://apps.apple.com/cn/app/id1160172628  com.quark.browser
+wechat  微信  https://apps.apple.com/cn/app/id414478124  com.tencent.xin
+qq  QQ  https://apps.apple.com/cn/app/id444934666  com.tencent.mqq
+xiaohongshu  小红书  https://apps.apple.com/cn/app/id741292507  com.xingin.discover
+sina-weibo  微博  https://apps.apple.com/cn/app/id350962117  com.sina.weibo
+zhihu  知乎  https://apps.apple.com/cn/app/id432274380  com.zhihu.ios
+douban  豆瓣  https://apps.apple.com/cn/app/id907002334  com.douban.frodo
+afdian  爱发电  https://static1.afdiancdn.com/static/img/icons/apple-touch-icon-152x152.png
+meituan  美团  https://apps.apple.com/cn/app/id423084029  com.meituan.imeituan
+taobao  淘宝  https://img.alicdn.com/tps/i3/T1OjaVFl4dXXa.JOZB-114-114.png
+jd  京东  https://apps.apple.com/cn/app/id414245413  com.360buy.jdmobile
+weread  微信读书  https://apps.apple.com/cn/app/id952059546  com.tencent.weread
+fanqie  番茄小说  https://apps.apple.com/cn/app/id1468454200  com.dragon.read
+douban-read  豆瓣阅读  https://apps.apple.com/cn/app/id560068813  com.douban.read.iphone
+duokan  多看阅读  https://apps.apple.com/cn/app/id517850153  com.duokan.reader
