@@ -108,11 +108,13 @@ public struct CSVImportError: Equatable, Sendable {
     public let lineNumber: Int
     public let message: String
     public let code: CSVImportErrorCode?
+    public let relatedLine: Int?
 
-    public init(lineNumber: Int, message: String, code: CSVImportErrorCode? = nil) {
+    public init(lineNumber: Int, message: String, code: CSVImportErrorCode? = nil, relatedLine: Int? = nil) {
         self.lineNumber = lineNumber
         self.message = message
         self.code = code
+        self.relatedLine = relatedLine
     }
 }
 

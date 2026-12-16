@@ -54,6 +54,21 @@ final class WalletWorkbookTests: XCTestCase {
         }
     }
 
+    func testConflictingWorkbookRowsKeepOriginalSheetNumbers() throws {
+        for wechat in [true, false] {
+            let extra = """
+            <row r="27"><c><v>46000.5</v></c><c t="s"><v>0</v></c>
+            <c r="D27" t="inlineStr"><is><t>支出</t></is></c><c><v>19</v></c>
+            <c t="inlineStr"><is><t>交易成功</t></is></c><c t="s"><v>1</v></c></row>
+            """
+            let xml = sheet(wechat: wechat).replacingOccurrences(of: "</sheetData>", with: extra + "</sheetData>")
+            let doc = try CSVImportDocument(walletWorkbook: data([xml]))
+            XCTAssertTrue(doc.rows.isEmpty)
+            XCTAssertEqual(doc.skipped.map(\.lineNumber), [8, 27])
+            XCTAssertEqual(doc.skipped.map(\.relatedLine), [27, 8])
+        }
+    }
+
     func testDateSystemsAndUnsafeRows() throws {
         let windows = try CSVImportDocument(walletWorkbook: data([sheet()]))
         let mac = try CSVImportDocument(walletWorkbook: data([sheet(date: "44538.5")], date1904: true))

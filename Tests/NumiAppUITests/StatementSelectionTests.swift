@@ -113,12 +113,14 @@ final class StatementSelectionTests: XCTestCase {
         2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10001
         2026-12-01 12:00:00,Cafe,消费,支出,15.50,交易成功,A10001
         2026-12-01 12:00:00,Shop,消费,支出,15.50,交易成功,A10003
+        2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10004
+        2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10004
         """)
         let input = StatementPreview.Input(mapping: CSVImportMapping(headers: doc.headers), accounts: [:], rules: ["Shop": UUID()])
         let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [], accounts: [])
         let preview = StatementPreview(input: input, document: doc, context: context, existing: [])
-        XCTAssertEqual(preview.candidates.map(\.line), [2])
-        XCTAssertEqual(preview.skipped.map(\.line), [3, 4, 5, 6])
+        XCTAssertEqual(preview.candidates.map(\.line), [7])
+        XCTAssertEqual(preview.skipped.map(\.line), [2, 3, 4, 5, 6, 8])
         XCTAssertEqual(preview.merchants, ["Cafe", "Shop"])
         for row in preview.skipped {
             let text = row.message(privacy: PrivacyAmountDisplayPolicy(isHidden: true))

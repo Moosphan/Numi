@@ -6,6 +6,54 @@ final class WalletReviewTests: XCTestCase {
         try CSVImportDocument(csv: "说明\n交易时间,交易对方,交易类型,收/支,金额(元),当前状态,交易单号\n" + rows)
     }
 
+    private let payment = "2026-01-03 12:11:00,Cafe,餐饮,支出,12,支付成功,A123"
+
+    func testDisputedOrderCannotBeSelectedInEitherOrder() throws {
+        let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [], accounts: [])
+        for (field, replacement) in [(",12,", ",15,"), ("支出", "收入"), ("12:11", "12:12"), ("Cafe", "Shop"),
+                                     ("支付成功", "已部分退款￥1.00"), ("支付成功", "已关闭"), ("餐饮", "转账"),
+                                     (",12,", ",12.345,")] {
+            let changed = payment.replacingOccurrences(of: field, with: replacement)
+            let other = payment.replacingOccurrences(of: "A123", with: "A456")
+            for group in [[payment, payment, changed], [changed, payment, payment]] {
+                let doc = try statement((group + [other]).joined(separator: "\n"))
+                XCTAssertEqual(doc.rows.map(\.lineNumber), [6], replacement)
+                XCTAssertEqual(doc.skipped.map(\.lineNumber), [3, 4, 5])
+                let result = NumiCSVImporter.preview(document: doc, mapping: CSVImportMapping(headers: doc.headers),
+                                                     context: context, keepLines: [3, 4, 5])
+                XCTAssertEqual(result.candidates.map(\.line), [6])
+                XCTAssertEqual(result.transactions.count, 1)
+            }
+        }
+    }
+
+    func testConflictReferencesAnIncompatibleLineAndKeepsRefundReason() throws {
+        let other = payment.replacingOccurrences(of: ",12,", with: ",14,")
+        let doc = try statement([payment, payment, other, other].joined(separator: "\n"))
+        XCTAssertEqual(doc.skipped.map(\.relatedLine), [6, 6, 3, 3])
+        XCTAssertTrue(doc.skipped.allSatisfy { $0.code == .walletReview(.orderConflict) && $0.message == "Cafe" })
+        let refund = payment.replacingOccurrences(of: "支付成功", with: "已部分退款￥1.00")
+        let adjusted = try statement(refund + "\n" + payment)
+        XCTAssertEqual(adjusted.skipped.map(\.code), [.walletReview(.refund), .walletReview(.orderConflict)])
+        XCTAssertEqual(adjusted.skipped.map(\.relatedLine), [nil, 3])
+    }
+
+    func testEquivalentPricesStillDeduplicateAndHistoryStaysIntact() throws {
+        let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [], accounts: [])
+        let first = payment.replacingOccurrences(of: ",12,", with: ",1200,")
+        let second = payment.replacingOccurrences(of: ",12,", with: ",\"￥1,200.00\",")
+        let doc = try statement(first + "\n" + second)
+        let mapping = CSVImportMapping(headers: doc.headers)
+        let original = NumiCSVImporter.preview(document: doc, mapping: mapping, context: context)
+        XCTAssertEqual(original.transactions.count, 1)
+        XCTAssertEqual(original.matches.map(\.kind), [.duplicate])
+        let updated = try statement(payment + "\n" + first)
+        let check = NumiCSVImporter.preview(document: updated, mapping: mapping, context: context, existing: original.transactions)
+        XCTAssertTrue(check.transactions.isEmpty)
+        XCTAssertEqual(check.errors.map(\.lineNumber), [3, 4])
+        XCTAssertEqual(original.transactions.first?.amount.minorUnits, 120000)
+    }
+
     func testMisplacedSeparatorsAndCurrencySignsAreNotSilentlyRemoved() throws {
         let rows = ["1,25", "12,3,456", "1¥2", "￥¥6", "1.1,2", "0", "-1", "12.345", "1.３"]
         for value in rows {

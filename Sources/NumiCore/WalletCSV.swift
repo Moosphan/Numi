@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 public enum WalletReviewReason: String, CaseIterable, Sendable {
-    case refund, transfer, status, direction, order, date, amount, category
+    case refund, transfer, status, direction, order, orderConflict, date, amount, category
 }
 
 /// Normalize exported wallet CSV locally. Keep unsupported rows visible for review.
@@ -10,6 +10,18 @@ struct WalletCSV {
     let headers = ["id", "type", "amount", "currency", "date", "note", "account"]
     var rows: [CSVImportRow] = []
     var skipped: [CSVImportError] = []
+
+    private struct Payment: Equatable {
+        let direction: String
+        let amount: Money
+        let date: Date
+        let merchant: String
+    }
+
+    private enum ParsedRow {
+        case valid(line: Int, order: String, payment: Payment, price: String)
+        case skipped(CSVImportError)
+    }
 
     init?(_ records: [(lineNumber: Int, values: [String])]) {
         func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -25,6 +37,11 @@ struct WalletCSV {
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let iso = ISO8601DateFormatter()
+        // A later row can invalidate the first payment. Keep one differing line per order,
+        // so even large groups can point to a contradiction without pairwise comparisons.
+        var parsed: [ParsedRow] = []
+        var first: [String: (line: Int, payment: Payment)] = [:]
+        var blocked: [String: Int] = [:]
         for row in records.dropFirst(header + 1) {
             func value(_ keys: String...) -> String {
                 for key in keys {
@@ -41,7 +58,8 @@ struct WalletCSV {
             let merchant = value("交易对方")
             func skip(_ reason: WalletReviewReason) {
                 // Never include raw order numbers, prices or status strings containing refund amounts.
-                skipped.append(.init(lineNumber: row.lineNumber, message: merchant, code: .walletReview(reason)))
+                parsed.append(.skipped(.init(lineNumber: row.lineNumber, message: merchant, code: .walletReview(reason))))
+                if !order.isEmpty { blocked[order] = row.lineNumber }
             }
             if kind.contains("退款") || status.contains("退款") || status.contains("退回") {
                 skip(.refund)
@@ -75,9 +93,30 @@ struct WalletCSV {
                 skip(.amount)
                 continue
             }
-            let hash = SHA256.hash(data: Data(((wechat ? "wx:" : "alipay:") + order).utf8))
-            let uuid = Array(hash.prefix(16)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
-            rows.append(.init(lineNumber: row.lineNumber, values: [uuid.uuidString, direction, price, "CNY", iso.string(from: date), merchant, ""]))
+            let payment = Payment(direction: direction, amount: amount, date: date, merchant: merchant)
+            if let original = first[order] {
+                if original.payment != payment { blocked[order] = row.lineNumber }
+            } else {
+                first[order] = (row.lineNumber, payment)
+            }
+            parsed.append(.valid(line: row.lineNumber, order: order, payment: payment, price: price))
+        }
+        for row in parsed {
+            switch row {
+            case .skipped(let error):
+                skipped.append(error)
+            case let .valid(line, order, payment, price):
+                if let other = blocked[order], let original = first[order] {
+                    let related = original.payment == payment ? other : original.line
+                    skipped.append(.init(lineNumber: line, message: payment.merchant,
+                                         code: .walletReview(.orderConflict), relatedLine: related))
+                    continue
+                }
+                let hash = SHA256.hash(data: Data(((wechat ? "wx:" : "alipay:") + order).utf8))
+                let uuid = Array(hash.prefix(16)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+                rows.append(.init(lineNumber: line, values: [uuid.uuidString, payment.direction, price, "CNY",
+                                                             iso.string(from: payment.date), payment.merchant, ""]))
+            }
         }
     }
 }
