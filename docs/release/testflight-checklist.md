@@ -29,6 +29,14 @@
 
 本地回归可在 NumiUITests 中运行 `testLocalStoreKitLifecycle`、`testLocalStoreKitGracePeriod` 和 `testLocalStoreKitSubscriptionManagement`。这三个用例使用 NumiPro.storekit 并清空本地模拟交易，系统订阅管理和沙盒账号仍需单独验收。
 
+## NM-24 Pro 到期与草稿
+
+- [ ] 在沙盒准备达到免费上限的账本、账户、订阅和分期。订阅与分期按当前账本统计。打开新建表单，填写内容后让会员到期，再点保存。核对升级提示和「返回编辑」，草稿应保留，列表没有新增项目。续订后仍需手动保存。
+- [ ] 超额项目仍可打开、编辑和切换，重启后修改仍在。验证外币账户到期后可继续编辑，未提交的新账户可改回默认币种保存。确认取消新建不会产生流水或计划提醒。
+- [ ] 在真机上用 VoiceOver 检查额度说明和保存按钮提示，切换语言、大字号及深浅色后复测。
+
+本地可运行 NumiUITests 中的 `testLocalStoreKitLedgerDraftSurvivesExpiry`、`testLocalStoreKitAccountCanReturnToDefaultAfterExpiry`、`testLocalStoreKitSubscriptionDraftOnDowngrade` 与 `testLocalStoreKitInstallmentDraftOnDowngrade`。返回编辑只保留当前表单的输入，关闭表单或退出 App 后不恢复未保存的草稿。
+
 ## NM-07 小组件、账单导入与自动备份
 
 - [ ] 在真机添加三种桌面组件，检查深浅色、跨日、变更账本、隐藏金额和隐私锁。新增、退款和删除后对照今日净支出、可用预算、七日趋势及下次扣款。确认图库只显示示例。

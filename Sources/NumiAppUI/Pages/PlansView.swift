@@ -296,11 +296,13 @@ public struct PlansView: View {
                     } label: {
                         Label(NumiLocalized.string("subscription.add"), picnicSymbol: "repeat")
                     }
+                    .accessibilityIdentifier("action.addSubscription")
                     Button {
                         startAddingInstallment()
                     } label: {
                         Label(NumiLocalized.string("installment.add"), picnicSymbol: "creditcard")
                     }
+                    .accessibilityIdentifier("action.addInstallment")
                 } label: {
                     NumiSymbol(systemName: "plus", size: 23)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -341,7 +343,8 @@ public struct PlansView: View {
             .presentationDetents([.medium])
         }
         .numiSheet(isPresented: $showAddSubscription) {
-            SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode) { sub in
+            SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode,
+                                 creation: subscriptionRequest) { sub in
                 var copy = sub
                 copy.ledgerID = ledger?.id
                 onAddSubscription(copy)
@@ -350,7 +353,8 @@ public struct PlansView: View {
             .presentationDetents([.large])
         }
         .numiSheet(isPresented: $showAddInstallment) {
-            InstallmentFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode) { plan in
+            InstallmentFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode,
+                                 creation: installmentRequest) { plan in
                 var copy = plan
                 copy.ledgerID = ledger?.id
                 onAddInstallmentPlan(copy)
@@ -555,6 +559,8 @@ public struct PlansView: View {
                 accessibilityIdentifier: "plans.section.subscriptions"
             )
 
+            MembershipLimitNotice(request: subscriptionRequest)
+
             if subscriptions.isEmpty {
                 PlanEmptyStateCard(
                     iconName: "repeat",
@@ -699,6 +705,8 @@ public struct PlansView: View {
                 accessibilityIdentifier: "plans.section.installments"
             )
 
+            MembershipLimitNotice(request: installmentRequest)
+
             if installmentPlans.isEmpty {
                 PlanEmptyStateCard(
                     iconName: "creditcard",
@@ -809,8 +817,11 @@ public struct PlansView: View {
         )
     }
 
+    private var subscriptionRequest: MembershipFeatureRequest { .createSubscription(currentCount: subscriptions.count) }
+    private var installmentRequest: MembershipFeatureRequest { .createInstallment(currentCount: installmentPlans.count) }
+
     private func startAddingSubscription() {
-        switch membership.decision(for: .createSubscription(currentCount: subscriptions.count)) {
+        switch membership.decision(for: subscriptionRequest) {
         case .granted:
             showAddSubscription = true
         case .blocked(let context):
@@ -828,7 +839,7 @@ public struct PlansView: View {
     }
 
     private func startAddingInstallment() {
-        switch membership.decision(for: .createInstallment(currentCount: installmentPlans.count)) {
+        switch membership.decision(for: installmentRequest) {
         case .granted:
             showAddInstallment = true
         case .blocked(let context):
@@ -1562,8 +1573,12 @@ private struct SubscriptionFormView: View {
     private let defaultCurrencyCode: String
     private let existing: Subscription?
     private let onSave: (Subscription) -> Void
+    private let creation: MembershipFeatureRequest?
+    @State private var paywall: MembershipPaywallContext?
 
-    init(categories: [NumiCore.Category], accounts: [Account], defaultCurrencyCode: String = "CNY", existing: Subscription? = nil, onSave: @escaping (Subscription) -> Void) {
+    init(categories: [NumiCore.Category], accounts: [Account], defaultCurrencyCode: String = "CNY",
+         existing: Subscription? = nil, creation: MembershipFeatureRequest? = nil, onSave: @escaping (Subscription) -> Void) {
+        self.creation = existing == nil ? creation : nil
         self.categories = categories
         self.accounts = accounts
         self.defaultCurrencyCode = defaultCurrencyCode
@@ -1661,7 +1676,10 @@ private struct SubscriptionFormView: View {
                         .accessibilityIdentifier("action.cancelSubscription")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(existing == nil ? NumiLocalized.string( "common.add") : NumiLocalized.string( "common.save")) {
+                    MembershipSaveButton(
+                        title: NumiLocalized.string(existing == nil ? "common.add" : "common.save"),
+                        creation: creation, paywall: $paywall
+                    ) {
                         guard canSave else { return }
                         onSave(draft)
                     }
@@ -1670,6 +1688,7 @@ private struct SubscriptionFormView: View {
                 }
             }
         }
+        .membershipPaywall(context: $paywall, returnToDraft: true)
     }
 
     private var interval: SubscriptionInterval? {
@@ -1730,8 +1749,12 @@ private struct InstallmentFormView: View {
     private let accounts: [Account]
     private let defaultCurrencyCode: String
     private let onSave: (InstallmentPlan) -> Void
+    private let creation: MembershipFeatureRequest?
+    @State private var paywall: MembershipPaywallContext?
 
-    init(categories: [NumiCore.Category], accounts: [Account], defaultCurrencyCode: String = "CNY", existing: InstallmentPlan? = nil, onSave: @escaping (InstallmentPlan) -> Void) {
+    init(categories: [NumiCore.Category], accounts: [Account], defaultCurrencyCode: String = "CNY",
+         existing: InstallmentPlan? = nil, creation: MembershipFeatureRequest? = nil, onSave: @escaping (InstallmentPlan) -> Void) {
+        self.creation = existing == nil ? creation : nil
         self.categories = categories
         self.accounts = accounts
         self.defaultCurrencyCode = defaultCurrencyCode
@@ -1802,7 +1825,10 @@ private struct InstallmentFormView: View {
                     Button(NumiLocalized.string("common.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(existing == nil ? NumiLocalized.string( "common.add") : NumiLocalized.string( "common.save")) {
+                    MembershipSaveButton(
+                        title: NumiLocalized.string(existing == nil ? "common.add" : "common.save"),
+                        creation: creation, paywall: $paywall
+                    ) {
                         guard let total = try? Money(decimalString: totalAmountText, currencyCode: currencyCode),
                               let count = Int(periodCountText), count > 0 else { return }
                         let fee = (try? Money(decimalString: feePerPeriodText.isEmpty ? "0" : feePerPeriodText, currencyCode: currencyCode)) ?? .zero(currencyCode: currencyCode)
@@ -1824,6 +1850,7 @@ private struct InstallmentFormView: View {
                 }
             }
         }
+        .membershipPaywall(context: $paywall, returnToDraft: true)
     }
 
     private var canSave: Bool {

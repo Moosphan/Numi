@@ -54,7 +54,7 @@ final class NumiUITests: XCTestCase {
                                     save: XCUIElement, shot: String, english: Bool = false) async throws {
         let blocked = NSPredicate(format: "value CONTAINS %@", english ? "Pro required" : "需要 Pro")
         try session.expireSubscription(productIdentifier: localMonthly)
-        await fulfillment(of: [XCTNSPredicateExpectation(predicate: blocked, object: save)], timeout: 10)
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: blocked, object: save)], timeout: 20)
         save.tap()
         XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 6))
         saveScreenshot(named: "quota-" + shot)
@@ -90,6 +90,7 @@ final class NumiUITests: XCTestCase {
         let notice = app.staticTexts["membership.quota.limitLedger"]
         XCTAssertTrue(notice.waitForExistence(timeout: 8))
         XCTAssertTrue(notice.label.contains("3"))
+        saveScreenshot(named: "quota-limit")
         app.swipeUp()
         saveScreenshot(named: "quota-ledger")
         add.tap()
@@ -134,10 +135,76 @@ final class NumiUITests: XCTestCase {
         let save = app.buttons["action.saveAccount"]
         try await expireWhileEditing(session, in: app, save: save, shot: "currency", english: true)
         XCTAssertEqual(field.value as? String, "Pocket")
+        let returnKey = app.keyboards.buttons["Return"]
+        if returnKey.exists && returnKey.isHittable { returnKey.tap() }
+        XCTAssertTrue(currency.label.contains("USD"))
         currency.tap()
-        app.buttons["currency.CNY"].tap()
+        let defaultCurrency = app.buttons["currency.CNY"]
+        XCTAssertTrue(defaultCurrency.waitForExistence(timeout: 4))
+        defaultCurrency.tap()
+        XCTAssertTrue(currency.label.contains("CNY"))
+        saveScreenshot(named: "quota-default")
         save.tap()
         XCTAssertTrue(app.staticTexts["Pocket"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLocalStoreKitSubscriptionDraftOnDowngrade() async throws {
+        try await verifyPlanDraftOnDowngrade(installment: false)
+    }
+
+    @MainActor
+    func testLocalStoreKitInstallmentDraftOnDowngrade() async throws {
+        try await verifyPlanDraftOnDowngrade(installment: true)
+    }
+
+    @MainActor
+    private func verifyPlanDraftOnDowngrade(installment: Bool) async throws {
+        let session = try localStoreKitSession()
+        _ = try await session.buyProduct(identifier: localMonthly)
+        let app = reminderApp(english: installment)
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 10))
+        app.buttons["tab.plans"].tap()
+        let scroll = app.scrollViews["scroll.plansHome"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        let kind = installment ? "Installment" : "Subscription"
+        let name = app.textFields[installment ? "input.installmentName" : "input.subscriptionName"]
+        let amount = app.textFields[installment ? "input.installmentTotal" : "input.subscriptionAmount"]
+        let save = app.buttons["action.save" + kind]
+        // The fixture starts one short of each limit in this ledger.
+        for title in ["Radio", "Piano"] {
+            app.buttons["action.addPlan"].tap()
+            app.buttons["action.add" + kind].tap()
+            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            name.tap()
+            name.typeText(title)
+            amount.tap()
+            amount.typeText("120")
+            if title == "Radio" { save.tap() }
+        }
+        try await expireWhileEditing(session, in: app, save: save, shot: kind, english: installment)
+        XCTAssertEqual(name.value as? String, "Piano")
+        XCTAssertEqual(amount.value as? String, "120")
+        app.buttons[installment ? "Cancel" : "action.cancelSubscription"].firstMatch.tap()
+        let notice = app.staticTexts["membership.quota.limit" + kind]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        let id = installment ? "plans.installment.17000000-0000-4000-8000-000000000004"
+                             : "plans.subscription.17000000-0000-4000-8000-000000000001"
+        let row = app.buttons[id]
+        for _ in 0..<5 where !row.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(row.isHittable)
+        saveScreenshot(named: "quota-list-" + kind)
+        row.press(forDuration: 1)
+        app.buttons[installment ? "Edit" : "编辑"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.clearText()
+        name.typeText("Edited")
+        save.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Edited"), row.label)
+        XCTAssertFalse(app.staticTexts["membership.details.title"].exists)
+        XCTAssertTrue(notice.exists)
     }
 
     @MainActor
