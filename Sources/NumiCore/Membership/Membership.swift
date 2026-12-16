@@ -172,6 +172,12 @@ public enum MembershipCapabilityResolver {
     }
 }
 
+public struct MembershipCreationLimit: Equatable, Sendable {
+    public let count: Int
+    public let maximum: Int
+    public let context: MembershipPaywallContext
+}
+
 public struct MembershipFeatureGate: Sendable {
     public let status: MembershipStatus
     public let policy: MembershipPolicy
@@ -185,18 +191,32 @@ public struct MembershipFeatureGate: Sendable {
         status.capabilities.contains(capability)
     }
 
+    /// Only new items consume a slot. Existing items stay editable above the free limit.
+    public func reachedLimit(for request: MembershipFeatureRequest) -> MembershipCreationLimit? {
+        guard !status.tier.isPro else { return nil }
+        let limit: MembershipCreationLimit
+        switch request {
+        case .createLedger(let count):
+            limit = .init(count: count, maximum: policy.maxFreeLedgers, context: .limitLedger)
+        case .createAccount(let count):
+            limit = .init(count: count, maximum: policy.maxFreeAccounts, context: .limitAccount)
+        case .createSubscription(let count):
+            limit = .init(count: count, maximum: policy.maxFreeSubscriptions, context: .limitSubscription)
+        case .createInstallment(let count):
+            limit = .init(count: count, maximum: policy.maxFreeInstallments, context: .limitInstallment)
+        case .createRecurringRule(let count):
+            limit = .init(count: count, maximum: policy.maxFreeRecurringRules, context: .limitRecurringRule)
+        default:
+            return nil
+        }
+        return limit.count >= limit.maximum ? limit : nil
+    }
+
     public func decision(for request: MembershipFeatureRequest) -> MembershipFeatureAccessDecision {
         switch request {
-        case .createLedger(let currentCount):
-            return limitedDecision(currentCount: currentCount, maximum: policy.maxFreeLedgers, context: .limitLedger)
-        case .createAccount(let currentCount):
-            return limitedDecision(currentCount: currentCount, maximum: policy.maxFreeAccounts, context: .limitAccount)
-        case .createSubscription(let currentCount):
-            return limitedDecision(currentCount: currentCount, maximum: policy.maxFreeSubscriptions, context: .limitSubscription)
-        case .createInstallment(let currentCount):
-            return limitedDecision(currentCount: currentCount, maximum: policy.maxFreeInstallments, context: .limitInstallment)
-        case .createRecurringRule(let currentCount):
-            return limitedDecision(currentCount: currentCount, maximum: policy.maxFreeRecurringRules, context: .limitRecurringRule)
+        case .createLedger, .createAccount, .createSubscription, .createInstallment, .createRecurringRule:
+            guard let limit = reachedLimit(for: request) else { return .granted }
+            return .blocked(context: limit.context)
         case .openMultiCurrency:
             return capabilityDecision(.multiCurrencyAccounts, context: .multiCurrency)
         case .openAutoExchangeRate:
@@ -222,14 +242,6 @@ public struct MembershipFeatureGate: Sendable {
         case .openAdvancedImportExport:
             return capabilityDecision(.advancedImportExport, context: .advancedImportExport)
         }
-    }
-
-    private func limitedDecision(
-        currentCount: Int,
-        maximum: Int,
-        context: MembershipPaywallContext
-    ) -> MembershipFeatureAccessDecision {
-        status.tier.isPro || currentCount < maximum ? .granted : .blocked(context: context)
     }
 
     private func capabilityDecision(
