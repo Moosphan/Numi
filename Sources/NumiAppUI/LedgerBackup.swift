@@ -12,7 +12,11 @@ struct LedgerBackup {
     var defaults: UserDefaults = .standard
 
     func wishes(for ledger: UUID) throws -> [Wish] {
-        guard let raw = defaults.data(forKey: Self.wishesKey(ledger)), !raw.isEmpty else { return [] }
+        try Self.decodeWishes(defaults.data(forKey: Self.wishesKey(ledger)), for: ledger)
+    }
+
+    static func decodeWishes(_ data: Data?, for ledger: UUID) throws -> [Wish] {
+        guard let raw = data, !raw.isEmpty else { return [] }
         let list = try JSONDecoder().decode([Wish].self, from: raw)
         guard list.allSatisfy({ $0.ledgerID == ledger }) else {
             throw SnapshotImportValidationError.invalidBackupPreferences
@@ -46,6 +50,9 @@ struct LedgerBackup {
             }
             preferences.wishes = []
             for book in ledger.ledgers {
+                if let diary = try GrowthStorage(defaults: defaults).read(book.id) {
+                    preferences.journals?.append(diary)
+                }
                 preferences.wishes?.append(contentsOf: try wishes(for: book.id))
                 guard let raw = defaults.data(forKey: Self.goalKey(book.id)), !raw.isEmpty else { continue }
                 preferences.goals.append(.init(ledgerID: book.id, target: try decoder.decode(SavingsTarget.self, from: raw)))
@@ -69,6 +76,9 @@ struct LedgerBackup {
         let templates = String(decoding: try encoder.encode(preferences.templates), as: UTF8.self)
         let rules = try encoder.encode(preferences.merchantRules)
         let goals = try Dictionary(uniqueKeysWithValues: preferences.goals.map { ($0.ledgerID, try encoder.encode($0.target)) })
+        let journals = try preferences.journals.map { values in
+            try Dictionary(uniqueKeysWithValues: values.map { ($0.id, try encoder.encode($0)) })
+        }
         let lists = try preferences.wishes.map { wishes in
             try Dictionary(grouping: wishes, by: \.ledgerID).mapValues { try encoder.encode($0) }
         }
@@ -77,6 +87,7 @@ struct LedgerBackup {
         defaults.removeObject(forKey: Self.pinsKey)
         defaults.set(rules, forKey: Self.rulesKey)
         for book in snapshot.ledgers {
+            if let journals { defaults.set(journals[book.id], forKey: GrowthStorage.key(book.id)) }
             if let lists { defaults.set(lists[book.id], forKey: Self.wishesKey(book.id)) }
             defaults.set(goals[book.id], forKey: Self.goalKey(book.id))
         }

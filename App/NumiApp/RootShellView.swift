@@ -100,6 +100,8 @@ struct RootShellView: View {
     @State private var homeScrollRequest = 0
     @State private var lastHomeTap: Date?
     @AppStorage(NumiCompanion.enabledKey) private var companionEnabled = true
+    @State private var growth = GrowthCoordinator()
+    @AppStorage("growth.widget") private var growthWidget = false
     @State private var savedMoment = LedgerMoment.saved
     @State private var justSaved: NumiCore.Transaction?
     @State private var undoableSave: NumiCore.Transaction?
@@ -203,6 +205,13 @@ struct RootShellView: View {
                 .background(NumiColor.surfacePage)
             } else {
                 currentPage
+                    .numiGrowth(growth, ledgerID: currentLedger?.id, revision: store.changeRevision, load: {
+                        guard let ledger = currentLedger else { throw CocoaError(.fileReadUnknown) }
+                        let rows = try await store.transactionHistory(for: ledger.id)
+                        return GrowthInput(ledger: ledger, rows: rows, rates: rateService.history,
+                                           budgets: store.budgetSettings, subscriptions: store.subscriptions,
+                                           plans: store.installmentPlans, periods: store.installmentPeriods)
+                    }, refreshWidget: { if growthWidget { refreshWidget() } })
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .environment(
@@ -445,8 +454,10 @@ struct RootShellView: View {
                     if companionEnabled, let saved = justSaved,
                        let start = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: now)) {
                         let rows = store.visibleTransactions(for: ledgerID, in: DateInterval(start: start, end: now))
-                        savedMoment = LedgerMoment.afterSaving(saved, rows: rows, now: now, calendar: calendar)
+                        savedMoment = LedgerMoment.afterSaving(saved, rows: rows, now: now, calendar: calendar,
+                                                              quietDays: growth.quietDays(for: ledgerID))
                     } else { savedMoment = .saved }
+                    if occurredAt < calendar.startOfDay(for: now) { growth.send(.backdated) }
                     alignHomeAnchorDate(to: occurredAt)
                     return true
                 } catch {
@@ -671,6 +682,8 @@ struct RootShellView: View {
                     isTransactionSearchPresented = true
                 },
                 onSelect: { transaction in
+                    if let cutoff = calendar.date(byAdding: .year, value: -1, to: Date()),
+                       transaction.occurredAt <= cutoff { growth.send(.revisited) }
                     recordRoute = RecordRoute(transaction: transaction)
                 },
                 onPrimaryAction: {
@@ -914,7 +927,10 @@ struct RootShellView: View {
                 },
                 onUpdateSubscription: { sub in
                     do {
+                        let stopped = !sub.isEnabled && sub.ledgerID == currentLedger?.id &&
+                            store.subscriptions.contains { $0.id == sub.id && $0.isEnabled }
                         try store.updateSubscription(sub)
+                        if stopped { growth.send(.stopped) }
                     } catch {
                         initializationError = error.localizedDescription
                     }
@@ -1471,7 +1487,7 @@ struct RootShellView: View {
     // MARK: - Widgets and incoming URLs
 
     private var widgetRevision: String {
-        "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(isAmountDisplayHidden)-\(NumiLocalized.currentLocale.identifier)"
+        "\(store.changeRevision)-\(currentLedgerIDString)-\(isLockEnabled)-\(showWidgetAmounts)-\(growthWidget)-\(companionEnabled)-\(isAmountDisplayHidden)-\(NumiLocalized.currentLocale.identifier)"
     }
 
     @discardableResult
@@ -1495,6 +1511,9 @@ struct RootShellView: View {
                 rates: rateService.history, now: now, calendar: calendar, locale: locale)
         }
         snapshot.protected = isLockEnabled || isAmountDisplayHidden
+        if growthWidget && companionEnabled && !snapshot.protected && initializationError == nil {
+            snapshot.growth = growth.widget(ledgerID: currentLedger?.id, now: now)
+        }
         let legacy = UserDefaults(suiteName: WidgetSnapshot.group)
         for key in ["widget.info", "widget.day", "widget.snapshot.v2"] where legacy?.object(forKey: key) != nil {
             legacy?.removeObject(forKey: key)
@@ -1502,11 +1521,13 @@ struct RootShellView: View {
         do {
             if try snapshot.publish(to: url) || force {
                 WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
+                WidgetCenter.shared.reloadTimelines(ofKind: "NumiGrowth")
             }
             return initializationError == nil
         } catch {
             try? FileManager.default.removeItem(at: url)
             WidgetCenter.shared.reloadTimelines(ofKind: "NumiQuick")
+            WidgetCenter.shared.reloadTimelines(ofKind: "NumiGrowth")
             return false
         }
     }
@@ -1591,6 +1612,8 @@ struct RootShellView: View {
         }
         widgetRoute = nil
         switch route {
+        case .growth:
+            growth.presented = true
         case .refresh:
             let success = refreshWidget(force: true)
             showToast(NumiLocalized.string(success ? "nm.widget.requested" : "nm.widget.failed"), isError: !success)

@@ -91,6 +91,12 @@ private struct WishSummary: View {
     var body: some View {
         HStack(spacing: 12) {
             PlanSymbolBadge(iconName: "bookmark", logo: wish.logo, size: 50)
+                .overlay(alignment: .bottomTrailing) {
+                    if !privacy.isHidden {
+                        WishPlant(kind: GrowthDiary.plant(for: wish), phase: WishPlant.phase(wish), size: 26)
+                            .offset(x: 6, y: 8)
+                    }
+                }
             VStack(alignment: .leading, spacing: 6) {
                 Text(wish.name).font(NumiFont.bodyStrong).lineLimit(2)
                 if wish.purchased {

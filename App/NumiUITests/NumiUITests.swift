@@ -1070,6 +1070,106 @@ final class NumiUITests: XCTestCase {
     }
 
     @discardableResult
+    private func openGrowth(_ app: XCUIApplication) {
+        let entry = app.buttons["growth.home"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        XCTAssertTrue(app.buttons["growth.calendar"].waitForExistence(timeout: 6))
+    }
+
+    func testGrowthQuietDayAndExpense() {
+        let app = companionApp()
+        let quiet = app.buttons["growth.quiet"]
+        XCTAssertTrue(quiet.waitForExistence(timeout: 10))
+        quiet.tap()
+        app.buttons["growth.confirm"].tap()
+        XCTAssertTrue(app.buttons["撤销无消费"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "growth-home")
+        quiet.tap()
+        XCTAssertTrue(app.buttons["今日无消费"].waitForExistence(timeout: 6))
+        quiet.tap()
+        app.buttons["growth.confirm"].tap()
+        XCTAssertTrue(app.buttons["撤销无消费"].waitForExistence(timeout: 6))
+        addFoodExpense(in: app)
+        XCTAssertTrue(app.buttons["action.undoSave"].waitForExistence(timeout: 8))
+        XCTAssertFalse(quiet.exists)
+        app.buttons["action.undoSave"].tap()
+        XCTAssertTrue(app.buttons["今日无消费"].waitForExistence(timeout: 8))
+    }
+
+    func testGrowthFootprintsAndGoal() {
+        let app = companionApp(seeded: true)
+        openGrowth(app)
+        saveScreenshot(named: "growth-center")
+        app.buttons["growth.room"].tap()
+        app.buttons["growth.calendar"].tap()
+        app.buttons["growth.goal.5"].tap()
+        XCTAssertTrue(app.buttons["growth.goal.5"].isSelected)
+        saveScreenshot(named: "growth-footprints")
+        app.buttons["growth.annual"].tap()
+        XCTAssertTrue(app.buttons["growth.annual"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "growth-annual")
+        app.buttons["growth.back"].tap()
+        app.buttons["growth.close"].tap()
+        app.buttons["tab.settings"].tap()
+        let entry = app.buttons["growth.profile"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        entry.tap()
+        app.buttons["growth.calendar"].tap()
+        XCTAssertTrue(app.buttons["growth.goal.5"].isSelected)
+    }
+
+    func testGrowthBadgePinPreviewAndMail() {
+        let app = companionApp(seeded: true)
+        openGrowth(app)
+        app.buttons["growth.badges"].tap()
+        XCTAssertTrue(app.buttons["badge.hello"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "growth-badges")
+        app.buttons["badge.hello"].tap()
+        app.buttons["growth.pin"].tap()
+        XCTAssertTrue(app.buttons["从主页取下"].waitForExistence(timeout: 6))
+        app.buttons["growth.preview"].tap()
+        XCTAssertTrue(app.buttons["badge.share"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "growth-card")
+        app.buttons["preview.close"].tap()
+        app.buttons["badge.close"].tap()
+        app.buttons["growth.back"].tap()
+        app.buttons["growth.mail"].tap()
+        let letter = app.buttons["mail.welcome0"]
+        XCTAssertTrue(letter.waitForExistence(timeout: 6))
+        letter.tap()
+        XCTAssertTrue(app.buttons["mail.close"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "growth-letter")
+        app.buttons["mail.close"].tap()
+        XCTAssertFalse(letter.label.contains("未读"))
+    }
+
+    @MainActor
+    func testGrowthWidgetRouteAndHero() {
+        let app = companionApp()
+        XCTAssertTrue(app.buttons["growth.hero"].waitForExistence(timeout: 8))
+        app.buttons["growth.hero"].tap()
+        XCTAssertTrue(app.buttons["growth.close"].waitForExistence(timeout: 6))
+        app.buttons["growth.close"].tap()
+        app.buttons["tab.settings"].tap()
+        XCUIDevice.shared.system.open(URL(string: "numi://growth")!)
+        XCTAssertTrue(app.buttons["growth.calendar"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["action.submitRecord"].exists)
+    }
+
+    func testGrowthRoomInEnglishDarkMode() {
+        let app = companionApp(language: "en", hidden: true, seeded: true)
+        openGrowth(app)
+        saveScreenshot(named: "growth-dark")
+        app.buttons["growth.garden"].tap()
+        XCTAssertTrue(app.staticTexts["Show amounts to manage wishes"].waitForExistence(timeout: 5))
+        app.buttons["growth.back"].tap()
+        app.scrollViews["growth.scroll"].swipeUp()
+        app.buttons["growth.collection"].tap()
+        XCTAssertTrue(app.buttons["growth.room"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "growth-collection")
+    }
+
     private func companionApp(language: String = "zh-Hans", hidden: Bool = false, seeded: Bool = false) -> XCUIApplication {
         launchApp(seedProfile: seeded ? "screenshot_showcase" : nil,
                   languageCode: language, theme: language == "en" ? "ocean" : "warm",

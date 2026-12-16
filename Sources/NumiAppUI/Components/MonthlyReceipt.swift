@@ -38,6 +38,7 @@ public struct MonthlyReceipt {
 struct MonthlyReceiptView: View {
     let model: MonthlyReceipt
     let budget: () -> Void
+    @Environment(\.growth) private var growth
     @State private var expanded = false
 
     var body: some View {
@@ -62,6 +63,7 @@ struct MonthlyReceiptView: View {
                 Text(NumiLocalized.string("nm.delta", model.category,
                     InsightsReportFormatter.deltaText(current: model.after, previous: model.before)))
             }
+            .onChange(of: expanded) { _, value in if value { growth?.send(.reviewed) } }
             Text(model.before.formatted() + " → " + model.after.formatted()).font(NumiFont.bodyStrong)
             Button(NumiLocalized.string(model.after.minorUnits > model.before.minorUnits ? "nm.setBudget" : "nm.saveMore"),
                    action: budget).buttonStyle(NumiPressStyle())

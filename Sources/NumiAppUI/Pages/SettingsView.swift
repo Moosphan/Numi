@@ -226,14 +226,16 @@ public struct SettingsView: View {
         }
     }
 
-    private var settingsHome: some View {
+    @Environment(\.growth) private var growth
+    @MainActor private var settingsHome: some View {
         let stats = statistics
         return NumiBottomAccessoryTrackingScrollView(accessibilityIdentifier: "scroll.settingsHome") {
             VStack(alignment: .leading, spacing: 12) {
                 SettingsProfile(
                     status: membershipStatus,
-                    milestone: LedgerMilestone(count: stats.recordCount, streak: stats.streakDays)
+                    milestone: LedgerMilestone(count: stats.recordCount, streak: growth?.diary?.current ?? stats.streakDays)
                 )
+                GrowthEntry()
                 statsRow(stats)
 #if DEBUG
                 Button {
@@ -521,13 +523,13 @@ public struct SettingsView: View {
         )
     }
 
-    private func statsRow(_ stats: LedgerStatistics) -> some View {
+    @MainActor private func statsRow(_ stats: LedgerStatistics) -> some View {
         let privacy = PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden || privacyAmountDisplayPolicy.isHidden)
         let category = categories.first { $0.id == stats.topExpenseCategoryID }
         return VStack(spacing: NumiSpacing.s2) {
             statsLayout {
                 statCard(title: NumiLocalized.string("setting.stat.days"), value: "\(stats.recordDays)")
-                statCard(title: NumiLocalized.string("setting.stat.streak"), value: "\(stats.streakDays)")
+                statCard(title: NumiLocalized.string("setting.stat.streak"), value: "\(growth?.diary?.current ?? stats.streakDays)")
                     .accessibilityIdentifier("settings.stats.streak")
                 statCard(title: NumiLocalized.string("setting.stat.count"), value: "\(stats.recordCount)")
                     .accessibilityIdentifier("settings.stats.count")

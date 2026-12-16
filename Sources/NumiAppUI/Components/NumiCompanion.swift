@@ -5,7 +5,7 @@ public enum LedgerMoment {
     case saved, first, week
 
     public static func afterSaving(_ record: NumiCore.Transaction, rows: [NumiCore.Transaction],
-                                   now: Date, calendar: Calendar) -> LedgerMoment {
+                                   now: Date, calendar: Calendar, quietDays: Set<Int> = []) -> LedgerMoment {
         guard record.occurredAt <= now, calendar.isDate(record.occurredAt, inSameDayAs: now) else { return .saved }
         let today = calendar.startOfDay(for: now)
         var days = Set<Int>()
@@ -13,6 +13,10 @@ public enum LedgerMoment {
             let start = calendar.startOfDay(for: row.occurredAt)
             if start == today { return .saved }
             if let day = calendar.dateComponents([.day], from: start, to: today).day { days.insert(day) }
+        }
+        for offset in 1...7 {
+            if let date = calendar.date(byAdding: .day, value: -offset, to: today),
+               quietDays.contains(GrowthDay.key(date, calendar: calendar)) { days.insert(offset) }
         }
         return days.isSuperset(of: 1...6) && !days.contains(7) ? .week : .first
     }

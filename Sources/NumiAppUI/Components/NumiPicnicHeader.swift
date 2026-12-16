@@ -9,6 +9,7 @@ enum PicnicScene: Int {
 struct NumiPicnicHeader<Content: View>: View {
     let scene: PicnicScene
     var reservesFullWidth = false
+    var isHome = false
     @ViewBuilder let content: () -> Content
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -60,6 +61,9 @@ struct NumiPicnicHeader<Content: View>: View {
                 .allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if scene == .ledger && showsArt && isHome { GrowthHeroButton().padding(6) }
+        }
         .clipShape(NumiPaperShape(radius: 21))
         .onAppear { entered = true }
     }
@@ -84,7 +88,7 @@ struct NumiCashflowHeader: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 12) {
-            NumiPicnicHeader(scene: analysis ? .analysis : .ledger, reservesFullWidth: expense.count > 14) {
+            NumiPicnicHeader(scene: analysis ? .analysis : .ledger, reservesFullWidth: expense.count > 14, isHome: !analysis) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 3) {
                         Text(NumiLocalized.string(analysis ? "insight.expense" : "record.expense"))

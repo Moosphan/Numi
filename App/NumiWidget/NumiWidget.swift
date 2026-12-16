@@ -5,6 +5,7 @@ private struct Entry: TimelineEntry {
     var date: Date
     var locale: Locale
     var metrics: WidgetSnapshot.Metrics?
+    var growth: WidgetSnapshot.Growth?
     var sample = false
     var stale = false
     var protected = false
@@ -17,7 +18,7 @@ private struct Entry: TimelineEntry {
                            changeDirection: .down, changeAmount: "¥42.80",
                            dailyAmounts: [2400, 6200, 3100, 8800, 1600, 4700, 3850],
                            nextDate: Calendar.current.date(byAdding: .day, value: 2, to: now), nextAmount: "¥18.00"),
-            sample: true)
+            growth: .init(days: 28, active: true, badges: 6, stage: 1), sample: true)
     }
 }
 
@@ -36,15 +37,16 @@ private struct Provider: TimelineProvider {
     private func entry(at date: Date, snapshot: WidgetSnapshot?) -> Entry {
         guard let snapshot else { return Entry(date: date, locale: .autoupdatingCurrent, stale: true) }
         let locale = Locale(identifier: snapshot.locale)
+        let growth = snapshot.companion(at: date, calendar: .current)
         switch snapshot.display(at: date, calendar: .current) {
         case .current(let metrics):
-            return Entry(date: date, locale: locale, metrics: metrics)
+            return Entry(date: date, locale: locale, metrics: metrics, growth: growth)
         case .yesterday(let cutoff, let spending):
             return Entry(date: date, locale: locale, metrics: spending, historicalCutoff: cutoff)
         case .stale:
             return Entry(date: date, locale: locale, stale: true)
         case .hidden, .protected:
-            return Entry(date: date, locale: locale, protected: snapshot.protected)
+            return Entry(date: date, locale: locale, growth: growth, protected: snapshot.protected)
         }
     }
 
@@ -58,6 +60,7 @@ private struct Provider: TimelineProvider {
 }
 
 private struct QuickView: View {
+    var companion = false
     @Environment(\.widgetFamily) var family
     @Environment(\.colorScheme) var scheme
     let entry: Entry
@@ -65,6 +68,7 @@ private struct QuickView: View {
     private let templates = WidgetDestination.templates.url
     private var historical: Bool { entry.historicalCutoff != nil }
     private var defaultLink: URL {
+        if companion { return WidgetDestination.growth.url }
         if family == .accessoryCircular { return quick }
         if entry.stale || historical { return WidgetDestination.refresh.url }
         return entry.metrics == nil ? quick : WidgetDestination.today.url
@@ -97,7 +101,9 @@ private struct QuickView: View {
 
     var body: some View {
         Group {
-            if family == .accessoryCircular {
+            if companion {
+                growthView
+            } else if family == .accessoryCircular {
                 ZStack {
                     AccessoryWidgetBackground()
                     Image(systemName: "square.and.pencil").font(.system(size: 28, weight: .semibold, design: .rounded))
@@ -132,6 +138,28 @@ private struct QuickView: View {
         }
         .widgetURL(defaultLink)
         .containerBackground(for: .widget) { paper }
+    }
+
+    private var growthView: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let growth = entry.growth {
+                HStack(spacing: 3) {
+                    Text(String(growth.days) + " " + label("days")).font(font(22))
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                    Spacer(minLength: 1)
+                    art("medal").frame(width: 18, height: 20)
+                    Text(String(growth.badges)).font(font(14)).fixedSize()
+                        .accessibilityLabel(String(growth.badges) + " " + label("badges"))
+                }
+                art(growth.active ? (growth.stage > 1 ? "scene2" : "scene0") : "scene3")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(label(growth.active ? "recorded" : "greeting")).font(font(13))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            } else {
+                art("scene3").frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(label("growthOff")).font(font(13))
+            }
+        }.foregroundStyle(ink).padding(14).privacySensitive()
     }
 
     private var refreshRow: some View {
@@ -355,6 +383,23 @@ private extension Color {
 }
 
 @main
+struct NumiWidgets: WidgetBundle {
+    var body: some Widget {
+        NumiWidget()
+        GrowthWidget()
+    }
+}
+
+struct GrowthWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "NumiGrowth", provider: Provider()) { QuickView(companion: true, entry: $0) }
+            .configurationDisplayName("growthTitle")
+            .description("growthHint")
+            .contentMarginsDisabled()
+            .supportedFamilies([.systemSmall])
+    }
+}
+
 struct NumiWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NumiQuick", provider: Provider()) { QuickView(entry: $0) }

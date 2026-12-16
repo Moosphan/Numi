@@ -28,6 +28,26 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public let metrics: Metrics?
     public let capturedAt: Date?
     public var protected = false
+    public var growth: Growth?
+
+    /// Opt-in, day-scoped, no ledger identifiers or financial values.
+    public struct Growth: Codable, Equatable, Sendable {
+        public let days: Int
+        public let active: Bool
+        public let badges: Int
+        public let stage: Int
+        public init(days: Int, active: Bool, badges: Int, stage: Int) {
+            self.days = days
+            self.active = active
+            self.badges = badges
+            self.stage = stage
+        }
+    }
+
+    public func companion(at date: Date, calendar: Calendar) -> Growth? {
+        guard !protected, day == calendar.startOfDay(for: date) else { return nil }
+        return growth
+    }
 
     public enum Direction: String, Codable, Sendable { case up, down, flat }
 
@@ -92,7 +112,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 
 /// Links carry no account identifiers, amounts or user-entered names.
 public enum WidgetDestination: String, CaseIterable, Sendable {
-    case quick, templates, today, week, month, budget, upcoming, category, yesterday, refresh
+    case quick, templates, today, week, month, budget, upcoming, category, yesterday, refresh, growth
     case throughYesterday = "previousweek"
 
     public var url: URL { URL(string: "numi://" + rawValue)! }

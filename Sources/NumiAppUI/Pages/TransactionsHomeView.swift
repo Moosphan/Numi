@@ -305,6 +305,7 @@ public struct TransactionsHomeView: View {
     private var summaryGrid: some View {
         VStack(spacing: NumiSpacing.s2) {
             NumiCashflowHeader(summary: summary, analysis: false, amountsUnavailable: hasUnavailableHistoricalRate)
+            GrowthEntry(home: true)
             if showAllowance, let available = allowance?.available {
                 Text(NumiLocalized.string(available.minorUnits < 0 ? "nm.short" : "nm.left",
                                           privacyAmountDisplayPolicy.display(available)))

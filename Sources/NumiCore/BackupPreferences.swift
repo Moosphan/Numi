@@ -32,6 +32,7 @@ public struct BackupPreferences: Codable, Equatable, Sendable {
     public var goals: [Goal]
     /// Absent in older backups, which leave local wishes untouched.
     public var wishes: [Wish]? = []
+    public var journals: [GrowthJournal]? = []
 
     public init(templates: [QuickTemplate] = [], merchantRules: [String: UUID] = [:], goals: [Goal] = []) {
         self.templates = templates
