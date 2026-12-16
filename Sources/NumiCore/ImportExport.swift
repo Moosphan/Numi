@@ -280,7 +280,7 @@ public struct CSVImportDocument: Equatable, Sendable {
     public init(csv: String) throws {
         let records = try Self.parseRecords(csv.replacingOccurrences(of: "\r\n", with: "\n")
             .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}")))
-        if let normalized = WalletCSV(records) {
+        if let normalized = try WalletCSV(records) {
             self = Self(wallet: normalized)
             return
         }

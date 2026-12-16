@@ -54,6 +54,32 @@ final class WalletReviewTests: XCTestCase {
         XCTAssertEqual(original.transactions.first?.amount.minorUnits, 120000)
     }
 
+    private let header = "交易时间,交易对方,收/支,交易状态,交易订单号,金额"
+    private let row = "2026-01-03 12:11:00,Cafe,支出,交易成功,A123,12.00"
+
+    func testAmbiguousWalletColumnsAndAppendedStatementsAreRejected() throws {
+        for alias in ["金额", " 金额（元） ", "金额(元)", "交易单号", "当前状态", "收/支", "交易时间", "交易对方"] {
+            XCTAssertThrowsError(try CSVImportDocument(csv: "说明\n\(header),\(alias)\n\(row),99"))
+        }
+        let next = header.replacingOccurrences(of: "交易订单号", with: "交易单号")
+        XCTAssertThrowsError(try CSVImportDocument(csv: "\(header)\n\(row)\n\(next)\n\(row)")) {
+            XCTAssertEqual($0 as? WalletHeaderError, .multiple(line: 3))
+        }
+    }
+
+    func testMissingWalletColumnsDoNotFallBackToGenericMapping() throws {
+        let names = header.components(separatedBy: ",")
+        for omitted in names {
+            let damaged = names.filter { $0 != omitted }.joined(separator: ",")
+            XCTAssertThrowsError(try CSVImportDocument(csv: "\(damaged)\n\(row)"), omitted)
+        }
+        XCTAssertThrowsError(try CSVImportDocument(csv: "说明\n交易时间,交易对方,收/支,交易状态,金额")) {
+            XCTAssertEqual($0 as? WalletHeaderError, .missing(line: 2, column: .order))
+        }
+        let generic = try CSVImportDocument(csv: "交易时间,交易对方,金额\nToday,Cafe,12")
+        XCTAssertFalse(generic.wallet)
+    }
+
     func testMisplacedSeparatorsAndCurrencySignsAreNotSilentlyRemoved() throws {
         let rows = ["1,25", "12,3,456", "1¥2", "￥¥6", "1.1,2", "0", "-1", "12.345", "1.３"]
         for value in rows {

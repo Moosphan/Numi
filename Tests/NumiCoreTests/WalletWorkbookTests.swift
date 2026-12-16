@@ -69,6 +69,13 @@ final class WalletWorkbookTests: XCTestCase {
         }
     }
 
+    func testConflictingSpreadsheetHeaders() throws {
+        let xml = sheet().replacingOccurrences(of: "备注", with: "金额（元）")
+        XCTAssertThrowsError(try CSVImportDocument(walletWorkbook: data([xml]))) {
+            XCTAssertEqual($0 as? WalletHeaderError, .duplicate(line: 5, column: .amount))
+        }
+    }
+
     func testDateSystemsAndUnsafeRows() throws {
         let windows = try CSVImportDocument(walletWorkbook: data([sheet()]))
         let mac = try CSVImportDocument(walletWorkbook: data([sheet(date: "44538.5")], date1904: true))

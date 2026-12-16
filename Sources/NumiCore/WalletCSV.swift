@@ -5,6 +5,56 @@ public enum WalletReviewReason: String, CaseIterable, Sendable {
     case refund, transfer, status, direction, order, orderConflict, date, amount, category
 }
 
+public enum WalletColumn: String, CaseIterable, Sendable {
+    case date, merchant, direction, status, order, amount, kind
+
+    init?(header: String) {
+        switch header {
+        case "交易时间": self = .date
+        case "交易对方": self = .merchant
+        case "收/支": self = .direction
+        case "交易状态", "当前状态": self = .status
+        case "交易单号", "交易订单号": self = .order
+        case "金额", "金额(元)", "金额（元）": self = .amount
+        case "交易分类", "交易类型": self = .kind
+        default: return nil
+        }
+    }
+}
+
+public enum WalletHeaderError: Error, Equatable {
+    case missing(line: Int, column: WalletColumn)
+    case duplicate(line: Int, column: WalletColumn)
+    case multiple(line: Int)
+}
+
+struct WalletHeader {
+    let positions: [WalletColumn: Int]
+    let wechat: Bool
+
+    init?(_ values: [String], line: Int) throws {
+        // A statement with one missing column must not silently become a generic CSV.
+        guard values.count >= 4, values.contains(where: { $0.contains("交易时间") || $0.contains("收/支") }) else {
+            return nil
+        }
+        let fields = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var positions: [WalletColumn: Int] = [:]
+        var duplicate: WalletColumn?
+        for (index, name) in fields.enumerated() {
+            guard let column = WalletColumn(header: name) else { continue }
+            if positions.updateValue(index, forKey: column) != nil { duplicate = column }
+        }
+        let required = WalletColumn.allCases.filter { $0 != .kind }
+        let missing = required.filter { positions[$0] == nil }
+        let originalSignature = [.date, .merchant, .direction, .order].allSatisfy { positions[$0] != nil }
+        guard originalSignature || missing.count <= 1 else { return nil }
+        if let duplicate { throw WalletHeaderError.duplicate(line: line, column: duplicate) }
+        if let column = missing.first { throw WalletHeaderError.missing(line: line, column: column) }
+        self.positions = positions
+        wechat = fields.contains("交易单号")
+    }
+}
+
 /// Normalize exported wallet CSV locally. Keep unsupported rows visible for review.
 struct WalletCSV {
     let headers = ["id", "type", "amount", "currency", "date", "note", "account"]
@@ -23,15 +73,15 @@ struct WalletCSV {
         case skipped(CSVImportError)
     }
 
-    init?(_ records: [(lineNumber: Int, values: [String])]) {
+    init?(_ records: [(lineNumber: Int, values: [String])]) throws {
         func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard let header = records.firstIndex(where: {
-            let fields = Set($0.values.map(clean))
-            return fields.isSuperset(of: ["交易时间", "交易对方", "收/支"]) &&
-                (fields.contains("交易单号") || fields.contains("交易订单号"))
-        }) else { return nil }
-        let fields = records[header].values.map(clean)
-        let wechat = fields.contains("交易单号")
+        var found: (index: Int, header: WalletHeader)?
+        for (index, row) in records.enumerated() {
+            guard let header = try WalletHeader(row.values, line: row.lineNumber) else { continue }
+            guard found == nil else { throw WalletHeaderError.multiple(line: row.lineNumber) }
+            found = (index, header)
+        }
+        guard let (index, header) = found else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
@@ -42,20 +92,16 @@ struct WalletCSV {
         var parsed: [ParsedRow] = []
         var first: [String: (line: Int, payment: Payment)] = [:]
         var blocked: [String: Int] = [:]
-        for row in records.dropFirst(header + 1) {
-            func value(_ keys: String...) -> String {
-                for key in keys {
-                    if let index = fields.firstIndex(of: key), row.values.indices.contains(index) {
-                        return clean(row.values[index])
-                    }
-                }
-                return ""
+        for row in records.dropFirst(index + 1) {
+            func value(_ column: WalletColumn) -> String {
+                guard let position = header.positions[column], row.values.indices.contains(position) else { return "" }
+                return clean(row.values[position])
             }
-            let status = value("交易状态", "当前状态")
-            let direction = value("收/支")
-            let kind = value("交易分类", "交易类型")
-            let order = value("交易单号", "交易订单号")
-            let merchant = value("交易对方")
+            let status = value(.status)
+            let direction = value(.direction)
+            let kind = value(.kind)
+            let order = value(.order)
+            let merchant = value(.merchant)
             func skip(_ reason: WalletReviewReason) {
                 // Never include raw order numbers, prices or status strings containing refund amounts.
                 parsed.append(.skipped(.init(lineNumber: row.lineNumber, message: merchant, code: .walletReview(reason))))
@@ -80,8 +126,8 @@ struct WalletCSV {
                 skip(.order)
                 continue
             }
-            guard let date = formatter.date(from: value("交易时间")) else { skip(.date); continue }
-            var price = value("金额", "金额(元)", "金额（元）")
+            guard let date = formatter.date(from: value(.date)) else { skip(.date); continue }
+            var price = value(.amount)
             if price.first == "¥" || price.first == "￥" { price = clean(String(price.dropFirst())) }
             // Removing all punctuation first could change a malformed "1,25" into 125 yuan.
             guard price.wholeMatch(of: #/(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?/#) != nil else {
@@ -112,7 +158,7 @@ struct WalletCSV {
                                          code: .walletReview(.orderConflict), relatedLine: related))
                     continue
                 }
-                let hash = SHA256.hash(data: Data(((wechat ? "wx:" : "alipay:") + order).utf8))
+                let hash = SHA256.hash(data: Data(((header.wechat ? "wx:" : "alipay:") + order).utf8))
                 let uuid = Array(hash.prefix(16)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
                 rows.append(.init(lineNumber: line, values: [uuid.uuidString, payment.direction, price, "CNY",
                                                              iso.string(from: payment.date), payment.merchant, ""]))

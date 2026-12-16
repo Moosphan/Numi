@@ -45,7 +45,7 @@ extension CSVImportDocument {
             sheet.strings = metadata.strings
             sheet.date1904 = metadata.date1904
             try read(path, using: sheet)
-            guard let wallet = WalletCSV(sheet.rows) else { continue }
+            guard let wallet = try WalletCSV(sheet.rows) else { continue }
             guard match == nil else { throw WalletWorkbookError.ambiguous }
             match = wallet
         }
@@ -138,13 +138,10 @@ private final class WalletXML: NSObject, XMLParserDelegate {
             row.append(text)
         case "row":
             guard !row.allSatisfy(\.isEmpty) else { return }
-            if dateColumn == nil {
-                let headers = row.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                if let order = headers.firstIndex(where: { ["交易单号", "交易订单号"].contains($0) }),
-                   let time = headers.firstIndex(of: "交易时间") {
-                    dateColumn = time
-                    orderColumn = order
-                }
+            // The document pass reports malformed headers with the original sheet line.
+            if dateColumn == nil, let header = try? WalletHeader(row, line: line) {
+                dateColumn = header.positions[.date]
+                orderColumn = header.positions[.order]
             }
             rows.append((line, row))
         default: break
