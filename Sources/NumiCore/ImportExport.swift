@@ -261,7 +261,8 @@ public struct CSVImportRow: Equatable, Sendable {
 public enum CSVImportDocumentError: Error, Equatable {
     case missingHeader
     case duplicateHeader
-    case unterminatedQuotedField
+    case unterminatedQuotedField(line: Int)
+    case malformedQuotedField(line: Int)
 }
 
 public struct CSVImportDocument: Equatable, Sendable {
@@ -279,6 +280,7 @@ public struct CSVImportDocument: Equatable, Sendable {
 
     public init(csv: String) throws {
         let records = try Self.parseRecords(csv.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
             .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}")))
         if let normalized = try WalletCSV(records) {
             self = Self(wallet: normalized)
@@ -303,6 +305,7 @@ public struct CSVImportDocument: Equatable, Sendable {
         var recordLine = 1
         var currentLine = 1
         var isQuoted = false
+        var closedQuote = false
         var hasRecordContent = false
         var index = csv.startIndex
 
@@ -318,6 +321,16 @@ public struct CSVImportDocument: Equatable, Sendable {
 
         while index < csv.endIndex {
             let character = csv[index]
+            if closedQuote {
+                if character == " " || character == "\t" {
+                    index = csv.index(after: index)
+                    continue
+                }
+                guard character == "," || character == "\n" else {
+                    throw CSVImportDocumentError.malformedQuotedField(line: recordLine)
+                }
+                closedQuote = false
+            }
             if character == "\"" {
                 let nextIndex = csv.index(after: index)
                 if isQuoted, nextIndex < csv.endIndex, csv[nextIndex] == "\"" {
@@ -326,6 +339,7 @@ public struct CSVImportDocument: Equatable, Sendable {
                     continue
                 }
                 if isQuoted || field.isEmpty {
+                    closedQuote = isQuoted
                     isQuoted.toggle()
                 } else {
                     field.append(character)
@@ -339,7 +353,7 @@ public struct CSVImportDocument: Equatable, Sendable {
                 appendRecord()
                 currentLine += 1
                 recordLine = currentLine
-            } else if character != "\r" || isQuoted {
+            } else {
                 field.append(character)
                 hasRecordContent = true
                 if character == "\n" {
@@ -349,7 +363,7 @@ public struct CSVImportDocument: Equatable, Sendable {
             index = csv.index(after: index)
         }
 
-        guard !isQuoted else { throw CSVImportDocumentError.unterminatedQuotedField }
+        guard !isQuoted else { throw CSVImportDocumentError.unterminatedQuotedField(line: recordLine) }
         if hasRecordContent || !field.isEmpty || !fields.isEmpty {
             appendRecord()
         }

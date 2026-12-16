@@ -80,6 +80,44 @@ final class WalletReviewTests: XCTestCase {
         XCTAssertFalse(generic.wallet)
     }
 
+    func testSplitAmountAndShortRowsCannotBeImportedOrLeakMisalignedValues() throws {
+        let split = row.replacingOccurrences(of: "12.00", with: "1,234.56")
+        let other = row.replacingOccurrences(of: "A123", with: "A456")
+        let text = [header + ",", split, other + ",,", "2026-01-03 12:11:00,A999999,支出,交易成功,30"].joined(separator: "\n")
+        let doc = try CSVImportDocument(csv: text)
+        XCTAssertEqual(doc.rows.map(\.lineNumber), [3])
+        XCTAssertEqual(doc.skipped.map(\.lineNumber), [2, 4])
+        XCTAssertTrue(doc.skipped.allSatisfy { $0.message.isEmpty })
+        XCTAssertEqual(doc.skipped.map(\.code), [.walletReview(.columns), .walletReview(.columns)])
+        let one = row.replacingOccurrences(of: "12.00", with: "1")
+        let sameOrder = try CSVImportDocument(csv: "\(header)\n\(one)\n\(split)")
+        XCTAssertTrue(sameOrder.rows.isEmpty)
+        XCTAssertEqual(sameOrder.skipped.first?.relatedLine, 3)
+    }
+
+    func testQuotedAmountsAndPhysicalLinesAcrossLineEndings() throws {
+        let quoted = row.replacingOccurrences(of: "12.00", with: "\"1,234.56\"")
+        for separator in ["\r", "\r\n", "\n"] {
+            let multiline = quoted.replacingOccurrences(of: "Cafe", with: "\"Cafe,\(separator)\"\"A\"\"\"")
+            let doc = try CSVImportDocument(csv: [header, multiline, "wrong,columns"].joined(separator: separator))
+            XCTAssertEqual(doc.rows.first?.values[2], "1234.56")
+            XCTAssertEqual(doc.rows.first?.values[5], "Cafe,\n\"A\"")
+            XCTAssertEqual(doc.skipped.first?.lineNumber, 4)
+        }
+    }
+
+    func testCharactersAfterClosingQuoteCannotSilentlyChangeAmount() throws {
+        let broken = row.replacingOccurrences(of: "12.00", with: "\"12\"3")
+        XCTAssertThrowsError(try CSVImportDocument(csv: "\(header)\n\(broken)")) {
+            XCTAssertEqual($0 as? CSVImportDocumentError, .malformedQuotedField(line: 2))
+        }
+        XCTAssertThrowsError(try CSVImportDocument(csv: "type,amount,note\nexpense,1,\"Cafe\nBook")) {
+            XCTAssertEqual($0 as? CSVImportDocumentError, .unterminatedQuotedField(line: 2))
+        }
+        let valid = try CSVImportDocument(csv: "type,amount,note\nexpense,\"12\" \t,\"Cafe, Book\"")
+        XCTAssertEqual(valid.rows.first?.values, ["expense", "12", "Cafe, Book"])
+    }
+
     func testMisplacedSeparatorsAndCurrencySignsAreNotSilentlyRemoved() throws {
         let rows = ["1,25", "12,3,456", "1¥2", "￥¥6", "1.1,2", "0", "-1", "12.345", "1.３"]
         for value in rows {

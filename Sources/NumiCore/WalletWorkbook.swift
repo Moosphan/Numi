@@ -45,7 +45,7 @@ extension CSVImportDocument {
             sheet.strings = metadata.strings
             sheet.date1904 = metadata.date1904
             try read(path, using: sheet)
-            guard let wallet = try WalletCSV(sheet.rows) else { continue }
+            guard let wallet = try WalletCSV(sheet.rows, sparseCells: true) else { continue }
             guard match == nil else { throw WalletWorkbookError.ambiguous }
             match = wallet
         }

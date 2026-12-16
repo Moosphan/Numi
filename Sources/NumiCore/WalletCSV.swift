@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 public enum WalletReviewReason: String, CaseIterable, Sendable {
-    case refund, transfer, status, direction, order, orderConflict, date, amount, category
+    case columns, refund, transfer, status, direction, order, orderConflict, date, amount, category
 }
 
 public enum WalletColumn: String, CaseIterable, Sendable {
@@ -73,7 +73,7 @@ struct WalletCSV {
         case skipped(CSVImportError)
     }
 
-    init?(_ records: [(lineNumber: Int, values: [String])]) throws {
+    init?(_ records: [(lineNumber: Int, values: [String])], sparseCells: Bool = false) throws {
         func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
         var found: (index: Int, header: WalletHeader)?
         for (index, row) in records.enumerated() {
@@ -81,7 +81,9 @@ struct WalletCSV {
             guard found == nil else { throw WalletHeaderError.multiple(line: row.lineNumber) }
             found = (index, header)
         }
-        guard let (index, header) = found else { return nil }
+        guard let (index, header) = found,
+              let lastColumn = records[index].values.lastIndex(where: { !clean($0).isEmpty }) else { return nil }
+        let width = lastColumn + 1
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
@@ -104,8 +106,16 @@ struct WalletCSV {
             let merchant = value(.merchant)
             func skip(_ reason: WalletReviewReason) {
                 // Never include raw order numbers, prices or status strings containing refund amounts.
-                parsed.append(.skipped(.init(lineNumber: row.lineNumber, message: merchant, code: .walletReview(reason))))
+                parsed.append(.skipped(.init(lineNumber: row.lineNumber, message: reason == .columns ? "" : merchant,
+                                             code: .walletReview(reason))))
                 if !order.isEmpty { blocked[order] = row.lineNumber }
+            }
+            // CSV exports may have extra empty delimiters. XLSX can omit trailing empty cells.
+            // A shifted field could contain a price or ID in the merchant position.
+            guard (sparseCells || row.values.count >= width),
+                  row.values.dropFirst(width).allSatisfy({ clean($0).isEmpty }) else {
+                skip(.columns)
+                continue
             }
             if kind.contains("退款") || status.contains("退款") || status.contains("退回") {
                 skip(.refund)

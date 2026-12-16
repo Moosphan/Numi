@@ -76,6 +76,19 @@ final class WalletWorkbookTests: XCTestCase {
         }
     }
 
+    func testSparseTrailingCellsAndUnexpectedValues() throws {
+        let trailingHeader = "<c t=\"inlineStr\"><is><t>备注2</t></is></c>"
+        let sparse = sheet().replacingOccurrences(of: "</row>\n<row r=\"8\"", with: trailingHeader + "</row>\n<row r=\"8\"")
+        XCTAssertTrue(sparse.contains("备注2"))
+        let doc = try CSVImportDocument(walletWorkbook: data([sparse]))
+        XCTAssertEqual(doc.rows.first?.lineNumber, 8)
+        let extra = sheet().replacingOccurrences(of: "</row>\n</sheetData>", with: "<c><v>567</v></c></row>\n</sheetData>")
+        let review = try CSVImportDocument(walletWorkbook: data([extra]))
+        XCTAssertTrue(review.rows.isEmpty)
+        XCTAssertEqual(review.skipped.first?.code, .walletReview(.columns))
+        XCTAssertEqual(review.skipped.first?.message, "")
+    }
+
     func testDateSystemsAndUnsafeRows() throws {
         let windows = try CSVImportDocument(walletWorkbook: data([sheet()]))
         let mac = try CSVImportDocument(walletWorkbook: data([sheet(date: "44538.5")], date1904: true))
