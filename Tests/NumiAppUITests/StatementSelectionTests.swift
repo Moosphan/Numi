@@ -90,6 +90,11 @@ final class StatementSelectionTests: XCTestCase {
         NumiAppUILocalization.registerBundle()
         for code in ["zh-Hans", "zh-Hant", "en", "ja"] {
             let locale = Locale(identifier: code)
+            for filter in StatementPreview.SkipFilter.allCases {
+                let key = "statement.filter." + filter.rawValue
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+            XCTAssertTrue(NumiLocalized.format("statement.compare", arguments: [27], locale: locale).contains("#27"))
             for reason in WalletReviewReason.allCases {
                 let key = "statement.skip." + reason.rawValue
                 XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
@@ -106,6 +111,7 @@ final class StatementSelectionTests: XCTestCase {
     }
 
     func testPreviewPartitionsEveryLineAndHidesSkippedAmounts() throws {
+        NumiAppUILocalization.registerBundle()
         let doc = try CSVImportDocument(csv: """
         交易时间,交易对方,交易分类,收/支,金额,交易状态,交易订单号
         2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10001
@@ -122,10 +128,38 @@ final class StatementSelectionTests: XCTestCase {
         XCTAssertEqual(preview.candidates.map(\.line), [7])
         XCTAssertEqual(preview.skipped.map(\.line), [2, 3, 4, 5, 6, 8])
         XCTAssertEqual(preview.merchants, ["Cafe", "Shop"])
+        XCTAssertEqual(preview.filters, [.all, .conflict, .duplicate, .refund, .other])
+        XCTAssertEqual(preview.rows(for: .all).map(\.line), preview.skipped.map(\.line))
+        XCTAssertEqual(preview.rows(for: .conflict).map(\.line), [2, 4, 5])
+        XCTAssertEqual(preview.rows(for: .duplicate).map(\.line), [8])
+        XCTAssertEqual(preview.rows(for: .refund).map(\.line), [3])
+        XCTAssertEqual(preview.rows(for: .other).map(\.line), [6])
+        XCTAssertTrue(preview.rows(for: .transfer).isEmpty)
+        XCTAssertTrue(preview.skipped[0].message(privacy: .init(isHidden: true)).contains("#5"))
         for row in preview.skipped {
             let text = row.message(privacy: PrivacyAmountDisplayPolicy(isHidden: true))
             XCTAssertFalse(text.contains("13.50") || text.contains("15.50") || text.contains("A100"))
         }
+    }
+
+    func testConflictsWithExistingEntriesAndTransfersHaveDistinctFilters() throws {
+        let context = CSVImportContext(ledger: Ledger(name: "Test", currencyCode: "CNY"), categories: [], accounts: [])
+        let text = """
+        交易时间,交易对方,交易分类,收/支,金额,交易状态,交易订单号
+        2026-12-01 12:00:00,Cafe,消费,支出,13.50,交易成功,A10001
+        2026-12-01 12:00:00,Bank,转账,支出,3,交易成功,A10002
+        """
+        let doc = try CSVImportDocument(csv: text)
+        let input = StatementPreview.Input(mapping: CSVImportMapping(headers: doc.headers), accounts: [:], rules: [:])
+        let first = StatementPreview(input: input, document: doc, context: context, existing: [])
+        XCTAssertEqual(first.filters, [.all, .transfer])
+        let updated = try CSVImportDocument(csv: text.replacingOccurrences(of: "13.50", with: "14.00"))
+        let result = StatementPreview(input: input, document: updated, context: context, existing: first.candidates.map(\.transaction))
+        XCTAssertTrue(result.candidates.isEmpty)
+        XCTAssertEqual(result.rows(for: .conflict).map(\.line), [2])
+        XCTAssertEqual(result.rows(for: .transfer).map(\.line), [3])
+        let message = result.skipped[0].message(privacy: .init(isHidden: true))
+        XCTAssertFalse(message.contains("#") || message.contains("14.00") || message.contains("A10001"))
     }
 
     func testOnlyFillMissingAccountsInTheirOwnCurrencyAndNeverForTransfers() throws {

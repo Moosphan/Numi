@@ -8,14 +8,33 @@ struct StatementPreview: Sendable {
         let rules: [String: UUID]
     }
 
+    enum SkipFilter: String, CaseIterable, Sendable {
+        case all, conflict, duplicate, refund, transfer, other
+
+        var title: String { NumiLocalized.string("statement.filter." + rawValue) }
+    }
+
     enum Skipped: Sendable {
-        case match(CSVReviewMatch)
+        indirect case match(CSVReviewMatch)
         case invalid(CSVImportError)
 
         var line: Int {
             switch self {
             case .match(let match): match.line
             case .invalid(let error): error.lineNumber
+            }
+        }
+
+        var filter: SkipFilter {
+            switch self {
+            case .match(let match): return match.kind == .duplicate ? .duplicate : .conflict
+            case .invalid(let error):
+                switch error.code {
+                case .walletReview(.orderConflict): return .conflict
+                case .walletReview(.refund): return .refund
+                case .walletReview(.transfer): return .transfer
+                default: return .other
+                }
             }
         }
 
@@ -29,8 +48,10 @@ struct StatementPreview: Sendable {
             case .invalid(let error):
                 switch error.code {
                 case .walletReview(let reason):
-                    return NumiLocalized.string("statement.skip." + reason.rawValue) +
-                        (error.message.isEmpty ? "" : " · " + error.message)
+                    var parts = [NumiLocalized.string("statement.skip." + reason.rawValue)]
+                    if let line = error.relatedLine { parts.append(NumiLocalized.string("statement.compare", line)) }
+                    if !error.message.isEmpty { parts.append(error.message) }
+                    return parts.joined(separator: " · ")
                 case .accountCurrencyMismatch:
                     return NumiLocalized.string("io.import.csv.error.account.currency.mismatch")
                 case .convertedAmountCurrencyMismatch:
@@ -45,9 +66,18 @@ struct StatementPreview: Sendable {
     let input: Input
     let candidates: [CSVImportCandidate]
     let skipped: [Skipped]
+    private let groups: [SkipFilter: [Skipped]]
     let merchants: [String]
     let showRowAccount: Bool
     let accountCurrencies: [String]
+
+    var filters: [SkipFilter] {
+        SkipFilter.allCases.filter { $0 == .all || groups[$0] != nil }
+    }
+
+    func rows(for filter: SkipFilter) -> [Skipped] {
+        filter == .all ? skipped : groups[filter] ?? []
+    }
 
     init(input: Input, document: CSVImportDocument, context: CSVImportContext, existing: [NumiCore.Transaction]) {
         self.input = input
@@ -58,6 +88,7 @@ struct StatementPreview: Sendable {
         candidates = preview.candidates
         let matches = preview.matches.filter { $0.kind != .similar }.map(Skipped.match)
         skipped = (matches + preview.errors.map(Skipped.invalid)).sorted { $0.line < $1.line }
+        groups = Dictionary(grouping: skipped, by: \.filter)
         if document.wallet {
             let names = document.rows.lazy.filter { $0.values[1] == "支出" }.map { $0.values[5] }
             merchants = Set(names).union(input.rules.keys).filter { !$0.isEmpty }.sorted()
