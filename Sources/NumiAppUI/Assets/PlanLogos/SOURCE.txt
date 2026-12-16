@@ -1,0 +1,7 @@
+theSVG Color · https://github.com/glincker/thesvg
+MIT license included in LICENSE.txt. Trademarks belong to their respective owners.
+Source package: @iconify-json/thesvg-color 1.2.38
+https://www.npmjs.com/package/@iconify-json/thesvg-color/v/1.2.38
+The id in catalog.json is the upstream icon key. Selected vectors are bundled as
+144 × 144 transparent PNG files rendered with @resvg/resvg-js 2.6.2.
+Local display labels and search aliases are provided for product identification.

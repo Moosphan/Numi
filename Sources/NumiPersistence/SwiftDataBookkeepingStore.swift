@@ -160,6 +160,7 @@ final class BudgetSettingEntity {
 
 @Model
 final class SubscriptionEntity {
+    var logoData: Data?
     var ledgerID: UUID?
     @Attribute(.unique) var id: UUID
     var name: String
@@ -193,6 +194,7 @@ final class SubscriptionEntity {
 
 @Model
 final class InstallmentPlanEntity {
+    var logoData: Data?
     var ledgerID: UUID?
     @Attribute(.unique) var id: UUID
     var name: String
@@ -489,6 +491,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             isEnabled: sub.isEnabled,
             note: sub.note
         )
+        entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = sub.ledgerID
         entity.originalBillingDay = sub.originalBillingDay
         context.insert(entity)
@@ -499,6 +502,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     public func updateSubscription(_ sub: Subscription) throws {
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == sub.id }) else { return }
+        entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = sub.ledgerID ?? entity.ledgerID
         entity.name = sub.name
         entity.amountMinorUnits = sub.amount.minorUnits
@@ -612,6 +616,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             categoryID: plan.categoryID,
             note: plan.note
         )
+        entity.logoData = try plan.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = plan.ledgerID
         context.insert(entity)
 
@@ -683,6 +688,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             }
         }
 
+        entity.logoData = try plan.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = plan.ledgerID ?? entity.ledgerID
         entity.name = effectivePlan.name
         entity.totalAmountMinorUnits = effectivePlan.totalAmount.minorUnits
@@ -1134,6 +1140,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 isEnabled: sub.isEnabled,
                 note: sub.note
             )
+            entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
             entity.ledgerID = sub.ledgerID
             entity.originalBillingDay = sub.originalBillingDay
             context.insert(entity)
@@ -1152,6 +1159,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 categoryID: plan.categoryID,
                 note: plan.note
             )
+            entity.logoData = try plan.logo.map { try PropertyListEncoder().encode($0) }
             entity.ledgerID = plan.ledgerID
             context.insert(entity)
         }
@@ -1965,6 +1973,7 @@ private extension SubscriptionEntity {
             isEnabled: isEnabled,
             note: note
         )
+        result.logo = logoData.flatMap { try? PropertyListDecoder().decode(PlanLogo.self, from: $0) }
         result.originalBillingDay = originalBillingDay
         return result
     }
@@ -1972,7 +1981,7 @@ private extension SubscriptionEntity {
 
 private extension InstallmentPlanEntity {
     var domainModel: InstallmentPlan {
-        InstallmentPlan(
+        var result = InstallmentPlan(
             id: id,
             ledgerID: ledgerID,
             name: name,
@@ -1984,6 +1993,8 @@ private extension InstallmentPlanEntity {
             categoryID: categoryID,
             note: note
         )
+        result.logo = logoData.flatMap { try? PropertyListDecoder().decode(PlanLogo.self, from: $0) }
+        return result
     }
 }
 

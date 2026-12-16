@@ -60,6 +60,7 @@ public struct SubscriptionInterval: Codable, Equatable, Hashable, Sendable {
 public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable {
     public let id: UUID
     public var ledgerID: UUID?
+    public var logo: PlanLogo?
     public var name: String
     public var amount: Money
     public var cycle: SubscriptionCycle

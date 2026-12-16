@@ -41,6 +41,7 @@ let package = Package(
                 .process("Assets/ThiingsIcons.xcassets"),
                 .process("Assets/Picnic"),
                 .copy("Assets/Fonts"),
+                .copy("Assets/PlanLogos"),
                 .copy("Assets/ThiingsIcons/Icons"),
                 .copy("Assets/ThiingsIcons/manifest.json"),
                 .process("Localizable.xcstrings")

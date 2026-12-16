@@ -5,6 +5,7 @@ import Foundation
 public struct InstallmentPlan: Identifiable, Codable, Equatable, Hashable, Sendable {
     public let id: UUID
     public var ledgerID: UUID?
+    public var logo: PlanLogo?
     public var name: String
     public var totalAmount: Money
     public var feePerPeriod: Money
