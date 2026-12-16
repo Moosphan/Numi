@@ -46,6 +46,7 @@ public struct AccountManagementView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                 assetTotalCard
+                MembershipLimitNotice(request: creationRequest)
 
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     Text(NumiLocalized.string("account.section"))
@@ -100,7 +101,8 @@ public struct AccountManagementView: View {
             }
         }
         .numiSheet(item: $editingDraft) { draft in
-            AccountFormView(draft: draft) { savedDraft in
+            AccountFormView(draft: draft, creation: draft.sourceAccount == nil ? creationRequest : nil,
+                            defaultCurrencyCode: defaultCurrencyCode) { savedDraft in
                 save(savedDraft)
             }
         }
@@ -151,8 +153,10 @@ public struct AccountManagementView: View {
         .numiCard()
     }
 
+    private var creationRequest: MembershipFeatureRequest { .createAccount(currentCount: localAccounts.count) }
+
     private func startCreatingAccount() {
-        switch membership.decision(for: .createAccount(currentCount: localAccounts.count)) {
+        switch membership.decision(for: creationRequest) {
         case .granted:
             editingDraft = .new(currencyCode: defaultCurrencyCode)
         case .blocked(let context):
@@ -408,7 +412,12 @@ private struct AccountFormView: View {
 
     private let onSave: (AccountDraft) -> Void
 
-    init(draft: AccountDraft, onSave: @escaping (AccountDraft) -> Void) {
+    private let creation: MembershipFeatureRequest?
+    private let defaultCurrencyCode: String
+
+    init(draft: AccountDraft, creation: MembershipFeatureRequest?, defaultCurrencyCode: String, onSave: @escaping (AccountDraft) -> Void) {
+        self.creation = creation
+        self.defaultCurrencyCode = defaultCurrencyCode
         self._draft = State(initialValue: draft)
         self.onSave = onSave
     }
@@ -487,7 +496,10 @@ private struct AccountFormView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("common.save")) {
+                    MembershipSaveButton(
+                        title: NumiLocalized.string("common.save"), creation: creation,
+                        additionalRequirement: currencyRequest(draft.currencyCode), paywall: $membershipPaywallContext
+                    ) {
                         onSave(draft)
                     }
                     .disabled(!canSave)
@@ -495,7 +507,7 @@ private struct AccountFormView: View {
                 }
             }
         }
-        .membershipPaywall(context: $membershipPaywallContext)
+        .membershipPaywall(context: $membershipPaywallContext, returnToDraft: true)
     }
 
     private var canSave: Bool {
@@ -509,11 +521,14 @@ private struct AccountFormView: View {
         }
     }
 
+    private func currencyRequest(_ selectedCurrencyCode: String) -> MembershipFeatureRequest? {
+        AccountCurrencySelectionPolicy.featureRequest(
+            currentCurrencyCode: defaultCurrencyCode, selectedCurrencyCode: selectedCurrencyCode
+        )
+    }
+
     private func canSelectCurrency(_ selectedCurrencyCode: String) -> Bool {
-        guard let request = AccountCurrencySelectionPolicy.featureRequest(
-            currentCurrencyCode: draft.currencyCode,
-            selectedCurrencyCode: selectedCurrencyCode
-        ) else { return true }
+        guard let request = currencyRequest(selectedCurrencyCode) else { return true }
 
         switch membership.decision(for: request) {
         case .granted:

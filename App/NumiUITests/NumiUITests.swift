@@ -47,6 +47,99 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.membership"].waitForExistence(timeout: 5))
     }
 
+    private let localMonthly = "com.local.Numi.pro.monthly"
+
+    @MainActor
+    private func expireWhileEditing(_ session: SKTestSession, in app: XCUIApplication,
+                                    save: XCUIElement, shot: String, english: Bool = false) async throws {
+        let blocked = NSPredicate(format: "value CONTAINS %@", english ? "Pro required" : "需要 Pro")
+        try session.expireSubscription(productIdentifier: localMonthly)
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: blocked, object: save)], timeout: 10)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "quota-" + shot)
+        app.buttons["membership.close"].tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLocalStoreKitLedgerDraftSurvivesExpiry() async throws {
+        let session = try localStoreKitSession()
+        _ = try await session.buyProduct(identifier: localMonthly)
+        let app = reminderApp()
+        openMembershipSettings(in: app)
+        openDataManagement(in: app)
+        app.buttons["settings.ledgers"].tap()
+        let add = app.buttons["button.addLedger"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let field = app.textFields["input.ledgerName"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Family")
+        let save = app.buttons["action.saveLedger"]
+        try await expireWhileEditing(session, in: app, save: save, shot: "ledger-draft")
+        XCTAssertEqual(field.value as? String, "Family")
+        _ = try await session.buyProduct(identifier: localMonthly)
+        let unlocked = NSPredicate(format: "NOT (value CONTAINS '需要 Pro')")
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: unlocked, object: save)], timeout: 10)
+        XCTAssertEqual(field.value as? String, "Family")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Family"].waitForExistence(timeout: 5))
+        try session.expireSubscription(productIdentifier: localMonthly)
+        let notice = app.staticTexts["membership.quota.limitLedger"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        XCTAssertTrue(notice.label.contains("3"))
+        app.swipeUp()
+        saveScreenshot(named: "quota-ledger")
+        add.tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 5))
+        app.buttons["membership.close"].tap()
+        let options = app.buttons.matching(NSPredicate(format: "value == 'Family'")).firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        app.buttons["编辑"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.clearText()
+        field.typeText("Garden")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Garden"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        openMembershipSettings(in: app)
+        openDataManagement(in: app)
+        app.buttons["settings.ledgers"].tap()
+        XCTAssertTrue(app.staticTexts["Garden"].waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.label.contains("3"))
+    }
+
+    @MainActor
+    func testLocalStoreKitAccountCanReturnToDefaultAfterExpiry() async throws {
+        let session = try localStoreKitSession()
+        _ = try await session.buyProduct(identifier: localMonthly)
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark",
+                            arguments: ["-app.currency.default", "CNY", "-app.privacy.lockEnabled", "NO"])
+        openMembershipSettings(in: app)
+        openDataManagement(in: app)
+        app.buttons["settings.accounts"].tap()
+        app.buttons["action.addAccount"].tap()
+        let field = app.textFields["input.accountName"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let currency = app.descendants(matching: .any)["picker.accountCurrency"].firstMatch
+        currency.tap()
+        app.buttons["currency.USD"].tap()
+        field.tap()
+        field.typeText("Pocket")
+        let save = app.buttons["action.saveAccount"]
+        try await expireWhileEditing(session, in: app, save: save, shot: "currency", english: true)
+        XCTAssertEqual(field.value as? String, "Pocket")
+        currency.tap()
+        app.buttons["currency.CNY"].tap()
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Pocket"].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testLocalStoreKitGracePeriod() async throws {
         let session = try localStoreKitSession()

@@ -74,6 +74,8 @@ public struct LedgerManagementView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .numiCard()
 
+                MembershipLimitNotice(request: creationRequest)
+
                 // 账本列表
                 VStack(alignment: .leading, spacing: NumiSpacing.s3) {
                     Text(NumiLocalized.string("ledger.section"))
@@ -115,6 +117,7 @@ public struct LedgerManagementView: View {
         .numiSheet(item: $editingDraft) { draft in
             LedgerFormSheet(
                 draft: draft,
+                creation: draft.isNew ? creationRequest : nil,
                 existingNames: sortedLedgers.map(\.name)
             ) { saved in
                 if saved.isNew {
@@ -146,8 +149,10 @@ public struct LedgerManagementView: View {
         ledgers.sortedForLocalizedDisplay()
     }
 
+    private var creationRequest: MembershipFeatureRequest { .createLedger(currentCount: ledgers.count) }
+
     private func startCreatingLedger() {
-        switch membership.decision(for: .createLedger(currentCount: ledgers.count)) {
+        switch membership.decision(for: creationRequest) {
         case .granted:
             editingDraft = .new(currencyCode: "CNY")
         case .blocked(let context):
@@ -229,11 +234,14 @@ private struct LedgerFormSheet: View {
     @State private var draft: LedgerDraft
     @State private var showCurrencyPicker = false
 
+    @State private var paywall: MembershipPaywallContext?
+    private let creation: MembershipFeatureRequest?
     private let existingNames: [String]
     private let onSave: (LedgerDraft) -> Void
 
-    init(draft: LedgerDraft, existingNames: [String], onSave: @escaping (LedgerDraft) -> Void) {
+    init(draft: LedgerDraft, creation: MembershipFeatureRequest?, existingNames: [String], onSave: @escaping (LedgerDraft) -> Void) {
         self._draft = State(initialValue: draft)
+        self.creation = creation
         self.existingNames = existingNames
         self.onSave = onSave
     }
@@ -258,6 +266,7 @@ private struct LedgerFormSheet: View {
             NumiForm {
                 Section(NumiLocalized.string("account.name")) {
                     TextField(NumiLocalized.string("ledger.name.placeholder"), text: $draft.name)
+                        .accessibilityIdentifier("input.ledgerName")
                         .font(NumiFont.body)
                 }
 
@@ -295,13 +304,15 @@ private struct LedgerFormSheet: View {
                     Button(NumiLocalized.string("common.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("common.save")) {
+                    MembershipSaveButton(title: NumiLocalized.string("common.save"), creation: creation, paywall: $paywall) {
                         draft.name = draft.name.trimmingCharacters(in: .whitespaces)
                         onSave(draft)
                     }
                     .disabled(!isValid)
+                    .accessibilityIdentifier("action.saveLedger")
                 }
             }
+            .membershipPaywall(context: $paywall, returnToDraft: true)
             .numiSheet(isPresented: $showCurrencyPicker) {
                 NavigationStack {
                     List(CurrencyDefinition.common, id: \.code) { currency in

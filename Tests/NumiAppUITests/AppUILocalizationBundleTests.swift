@@ -78,6 +78,17 @@ final class AppUILocalizationBundleTests: XCTestCase {
         }
     }
 
+    func testMembershipQuotaKeepsActualCountsInAllLanguages() {
+        for language in ["zh-Hans", "en", "zh-Hant", "ja"] {
+            let locale = Locale(identifier: language)
+            let copy = NumiLocalized.format("membership.quota.info", arguments: [23, 20], locale: locale)
+            XCTAssertTrue(copy.contains("23") && copy.contains("20") && copy.contains("Pro"))
+            for key in ["membership.quota.requiresPro", "membership.quota.back"] {
+                XCTAssertNotEqual(NumiLocalized.lookup(key, locale: locale), key)
+            }
+        }
+    }
+
     func testMembershipDetailsCopyCoversAllSupportedRuntimeLanguages() {
         let expectedValues = [
             "zh-Hans": (title: "Numi Pro", benefit: "加密备份", plan: "选择方案"),
