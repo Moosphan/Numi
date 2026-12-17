@@ -72,6 +72,8 @@ final class AccountEntity {
 
 @Model
 final class TransactionEntity {
+    var walletCredit: UUID?
+    var walletDebit: UUID?
     var matchedPlan: UUID?
     var planDueDate: Date?
     // Local undo marker only. Periods own their live transaction link.
@@ -1135,6 +1137,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             )
             entity.matchedPlan = tx.matchedPlan
             entity.planDueDate = tx.planDueDate
+            entity.walletDebit = tx.walletDebit
+            entity.walletCredit = tx.walletCredit
             entity.pendingRefund = tx.pendingRefund
             entity.refundCategoryID = tx.refundCategoryID
             context.insert(entity)
@@ -1316,7 +1320,47 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     public func appendTransactions(_ transactions: [Transaction]) throws {
-        var ids = Set(allTransactions.map(\.id))
+        try applyStatement(StatementBatch(transactions: transactions))
+    }
+
+    public func applyStatement(_ batch: StatementBatch) throws {
+        do { try writeStatement(batch) }
+        catch { context.rollback(); throw error }
+    }
+
+    private func writeStatement(_ batch: StatementBatch) throws {
+        let prior = try context.fetch(FetchDescriptor<TransactionEntity>())
+        var ids = Set(prior.map(\.id))
+        for tx in prior {
+            if let id = tx.walletCredit { ids.insert(id) }
+            if let id = tx.walletDebit { ids.insert(id) }
+        }
+        var transactions = batch.transactions
+        let targets = Set(batch.resolutions.map { $0.existing.id })
+        let linked = Dictionary(uniqueKeysWithValues: prior.filter { !$0.isSoftDeleted && targets.contains($0.id) }.map { ($0.id, $0) })
+        var remaining: [UUID: Int64] = [:]
+        var updates: [(TransactionEntity, WalletResolution)] = []
+        var debits: Set<UUID> = []
+        var credits: Set<UUID> = []
+        let visible = batch.resolutions.contains { $0.kind == .refund } ? prior.filter { !$0.isSoftDeleted }.map(\.domainModel) : []
+        for match in batch.resolutions {
+            guard match.valid, let original = linked[match.existing.id], original.domainModel == match.existing,
+                  let account = match.incoming.accountID, let entity = fetchAccountEntity(id: account), !entity.isHidden,
+                  entity.currencyCode == match.incoming.amount.currencyCode else {
+                throw SwiftDataBookkeepingStoreError.invalidCollection
+            }
+            if let refund = match.refund {
+                let available = remaining[original.id] ?? CollectionState(expense: match.existing, records: visible).remaining.minorUnits
+                guard available >= refund.amount.minorUnits else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+                remaining[original.id] = available - refund.amount.minorUnits
+                transactions.append(refund)
+            } else {
+                guard ids.insert(match.incoming.id).inserted,
+                      match.credit ? credits.insert(original.id).inserted : debits.insert(original.id).inserted
+                else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
+            }
+            updates.append((original, match))
+        }
         for transaction in transactions {
             guard ids.insert(transaction.id).inserted else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
             try validateTransactionAccounts(
@@ -1327,6 +1371,11 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             )
         }
 
+        for (original, match) in updates {
+            if match.kind == .refund { original.pendingRefund = true }
+            else if match.credit { original.walletCredit = match.incoming.id }
+            else { original.walletDebit = match.incoming.id }
+        }
         for transaction in transactions {
             let entity = TransactionEntity(
                 id: transaction.id,
@@ -1343,6 +1392,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 convertedAmountAtRecord: transaction.convertedAmountAtRecord,
                 isSoftDeleted: false
             )
+            entity.refundCategoryID = transaction.refundCategoryID
             context.insert(entity)
             if let accountID = transaction.accountID {
                 try applyBalanceEffect(
@@ -2011,6 +2061,8 @@ private extension TransactionEntity {
         )
         result.matchedPlan = matchedPlan
         result.planDueDate = planDueDate
+        result.walletDebit = walletDebit
+        result.walletCredit = walletCredit
         result.pendingRefund = pendingRefund
         result.refundCategoryID = refundCategoryID
         return result

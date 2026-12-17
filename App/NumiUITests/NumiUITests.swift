@@ -4578,6 +4578,56 @@ final class NumiUITests: XCTestCase {
         wait(for: [ready], timeout: 6)
     }
 
+    func testWalletLinkRefundAndUndo() {
+        let header = "交易时间,交易对方,交易类型,收/支,金额(元),当前状态,交易单号"
+        let original = statementApp(csv: header + "\n2026-12-08 09:20:00,街角咖啡,餐饮,支出,18.50,支付成功,100001")
+        chooseCash(in: original)
+        original.buttons["io.import.csv.confirm"].tap()
+        XCTAssertTrue(original.buttons["io.import.restorePrevious"].waitForExistence(timeout: 6))
+        original.terminate()
+        let app = statementApp(csv: """
+        交易时间,交易对方,交易类型,收/支,金额(元),交易状态,交易订单号
+        2026-12-08 09:20:32,街角咖啡,餐饮,支出,18.50,交易成功,200001
+        2026-12-08 10:21:12,街角咖啡,退款,收入,5,退款成功,200002
+        """)
+        let submit = app.buttons["io.import.csv.confirm"]
+        let link = app.buttons["statement.link.2"]
+        let refund = app.buttons["statement.link.3"]
+        func selectAccount() {
+            app.buttons["statement.account.CNY"].tap()
+            app.buttons["现金"].firstMatch.tap()
+            XCTAssertTrue(link.waitForExistence(timeout: 6))
+        }
+        selectAccount()
+        XCTAssertFalse(submit.isEnabled)
+        app.buttons["statement.row.2"].tap()
+        XCTAssertTrue(submit.isEnabled)
+        link.tap()
+        XCTAssertTrue(link.isSelected)
+        XCTAssertFalse(app.buttons["statement.row.2"].isSelected)
+        if !refund.isHittable { app.scrollViews["scroll.csvImportReview"].swipeUp() }
+        refund.tap()
+        XCTAssertEqual(submit.label, "确认 2 笔")
+        saveScreenshot(named: "wallet-link")
+        submit.tap()
+        let undo = app.buttons["io.import.restorePrevious"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        app.buttons["io.import.csv"].tap()
+        XCTAssertTrue(app.staticTexts["statement.selected"].waitForExistence(timeout: 6))
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertFalse(link.exists)
+        app.buttons["statement.cancel"].tap()
+        undo.tap()
+        let replace = app.buttons["restore.review.replace"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 6))
+        replace.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 6))
+        app.buttons["io.import.csv"].tap()
+        XCTAssertTrue(app.staticTexts["statement.selected"].waitForExistence(timeout: 6))
+        selectAccount()
+        XCTAssertTrue(refund.exists)
+    }
+
     func testStatementWalletSelectionImportAndUndo() {
         let app = statementApp(csv: walletCSV)
         let confirm = app.buttons["io.import.csv.confirm"]

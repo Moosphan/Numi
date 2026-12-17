@@ -1061,7 +1061,7 @@ struct RootShellView: View {
                 ledgerTransactionCounts: ledgerTransactionCounts,
                 exportSnapshot: exportLedgerSnapshot,
                 importSnapshot: importLedgerSnapshot,
-                appendTransactions: { transactions in try store.appendTransactions(transactions) },
+                appendTransactions: { try store.applyStatement($0) },
                 csvComparisonRecords: { store.allTransactions },
                 onManageLedgers: {
                     isManagingLedgers = true

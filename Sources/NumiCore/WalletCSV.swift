@@ -55,12 +55,23 @@ struct WalletHeader {
     }
 }
 
+public struct WalletReviewPayment: Equatable, Sendable {
+    public let line: Int
+    public let kind: WalletResolution.Kind
+    public let id: UUID
+    public let direction: TransactionType
+    public let amount: Money
+    public let date: Date
+    public let merchant: String
+}
+
 /// Normalize exported wallet CSV locally. Keep unsupported rows visible for review.
 struct WalletCSV {
     let source: CSVImportDocument.WalletSource
     let headers = ["id", "type", "amount", "currency", "date", "note", "account"]
     var rows: [CSVImportRow] = []
     var skipped: [CSVImportError] = []
+    var reviewPayments: [WalletReviewPayment] = []
 
     private struct Payment: Equatable {
         let direction: String
@@ -94,6 +105,12 @@ struct WalletCSV {
         // A later row can invalidate the first payment. Keep one differing line per order,
         // so even large groups can point to a contradiction without pairwise comparisons.
         var parsed: [ParsedRow] = []
+        var special: [(String, WalletReviewPayment)] = []
+        var occurrences: [String: Int] = [:]
+        func orderID(_ order: String) -> UUID {
+            let hash = SHA256.hash(data: Data(((header.wechat ? "wx:" : "alipay:") + order).utf8))
+            return Array(hash.prefix(16)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+        }
         var first: [String: (line: Int, payment: Payment)] = [:]
         var blocked: [String: Int] = [:]
         for row in records.dropFirst(index + 1) {
@@ -105,6 +122,7 @@ struct WalletCSV {
             let direction = value(.direction)
             let kind = value(.kind)
             let order = value(.order)
+            occurrences[order, default: 0] += 1
             let merchant = value(.merchant)
             func skip(_ reason: WalletReviewReason) {
                 // Never include raw order numbers, prices or status strings containing refund amounts.
@@ -119,15 +137,16 @@ struct WalletCSV {
                 skip(.columns)
                 continue
             }
-            if kind.contains("退款") || status.contains("退款") || status.contains("退回") {
-                skip(.refund)
-                continue
-            }
-            if ["转账", "提现", "充值", "还款"].contains(where: { kind.contains($0) }) {
-                skip(.transfer)
-                continue
-            }
-            guard ["支付成功", "交易成功", "已收钱", "已转账", "对方已收钱", "收款成功"].contains(status) else {
+            let refund = kind.contains("退款") || status.contains("退款") || status.contains("退回")
+            let transfer = ["转账", "提现", "充值", "还款"].contains(where: { kind.contains($0) })
+            let completed = ["支付成功", "交易成功", "已收钱", "已转账", "对方已收钱", "收款成功"].contains(status)
+            // A refund marker on an expense is not evidence of a new cash receipt.
+            if refund {
+                guard direction == "收入", ["退款成功", "已退款", "已退回", "退款到账"].contains(status)
+                else { skip(.refund); continue }
+            } else if transfer {
+                guard completed, direction == "支出" || direction == "收入" else { skip(.transfer); continue }
+            } else if !completed {
                 skip(.status)
                 continue
             }
@@ -151,6 +170,13 @@ struct WalletCSV {
                 skip(.amount)
                 continue
             }
+            if refund || transfer {
+                special.append((order, WalletReviewPayment(line: row.lineNumber, kind: refund ? .refund : .transfer,
+                    id: orderID(order), direction: direction == "支出" ? .expense : .income,
+                    amount: amount, date: date, merchant: merchant)))
+                skip(refund ? .refund : .transfer)
+                continue
+            }
             let payment = Payment(direction: direction, amount: amount, date: date, merchant: merchant)
             if let original = first[order] {
                 if original.payment != payment { blocked[order] = row.lineNumber }
@@ -159,6 +185,8 @@ struct WalletCSV {
             }
             parsed.append(.valid(line: row.lineNumber, order: order, payment: payment, price: price))
         }
+        // Repeated or disputed order IDs always stay in the skipped list.
+        reviewPayments = special.compactMap { occurrences[$0.0] == 1 ? $0.1 : nil }
         for row in parsed {
             switch row {
             case .skipped(let error):
@@ -170,8 +198,7 @@ struct WalletCSV {
                                          code: .walletReview(.orderConflict), relatedLine: related))
                     continue
                 }
-                let hash = SHA256.hash(data: Data(((header.wechat ? "wx:" : "alipay:") + order).utf8))
-                let uuid = Array(hash.prefix(16)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+                let uuid = orderID(order)
                 rows.append(.init(lineNumber: line, values: [uuid.uuidString, payment.direction, price, "CNY",
                                                              iso.string(from: payment.date), payment.merchant, ""]))
             }

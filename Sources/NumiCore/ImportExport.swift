@@ -167,6 +167,12 @@ public struct CSVImportCandidate: Equatable, Sendable {
     public let line: Int
     public let transaction: Transaction
     public let similar: Bool
+
+    public init(line: Int, transaction: Transaction, similar: Bool) {
+        self.line = line
+        self.transaction = transaction
+        self.similar = similar
+    }
 }
 
 public struct CSVImportResult: Equatable, Sendable {
@@ -289,6 +295,7 @@ public struct CSVImportDocument: Equatable, Sendable {
     public let format: Format
     public var wallet: Bool { walletSource != nil }
     public let skipped: [CSVImportError]
+    public private(set) var reviewPayments: [WalletReviewPayment] = []
 
     init(wallet normalized: WalletCSV, format: Format) {
         headers = normalized.headers
@@ -296,6 +303,7 @@ public struct CSVImportDocument: Equatable, Sendable {
         walletSource = normalized.source
         self.format = format
         skipped = normalized.skipped
+        reviewPayments = normalized.reviewPayments
     }
 
     public init(csv: String) throws {
@@ -432,6 +440,10 @@ public enum NumiCSVImporter {
         fallbackAccounts: [String: UUID] = [:]
     ) -> CSVImportResult {
         var seen = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for tx in existing {
+            if let debit = tx.walletDebit { seen[debit] = tx }
+            if let credit = tx.walletCredit { seen[credit] = tx }
+        }
         var fingerprints = Set(existing.map(CSVFingerprint.init))
         var undated: Set<CSVFingerprint> = []
         let usesFallbackDates = !document.headers.contains { mapping.field(for: $0) == .date }
@@ -527,7 +539,9 @@ public enum NumiCSVImporter {
                 )
                 let key = CSVFingerprint(transaction)
                 if let original = seen[transaction.id] {
-                    let same = CSVFingerprint(original) == key && original.categoryID == categoryID &&
+                    let linked = original.walletDebit == transactionID || original.walletCredit == transactionID
+                    let same = linked ? (original.amount == money && original.ledgerID == context.ledger.id) :
+                        CSVFingerprint(original) == key && original.categoryID == categoryID &&
                         original.convertedAmountAtRecord == convertedAmountAtRecord &&
                         original.reimbursementID == reimbursementID && original.refundOfTransactionID == refundOfTransactionID
                     matches.append(.init(line: row.lineNumber, transaction: transaction, kind: same ? .duplicate : .conflict))

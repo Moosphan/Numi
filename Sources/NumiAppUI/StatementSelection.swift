@@ -7,6 +7,23 @@ struct StatementSelection {
     private enum Choice {
         case excluded, included, confirmedSimilar(UUID?)
     }
+    private(set) var links: [Int: WalletResolution] = [:]
+
+    mutating func link(_ match: WalletResolution, line: Int) {
+        overrides[line] = .excluded
+        if links[line] == match {
+            links.removeValue(forKey: line)
+            return
+        }
+        if match.kind != .refund {
+            links = links.filter { $0.value.kind == .refund || $0.value.credit != match.credit ||
+                $0.value.existing.id != match.existing.id }
+        }
+        links[line] = match
+    }
+
+    mutating func clearLinks() { links.removeAll() }
+
     private var overrides: [Int: Choice] = [:]
 
     func includes(_ row: CSVImportCandidate) -> Bool {
@@ -19,6 +36,7 @@ struct StatementSelection {
     }
 
     mutating func toggle(_ row: CSVImportCandidate) {
+        links.removeValue(forKey: row.line)
         if includes(row) {
             overrides[row.line] = .excluded
         } else {
@@ -30,6 +48,7 @@ struct StatementSelection {
     mutating func clear() {
         useDefaults = false
         overrides.removeAll()
+        clearLinks()
     }
 
     mutating func reset() { self = Self() }
@@ -44,6 +63,9 @@ struct StatementSelection {
         let totals: [Total]
         let overflow: Bool
         let canImport: Bool
+        var resolutions: [WalletResolution] = []
+        var refundTotal: Money?
+        var excessiveRefund = false
     }
 
     func summary(for candidates: [CSVImportCandidate]) -> Summary {
@@ -68,7 +90,27 @@ struct StatementSelection {
                 amounts[code]?[type].map { Total(type: type, amount: $0) }
             }
         }
+        let resolved = candidates.compactMap { row -> WalletResolution? in
+            guard let choice = links[row.line], choice.incoming == row.transaction else { return nil }
+            return choice
+        }
+        var remaining: [UUID: Int64] = [:]
+        var total: Money?
+        for match in resolved where match.kind == .refund {
+            let left = remaining[match.existing.id] ?? match.refundable ?? 0
+            let amount = match.incoming.amount
+            guard left >= amount.minorUnits else {
+                return Summary(transactions: transactions, totals: totals, overflow: false, canImport: false,
+                               resolutions: resolved, excessiveRefund: true)
+            }
+            remaining[match.existing.id] = left - amount.minorUnits
+            guard let sum = try? (total ?? Money.zero(currencyCode: amount.currencyCode)).adding(amount) else {
+                return Summary(transactions: [], totals: [], overflow: true, canImport: false)
+            }
+            total = sum
+        }
         return Summary(transactions: transactions, totals: totals, overflow: false,
-                       canImport: !missingAccount && !transactions.isEmpty)
+                       canImport: !missingAccount && (!transactions.isEmpty || !resolved.isEmpty),
+                       resolutions: resolved, refundTotal: total)
     }
 }

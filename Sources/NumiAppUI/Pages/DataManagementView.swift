@@ -31,7 +31,7 @@ public struct DataManagementView: View {
     private let exportSnapshot: () -> BookkeepingSnapshot
     private let importSnapshot: (BookkeepingSnapshot) throws -> Void
     private let csvComparisonRecords: (() -> [NumiCore.Transaction])?
-    private let appendTransactions: ([NumiCore.Transaction]) throws -> Void
+    private let appendTransactions: (StatementBatch) throws -> Void
     private let recoveryPointService: ImportRecoveryPointService
     private let currentLedgerID: UUID?
 
@@ -42,6 +42,7 @@ public struct DataManagementView: View {
     @State private var selectAnotherStatement = false
     @State private var showCSVImportReview = false
     @State private var csvImportDocument: CSVImportDocument?
+    @State private var deletedIDs: Set<UUID> = []
     @State private var csvImportSnapshot: BookkeepingSnapshot?
     @State private var csvImportLedger: Ledger?
     @State private var hasImportRecoveryPoint: Bool
@@ -52,7 +53,7 @@ public struct DataManagementView: View {
     public init(
         exportSnapshot: @escaping () -> BookkeepingSnapshot,
         importSnapshot: @escaping (BookkeepingSnapshot) throws -> Void,
-        appendTransactions: @escaping ([NumiCore.Transaction]) throws -> Void,
+        appendTransactions: @escaping (StatementBatch) throws -> Void,
         csvComparisonRecords: (() -> [NumiCore.Transaction])? = nil,
         currentLedgerID: UUID? = nil,
         recoveryPointService: ImportRecoveryPointService = .shared
@@ -114,7 +115,7 @@ public struct DataManagementView: View {
                 CSVImportReviewSheet(
                     document: csvImportDocument,
                     ledger: csvImportLedger,
-                    snapshot: csvImportSnapshot,
+                    snapshot: csvImportSnapshot, deletedIDs: deletedIDs,
                     onImport: importCSVTransactions
                 )
             }
@@ -357,7 +358,12 @@ public struct DataManagementView: View {
                 }.value
                 var snapshot = exportSnapshot()
                 // Also compare against deleted IDs, which remain reserved in the database.
-                if let csvComparisonRecords { snapshot.transactions = csvComparisonRecords() }
+                deletedIDs = []
+                if let csvComparisonRecords {
+                    let visible = Set(snapshot.transactions.map(\.id))
+                    snapshot.transactions = csvComparisonRecords()
+                    deletedIDs = Set(snapshot.transactions.lazy.map(\.id).filter { !visible.contains($0) })
+                }
                 guard let targetLedger = CSVImportTargetLedger.resolve(
                     currentLedgerID: currentLedgerID, from: snapshot.ledgers
                 ) else {
@@ -374,7 +380,7 @@ public struct DataManagementView: View {
         }
     }
 
-    private func importCSVTransactions(_ transactions: [NumiCore.Transaction]) {
+    private func importCSVTransactions(_ transactions: StatementBatch) {
         let currentSnapshot: BookkeepingSnapshot
         do {
             currentSnapshot = try LedgerBackup().capture(exportSnapshot())
@@ -390,11 +396,12 @@ public struct DataManagementView: View {
         do {
             try appendTransactions(transactions)
             hasImportRecoveryPoint = true
-            toast = NumiToastMessage(NumiLocalized.string("io.import.csv.success", transactions.count))
+            toast = NumiToastMessage(NumiLocalized.string(transactions.resolutions.isEmpty ? "io.import.csv.success" : "reconcile.success", transactions.count))
         } catch {
             let importError = error
             do {
-                try importSnapshot(currentSnapshot)
+                // The store has already rolled back this batch. Replacing the whole
+                // ledger here would discard deleted IDs kept for duplicate detection.
                 try recoveryPointService.discard()
                 hasImportRecoveryPoint = false
                 toast = NumiToastMessage(NumiLocalized.string("io.import.rollback.success", localizedImportErrorDetail(importError)), isError: true)

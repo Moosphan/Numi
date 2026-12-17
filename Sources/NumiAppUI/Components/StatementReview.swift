@@ -86,6 +86,7 @@ struct StatementPreview: Sendable {
 
     let input: Input
     let candidates: [CSVImportCandidate]
+    let proposals: [Int: [WalletResolution]]
     let skipped: [Skipped]
     private let groups: [SkipFilter: [Skipped]]
     let merchants: [String]
@@ -100,17 +101,43 @@ struct StatementPreview: Sendable {
         filter == .all ? skipped : groups[filter] ?? []
     }
 
-    init(input: Input, document: CSVImportDocument, context: CSVImportContext, existing: [NumiCore.Transaction]) {
+    init(input: Input, document: CSVImportDocument, context: CSVImportContext, existing: [NumiCore.Transaction],
+         subscriptions: [Subscription] = [], deletedIDs: Set<UUID> = []) {
         self.input = input
         source = document.walletSource
         format = document.format
         showRowAccount = !document.wallet
         let preview = NumiCSVImporter.preview(document: document, mapping: input.mapping, context: context,
                                               existing: existing, merchantRules: input.rules, fallbackAccounts: input.accounts)
-        accountCurrencies = preview.accountCurrencies.sorted()
-        candidates = preview.candidates
+        var currencies = preview.accountCurrencies
+        if !document.reviewPayments.isEmpty { currencies.insert("CNY") }
+        accountCurrencies = currencies.sorted()
+        var options: [Int: [WalletResolution]] = [:]
+        var available = preview.candidates
+        if document.wallet, let account = input.accounts["CNY"],
+           context.accounts.contains(where: { $0.id == account && !$0.isHidden && $0.balance.currencyCode == "CNY" }) {
+            let index = WalletReconciliation(ledgerID: context.ledger.id, records: existing,
+                                              subscriptions: subscriptions, excluding: deletedIDs)
+            available = available.map { row in
+                let proposals = index.matches(row.transaction, kind: .payment)
+                guard !proposals.isEmpty else { return row }
+                options[row.line] = proposals
+                return CSVImportCandidate(line: row.line, transaction: row.transaction, similar: true)
+            }
+            for item in document.reviewPayments {
+                let tx = NumiCore.Transaction(id: item.id, type: item.direction, amount: item.amount, occurredAt: item.date,
+                    accountID: account, ledgerID: context.ledger.id, note: item.merchant)
+                let proposals = index.matches(tx, kind: item.kind)
+                guard !proposals.isEmpty else { continue }
+                options[item.line] = proposals
+                available.append(CSVImportCandidate(line: item.line, transaction: tx, similar: true))
+            }
+            if !document.reviewPayments.isEmpty { available.sort { $0.line < $1.line } }
+        }
+        proposals = options
+        candidates = available
         let matches = preview.matches.filter { $0.kind != .similar }.map(Skipped.match)
-        skipped = (matches + preview.errors.map(Skipped.invalid)).sorted { $0.line < $1.line }
+        skipped = (matches + preview.errors.filter { options[$0.lineNumber] == nil }.map(Skipped.invalid)).sorted { $0.line < $1.line }
         groups = Dictionary(grouping: skipped, by: \.filter)
         if document.wallet {
             let names = document.rows.lazy.filter { $0.values[1] == "支出" }.map { $0.values[5] }
@@ -153,7 +180,7 @@ struct StatementTotals: View {
                 }
                 Spacer(minLength: 0)
                 if !summary.overflow {
-                    Text(NumiLocalized.string("statement.selected", summary.transactions.count))
+                    Text(NumiLocalized.string("statement.selected", summary.transactions.count + summary.resolutions.count))
                         .numiBadge()
                         .accessibilityIdentifier("statement.selected")
                 }
@@ -161,7 +188,7 @@ struct StatementTotals: View {
             NumiInsetDivider(leadingInset: 0)
             if summary.overflow {
                 Text(NumiLocalized.string("statement.overflow")).foregroundStyle(NumiColor.negativeText)
-            } else if summary.totals.isEmpty {
+            } else if summary.totals.isEmpty && summary.resolutions.isEmpty {
                 Text(NumiLocalized.string("statement.none")).foregroundStyle(NumiColor.textSecondary)
             } else {
                 ForEach(summary.totals.indices, id: \.self) { index in
@@ -175,6 +202,21 @@ struct StatementTotals: View {
                             .font(NumiFont.rounded(size: 20, weight: .bold))
                             .foregroundStyle(total.type.statementColor)
                             .accessibilityIdentifier("statement.total." + code + "." + total.type.rawValue)
+                    }
+                }
+            }
+            if !summary.resolutions.isEmpty {
+                let refunds = summary.resolutions.filter { $0.kind == .refund }
+                let linked = summary.resolutions.count - refunds.count
+                if linked > 0 { Text(NumiLocalized.string("reconcile.count", linked)) }
+                if summary.excessiveRefund {
+                    Text(NumiLocalized.string("reconcile.excess")).foregroundStyle(NumiColor.negativeText)
+                } else if let amount = summary.refundTotal {
+                    HStack {
+                        Text(NumiLocalized.string("reconcile.refunds", refunds.count))
+                        Spacer()
+                        Text(privacy.display(amount)).font(NumiFont.bodyStrong)
+                            .foregroundStyle(NumiColor.incomeText).monospacedDigit()
                     }
                 }
             }
@@ -297,7 +339,9 @@ struct StatementRows: View {
         LazyVStack(spacing: 0) {
             ForEach(preview.candidates, id: \.line) { row in
                 if row.line != preview.candidates.first?.line { NumiInsetDivider(leadingInset: 48) }
-                candidate(row)
+                if let options = preview.proposals[row.line] {
+                    StatementMatchRow(row: row, options: options, selection: $selection)
+                } else { candidate(row) }
             }
         }
         .numiCard()

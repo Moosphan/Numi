@@ -46,7 +46,7 @@ public struct SettingsView: View {
     private let exportSnapshot: (() -> BookkeepingSnapshot)?
     private let importSnapshot: ((BookkeepingSnapshot) throws -> Void)?
     private let csvComparisonRecords: (() -> [NumiCore.Transaction])?
-    private let appendTransactions: (([NumiCore.Transaction]) throws -> Void)?
+    private let appendTransactions: ((StatementBatch) throws -> Void)?
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
     private var membershipStatus: MembershipStatus {
@@ -124,7 +124,7 @@ public struct SettingsView: View {
         ledgerTransactionCounts: [UUID: Int] = [:],
         exportSnapshot: (() -> BookkeepingSnapshot)? = nil,
         importSnapshot: ((BookkeepingSnapshot) throws -> Void)? = nil,
-        appendTransactions: (([NumiCore.Transaction]) throws -> Void)? = nil,
+        appendTransactions: ((StatementBatch) throws -> Void)? = nil,
         csvComparisonRecords: (() -> [NumiCore.Transaction])? = nil,
         membershipStatus: MembershipStatus = .free,
         onManageLedgers: @escaping () -> Void = {},

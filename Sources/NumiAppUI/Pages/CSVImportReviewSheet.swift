@@ -15,9 +15,11 @@ public struct CSVImportReviewSheet: View {
     @State private var showMapping = false
     @State private var submitted = false
     private let existing: [NumiCore.Transaction]
+    private let deletedIDs: Set<UUID>
+    private let subscriptions: [Subscription]
     private let document: CSVImportDocument
     private let context: CSVImportContext
-    private let onImport: ([NumiCore.Transaction]) -> Void
+    private let onImport: (StatementBatch) -> Void
     private let templateStore: CSVImportMappingTemplateStore
 
     @Environment(\.dismiss) private var dismiss
@@ -31,10 +33,12 @@ public struct CSVImportReviewSheet: View {
     public init(
         document: CSVImportDocument,
         ledger: Ledger,
-        snapshot: BookkeepingSnapshot,
+        snapshot: BookkeepingSnapshot, deletedIDs: Set<UUID> = [],
         templateStore: CSVImportMappingTemplateStore = .shared,
-        onImport: @escaping ([NumiCore.Transaction]) -> Void
+        onImport: @escaping (StatementBatch) -> Void
     ) {
+        self.deletedIDs = deletedIDs
+        self.subscriptions = snapshot.subscriptions
         existing = snapshot.transactions
         self.document = document
         context = CSVImportContext(
@@ -52,7 +56,7 @@ public struct CSVImportReviewSheet: View {
         let input = StatementPreview.Input(mapping: mapping, accounts: accounts, rules: document.wallet ? rules : [:])
         let preview = prepared?.input == input ? prepared : nil
         let summary = preview.map { selection.summary(for: $0.candidates) }
-        let transactions = summary?.transactions ?? []
+        let batch = StatementBatch(transactions: summary?.transactions ?? [], resolutions: summary?.resolutions ?? [])
         let canImport = !submitted && summary?.canImport == true
         NavigationStack {
             ScrollView {
@@ -97,10 +101,10 @@ public struct CSVImportReviewSheet: View {
                     Button {
                         guard canImport, !submitted else { return }
                         submitted = true
-                        onImport(transactions)
+                        onImport(batch)
                         dismiss()
                     } label: {
-                        Text(NumiLocalized.string("statement.import", transactions.count))
+                        Text(NumiLocalized.string(batch.resolutions.isEmpty ? "statement.import" : "reconcile.apply", batch.count))
                             .font(NumiFont.bodyStrong)
                             .foregroundStyle(canImport ? NumiColor.accentDeep : NumiColor.textTertiary)
                             .frame(minHeight: 44)
@@ -113,8 +117,8 @@ public struct CSVImportReviewSheet: View {
         }
         .tint(NumiColor.accentDeep)
         .task(id: input) {
-            let worker = Task.detached(priority: .userInitiated) { [document, context, existing] in
-                StatementPreview(input: input, document: document, context: context, existing: existing)
+            let worker = Task.detached(priority: .userInitiated) { [document, context, existing, subscriptions, deletedIDs] in
+                StatementPreview(input: input, document: document, context: context, existing: existing, subscriptions: subscriptions, deletedIDs: deletedIDs)
             }
             let output = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
             guard !Task.isCancelled else { return }
@@ -144,6 +148,7 @@ public struct CSVImportReviewSheet: View {
             }
             .presentationDetents([.height(240), .large])
         }
+        .onChange(of: accounts) { _, _ in selection.clearLinks() }
         .onChange(of: mapping) { _, _ in selection.reset() }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)

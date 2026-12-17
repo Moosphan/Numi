@@ -7,6 +7,9 @@ public enum TransactionType: String, Codable, Sendable {
 }
 
 public struct Transaction: Codable, Equatable, Identifiable, Sendable {
+    /// Hashed wallet identifiers allow the two sides of a transfer to be reconciled independently.
+    public var walletDebit: UUID?
+    public var walletCredit: UUID?
     public var matchedPlan: UUID?
     /// The scheduled occurrence is independent of the editable transaction date.
     public var planDueDate: Date?
@@ -28,7 +31,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public let convertedAmountAtRecord: Money?
 
     private enum CodingKeys: String, CodingKey {
-        case pendingRefund, refundCategoryID, planDueDate, matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
+        case walletDebit, walletCredit, pendingRefund, refundCategoryID, planDueDate, matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
         case reimbursementID, refundOfTransactionID, convertedAmountAtRecord
     }
 
@@ -128,6 +131,8 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
         self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
         pendingRefund = try container.decodeIfPresent(Bool.self, forKey: .pendingRefund)
         refundCategoryID = try container.decodeIfPresent(UUID.self, forKey: .refundCategoryID)
+        walletDebit = try container.decodeIfPresent(UUID.self, forKey: .walletDebit)
+        walletCredit = try container.decodeIfPresent(UUID.self, forKey: .walletCredit)
         self.planDueDate = try container.decodeIfPresent(Date.self, forKey: .planDueDate)
         self.matchedPlan = try container.decodeIfPresent(UUID.self, forKey: .matchedPlan)
         self.reimbursementID = try container.decodeIfPresent(UUID.self, forKey: .reimbursementID)
