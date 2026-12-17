@@ -7,6 +7,7 @@ public struct NumiRecordRow: View {
     public enum Style {
         case card
         case grouped
+        case batch
     }
 
     private let transaction: NumiCore.Transaction
@@ -40,6 +41,8 @@ public struct NumiRecordRow: View {
 
     public var body: some View {
         let amount = amountText
+        let hasNote = style == .batch && !transaction.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let title = hasNote ? transaction.note : categoryName
         let secondaryText = self.secondaryText
         let stacked = typeSize.isAccessibilitySize || amount.count > 16
         let layout = stacked
@@ -49,7 +52,8 @@ public struct NumiRecordRow: View {
             CategoryIconView(iconName: iconName, size: style == .grouped ? NumiGroupedListMetrics.groupedIconFrame : 36)
 
             VStack(alignment: .leading, spacing: NumiSpacing.s1) {
-                Text(categoryName)
+                Text(title)
+                    .lineLimit(style == .batch ? 2 : nil)
                     .font(NumiFont.bodyStrong)
                     .foregroundStyle(NumiColor.textPrimary)
                 if let secondaryText {
@@ -70,12 +74,12 @@ public struct NumiRecordRow: View {
                 .layoutPriority(1)
                 .accessibilityIdentifier(amountAccessibilityIdentifier)
         }
-        .padding(.horizontal, style == .grouped ? NumiGroupedListMetrics.rowHorizontalPadding : 14)
-        .padding(.vertical, style == .grouped ? 8 : 12)
-        .frame(minHeight: style == .grouped ? 66 : nil)
+        .padding(.horizontal, style == .batch ? 0 : (style == .grouped ? NumiGroupedListMetrics.rowHorizontalPadding : 14))
+        .padding(.vertical, style == .card ? 12 : 8)
+        .frame(minHeight: style == .batch ? 70 : (style == .grouped ? 66 : nil))
         .background(rowBackground)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([categoryName, secondaryText, amount].compactMap { $0 }.joined(separator: "，"))
+        .accessibilityLabel([title, secondaryText, amount].compactMap { $0 }.joined(separator: "，"))
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 
@@ -107,6 +111,10 @@ public struct NumiRecordRow: View {
         let timeText = showsDate
             ? transaction.occurredAt.numiFormatted(.dateTime.year().month().day().hour().minute())
             : transaction.occurredAt.numiTimeText()
+        if style == .batch {
+            return transaction.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? timeText : categoryName + " · " + timeText
+        }
         if showsDate {
             let detail = [subtitle, transaction.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             return detail.isEmpty ? timeText : timeText + "\n" + detail
@@ -137,6 +145,8 @@ extension NumiRecordRow.Style {
         switch self {
         case .card, .grouped:
             return true
+        case .batch:
+            return false
         }
     }
 }

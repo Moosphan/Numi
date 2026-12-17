@@ -274,6 +274,7 @@ public struct PlansView: View {
                 plan: plan,
                 periods: periods,
                 categories: categories,
+                accounts: accounts,
                 onUpdatePeriod: onUpdateInstallmentPeriod,
                 onRecordPayment: onRecordInstallmentPayment,
                 onSettlePlan: onSettleInstallmentPlan,
@@ -347,7 +348,7 @@ public struct PlansView: View {
                 )
                 editingDraft = nil
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.height(510), .large])
         }
         .numiSheet(isPresented: $showAddSubscription) {
             SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode,
@@ -386,7 +387,8 @@ public struct PlansView: View {
                 categories: categories,
                 accounts: accounts,
                 defaultCurrencyCode: defaultCurrencyCode,
-                existing: plan
+                existing: plan,
+                minimumCount: plan.minimumPeriodCount(in: installmentPeriods)
             ) { updated in
                 onUpdateInstallmentPlan(updated)
                 editingInstallment = nil
@@ -406,7 +408,7 @@ public struct PlansView: View {
     }
 
     private func paymentSource(_ accountID: UUID?) -> some View {
-        let account = accounts.first { $0.id == accountID } ?? (accountID == nil ? accounts.first : nil)
+        let account = accounts.first { $0.id == accountID && !$0.isHidden }
         return Text([ledger?.name, account?.localizedDisplayName ?? NumiLocalized.string("nm.unavailable")]
             .compactMap { $0 }.joined(separator: " · "))
             .font(NumiFont.caption).foregroundStyle(NumiColor.textSecondary)
@@ -1272,7 +1274,7 @@ private struct BudgetDraft: Identifiable {
         self.persistedBudgetID = model.persistedBudgetID
         self.requiresScope = false
         self.period = model.period
-        self.amountText = Self.decimalText(for: model.amount)
+        self.amountText = AccountDraft.decimalText(for: model.amount)
         self.currencyCode = model.amount.currencyCode
         self.isEnabled = model.isEnabled
         self.isRolloverEnabled = model.isRolloverEnabled
@@ -1322,17 +1324,6 @@ private struct BudgetDraft: Identifiable {
         self.categoryID = categoryID
         self.accountID = accountID
     }
-
-    private static func decimalText(for money: Money) -> String {
-        let scale = Money.scale(for: money.currencyCode)
-        let sign = money.minorUnits < 0 ? "-" : ""
-        let absolute = abs(money.minorUnits)
-        let whole = absolute / scale
-        let fractionDigits = Money.fractionDigits(for: money.currencyCode)
-        guard fractionDigits > 0 else { return "\(sign)\(whole)" }
-        let fraction = absolute % scale
-        return "\(sign)\(whole).\(String(format: "%0\(fractionDigits)lld", fraction))"
-    }
 }
 
 private struct BudgetFormView: View {
@@ -1368,81 +1359,53 @@ private struct BudgetFormView: View {
 
     var body: some View {
         NavigationStack {
-            NumiForm {
-                Section {
-                    TextField(NumiLocalized.string("budget.amount"), text: $draft.amountText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .monospacedDigit()
-                        .accessibilityIdentifier("input.budgetAmount")
-
-                    Button {
-                        draft.isEnabled.toggle()
-                    } label: {
-                        HStack(spacing: NumiSpacing.s3) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(NumiLocalized.string("budget.enable"))
-                                Text(NumiLocalized.string("budget.enable.desc"))
-                                    .font(NumiFont.footnote)
-                                    .foregroundStyle(NumiColor.textTertiary)
-                            }
-                            Spacer()
-                            Toggle(NumiLocalized.string( "budget.enable"), isOn: $draft.isEnabled)
-                                .toggleStyle(NumiSwitchStyle(showsLabel: false))
-                                .allowsHitTesting(false)
-                        }
-                        .contentShape(Rectangle())
+            NumiEditorContent {
+                NumiFormGroup(heading: title) {
+                    NumiEntryRow(title: NumiLocalized.string("budget.amount"), text: $draft.amountText,
+                                 id: "input.budgetAmount", currency: draft.currencyCode)
+                    Divider()
+                    Toggle(NumiLocalized.string("budget.enable"), isOn: $draft.isEnabled)
+                        .frame(minHeight: 48).accessibilityIdentifier("toggle.budgetEnabled")
+                }
+                NumiFormGroup(heading: NumiLocalized.string("budget.scope")) {
+                    NumiMenuRow(title: NumiLocalized.string("budget.category"), icon: "square.grid.2x2",
+                                selection: $draft.categoryID, values: [nil] + categories.map { Optional($0.id) },
+                                id: "budget.category") { id in
+                        categories.first { $0.id == id }?.localizedDisplayName
+                            ?? NumiLocalized.string(id == nil ? "budget.all.categories" : "goal.relink")
                     }
-                    .buttonStyle(NumiPressStyle())
-                    .accessibilityIdentifier("toggle.budgetEnabled")
-
-                    Toggle(isOn: Binding(
-                        get: { draft.isRolloverEnabled },
-                        set: { setRollover($0) }
-                    )) {
-                        HStack(spacing: NumiSpacing.s3) {
+                    Divider()
+                    NumiMenuRow(title: NumiLocalized.string("budget.account"), icon: "wallet.pass",
+                                selection: $draft.accountID, values: [nil] + accounts.map { Optional($0.id) },
+                                id: "budget.account") { id in
+                        accounts.first { $0.id == id }?.localizedDisplayName
+                            ?? NumiLocalized.string(id == nil ? "budget.all.accounts" : "goal.relink")
+                    }
+                }
+                NumiFormGroup {
+                    Toggle(isOn: Binding(get: { draft.isRolloverEnabled }, set: setRollover)) {
+                        HStack {
                             NumiSymbol(systemName: "arrow.turn.down.right", size: 21)
-                                .foregroundStyle(NumiColor.accentDeep)
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: NumiSpacing.s2) {
-                                    Text(NumiLocalized.string("budget.rollover.title"))
-                                        .foregroundStyle(NumiColor.textPrimary)
-                                    Text("Pro")
-                                        .numiBadge()
-                                }
-                                Text(NumiLocalized.string("budget.rollover.detail"))
-                                    .font(NumiFont.footnote)
-                                    .foregroundStyle(NumiColor.textTertiary)
-                            }
-                            Spacer()
+                            Text(NumiLocalized.string("budget.rollover.title"))
+                            Text("Pro").numiBadge()
                         }
                     }
-                    .tint(NumiColor.accentDeep)
+                    .frame(minHeight: 48)
                     .disabled(!draft.isEnabled)
                     .accessibilityIdentifier("toggle.budgetRollover")
-                } header: {
-                    Text(title).numiSectionHeading()
-                } footer: {
-                    Text(NumiLocalized.string("budget.local.desc"))
-                }
-
-                Section(NumiLocalized.string("budget.scope")) {
-                    Picker(NumiLocalized.string("budget.category"), selection: $draft.categoryID) {
-                        Text(NumiLocalized.string("budget.all.categories")).tag(UUID?.none)
-                        ForEach(categories) { category in
-                            Text(category.localizedDisplayName).tag(Optional(category.id))
-                        }
-                    }
-                    Picker(NumiLocalized.string("budget.account"), selection: $draft.accountID) {
-                        Text(NumiLocalized.string("budget.all.accounts")).tag(UUID?.none)
-                        ForEach(accounts) { account in
-                            Text(account.localizedDisplayName).tag(Optional(account.id))
-                        }
-                    }
+                    Divider()
+                    DisclosureGroup(NumiLocalized.string("plan.rules")) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(NumiLocalized.string("budget.enable.desc"))
+                            Text(NumiLocalized.string("budget.rollover.detail"))
+                            Text(NumiLocalized.string("budget.local.desc"))
+                        }.font(NumiFont.footnote).padding(.vertical, 8)
+                    }.font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary).frame(minHeight: 44)
                 }
             }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .onChange(of: draft.categoryID) { _, _ in
                 validateScopeSelection()
             }
@@ -1461,6 +1424,7 @@ private struct BudgetFormView: View {
                         save()
                     }
                     .disabled(!canSave)
+                    .opacity(canSave ? 1 : 0.45)
                     .accessibilityIdentifier("action.saveBudget")
                 }
             }
@@ -1490,6 +1454,8 @@ private struct BudgetFormView: View {
             return false
         }
         return amount.minorUnits >= 0
+            && (draft.categoryID == nil || categories.contains { $0.id == draft.categoryID })
+            && (draft.accountID == nil || accounts.contains { $0.id == draft.accountID })
             && (!draft.requiresScope || AdvancedBudgetCreationPolicy.hasScope(
                 categoryID: draft.categoryID,
                 accountID: draft.accountID
@@ -1551,6 +1517,7 @@ private struct BudgetFormView: View {
 private struct SubscriptionFormView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.subscription.requiresConfirmation") private var needsConfirmation = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var draftID = UUID()
     @State private var name = ""
     @State private var logo: PlanLogo?
@@ -1582,7 +1549,7 @@ private struct SubscriptionFormView: View {
         self.onSave = onSave
         if let sub = existing {
             _name = State(initialValue: sub.name)
-            _amountText = State(initialValue: Self.decimalText(for: sub.amount))
+            _amountText = State(initialValue: AccountDraft.decimalText(for: sub.amount))
             _cycle = State(initialValue: sub.cycle)
             _customIntervalValueText = State(initialValue: sub.customInterval.map { String($0.value) } ?? "1")
             _customIntervalUnit = State(initialValue: sub.customInterval?.unit ?? .month)
@@ -1590,82 +1557,61 @@ private struct SubscriptionFormView: View {
             _accountID = State(initialValue: sub.accountID)
             _nextBillingDate = State(initialValue: sub.nextBillingDate)
             _note = State(initialValue: sub.note)
+        } else {
+            _accountID = State(initialValue: PlanFormCurrencyResolver.compatibleAccounts(
+                accounts, currencyCode: defaultCurrencyCode
+            ).first?.id)
         }
     }
 
     var body: some View {
-        let amount = try? Money(decimalString: amountText, currencyCode: currencyCode)
+        let amount = PlanPaymentDraft.parse(amountText, currency: currencyCode)
         let draft = makeDraft(amount: amount ?? .zero(currencyCode: currencyCode))
         let hasValidInterval = cycle != .custom || (draft.customInterval != nil && draft.advanced() != nil)
+        let validAmount = (amount?.minorUnits ?? 0) > 0
         let canSave = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && amount != nil && hasValidInterval
+            && validAmount && hasValidInterval && compatibleAccounts.contains { $0.id == accountID }
         NavigationStack {
-            NumiForm {
-                Section {
-                    TextField(NumiLocalized.string("subscription.name"), text: $name)
-                        .accessibilityIdentifier("input.subscriptionName")
-                    TextField(NumiLocalized.string("subscription.amount"), text: $amountText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .monospacedDigit()
-                        .accessibilityIdentifier("input.subscriptionAmount")
-                    TextField(NumiLocalized.string("record.note"), text: $note)
-                        .accessibilityIdentifier("input.subscriptionNote")
-                    PlanLogoField(logo: $logo, fallback: "repeat")
-                } header: {
-                    Text(NumiLocalized.string("subscription.info")).numiSectionHeading()
+            NumiEditorContent {
+                PlanIdentityFields(installment: false, currency: currencyCode, name: $name,
+                                   amount: $amountText, logo: $logo, note: $note)
+                if !amountText.isEmpty && !validAmount {
+                    Text(NumiLocalized.string("plan.invalidAmount")).font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.negativeText)
                 }
-
-                Section {
-                    Picker(NumiLocalized.string("subscription.cycle"), selection: $cycle) {
-                        ForEach(SubscriptionCycle.allCases, id: \.self) { c in
-                            Text(c.displayName).tag(c)
-                        }
+                NumiFormGroup(heading: NumiLocalized.string("subscription.billing.setting")) {
+                    NumiMenuRow(title: NumiLocalized.string("subscription.cycle"), icon: "arrow.triangle.2.circlepath",
+                                selection: $cycle, values: SubscriptionCycle.allCases, id: "picker.subscriptionCycle") {
+                        $0.displayName
                     }
-                    .accessibilityIdentifier("picker.subscriptionCycle")
-
                     if cycle == .custom {
-                        TextField(NumiLocalized.string("subscription.interval.value"), text: $customIntervalValueText)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                            .monospacedDigit()
-                            .accessibilityIdentifier("input.subscriptionCustomIntervalValue")
-
-                        Picker(NumiLocalized.string("subscription.interval.unit"), selection: $customIntervalUnit) {
-                            ForEach(SubscriptionIntervalUnit.allCases, id: \.self) { unit in
-                                Text(unit.displayName).tag(unit)
-                            }
-                        }
-                        .accessibilityIdentifier("picker.subscriptionCustomIntervalUnit")
+                        Divider()
+                        NumiEntryRow(title: NumiLocalized.string("subscription.interval.value"),
+                                     text: $customIntervalValueText, id: "input.subscriptionCustomIntervalValue", integer: true)
+                        Divider()
+                        NumiMenuRow(title: NumiLocalized.string("subscription.interval.unit"),
+                                    selection: $customIntervalUnit, values: SubscriptionIntervalUnit.allCases,
+                                    id: "picker.subscriptionCustomIntervalUnit") { $0.displayName }
                     }
-
-                    NumiAccountPickerRow(
-                        title: NumiLocalized.string("record.account"),
-                        accounts: compatibleAccounts,
-                        selectedAccountID: $accountID,
-                        accessibilityIdentifier: "picker.subscriptionAccount"
-                    )
-
-                    DatePicker(NumiLocalized.string("billing.start"), selection: $nextBillingDate, displayedComponents: .date)
+                    Divider()
+                    PlanAccountField(accounts: compatibleAccounts, selection: $accountID, id: "picker.subscriptionAccount")
+                    Divider()
+                    NumiDayRow(title: NumiLocalized.string("billing.start"), date: $nextBillingDate)
                         .accessibilityIdentifier("picker.subscriptionNextDate")
-                    if !hasValidInterval {
-                        Text(NumiLocalized.string("billing.invalid"))
-                            .font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.negativeText)
-                    } else if draft.isEnabled {
-                        SubscriptionSchedulePreview(subscription: draft)
-                            .padding(.vertical, NumiSpacing.s1)
-                    }
-                } header: {
-                    Text(NumiLocalized.string("subscription.billing.setting")).numiSectionHeading()
-                } footer: {
-                    if draft.isEnabled {
-                        Text(NumiLocalized.string(needsConfirmation ? "billing.manual" : "billing.automatic"))
-                    }
+                }
+                .animation(NumiMotion.tab(reduce: reduce), value: cycle)
+                if !hasValidInterval {
+                    Text(NumiLocalized.string("billing.invalid")).font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.negativeText)
+                } else if draft.isEnabled {
+                    SubscriptionSchedulePreview(subscription: draft)
+                    Text(NumiLocalized.string(needsConfirmation ? "billing.manual" : "billing.automatic"))
+                        .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
                 }
             }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .navigationTitle(existing == nil ? Text(NumiLocalized.string("subscription.add")) : Text(NumiLocalized.string("subscription.edit")))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1681,6 +1627,7 @@ private struct SubscriptionFormView: View {
                         onSave(draft)
                     }
                     .disabled(!canSave)
+                    .opacity(canSave ? 1 : 0.45)
                     .accessibilityIdentifier("action.saveSubscription")
                 }
             }
@@ -1716,17 +1663,6 @@ private struct SubscriptionFormView: View {
     private var compatibleAccounts: [Account] {
         PlanFormCurrencyResolver.compatibleAccounts(accounts, currencyCode: currencyCode)
     }
-
-    private static func decimalText(for money: Money) -> String {
-        let scale = Money.scale(for: money.currencyCode)
-        let sign = money.minorUnits < 0 ? "-" : ""
-        let absolute = abs(money.minorUnits)
-        let whole = absolute / scale
-        let fractionDigits = Money.fractionDigits(for: money.currencyCode)
-        guard fractionDigits > 0 else { return "\(sign)\(whole)" }
-        let fraction = absolute % scale
-        return "\(sign)\(whole).\(String(format: "%0\(fractionDigits)lld", fraction))"
-    }
 }
 
 // MARK: - Installment Form
@@ -1735,9 +1671,10 @@ private struct InstallmentFormView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var logo: PlanLogo?
+    @State private var draftID = UUID()
     @State private var totalAmountText = ""
     @State private var periodCountText = "12"
-    @State private var feePerPeriodText = "0"
+    @State private var feePerPeriodText = ""
     @State private var note = ""
     @State private var firstPaymentDate = Date()
     @State private var accountID: UUID?
@@ -1745,6 +1682,7 @@ private struct InstallmentFormView: View {
 
     private let categories: [NumiCore.Category]
     private let existing: InstallmentPlan?
+    private let minimumCount: Int
     private let accounts: [Account]
     private let defaultCurrencyCode: String
     private let onSave: (InstallmentPlan) -> Void
@@ -1752,7 +1690,9 @@ private struct InstallmentFormView: View {
     @State private var paywall: MembershipPaywallContext?
 
     init(categories: [NumiCore.Category], accounts: [Account], defaultCurrencyCode: String = "CNY",
-         existing: InstallmentPlan? = nil, creation: MembershipFeatureRequest? = nil, onSave: @escaping (InstallmentPlan) -> Void) {
+         existing: InstallmentPlan? = nil, minimumCount: Int = 1,
+         creation: MembershipFeatureRequest? = nil, onSave: @escaping (InstallmentPlan) -> Void) {
+        self.minimumCount = minimumCount
         self.creation = existing == nil ? creation : nil
         self.categories = categories
         self.accounts = accounts
@@ -1762,64 +1702,88 @@ private struct InstallmentFormView: View {
         self.onSave = onSave
         if let plan = existing {
             _name = State(initialValue: plan.name)
-            _totalAmountText = State(initialValue: Self.decimalText(for: plan.totalAmount))
+            _totalAmountText = State(initialValue: AccountDraft.decimalText(for: plan.totalAmount))
             _periodCountText = State(initialValue: "\(plan.periodCount)")
-            _feePerPeriodText = State(initialValue: Self.decimalText(for: plan.feePerPeriod))
+            _feePerPeriodText = State(initialValue: AccountDraft.decimalText(for: plan.feePerPeriod))
             _note = State(initialValue: plan.note)
             _firstPaymentDate = State(initialValue: plan.firstPaymentDate)
             _accountID = State(initialValue: plan.accountID)
             _categoryID = State(initialValue: plan.categoryID)
         } else {
-            _accountID = State(initialValue: accounts.first?.id)
-            _categoryID = State(initialValue: categories.first(where: { $0.kind == .expense })?.id)
+            _accountID = State(initialValue: PlanFormCurrencyResolver.compatibleAccounts(
+                accounts, currencyCode: defaultCurrencyCode
+            ).first?.id)
+            let expenses = categories.filter { $0.kind == .expense && !$0.isHidden }
+            _categoryID = State(initialValue: (expenses.first { $0.builtInKey == "category.default.expense.shopping" }
+                                               ?? expenses.first)?.id)
         }
     }
 
-    var body: some View {
-        NavigationStack {
-            NumiForm {
-                Section {
-                    TextField(NumiLocalized.string("installment.name"), text: $name)
-                        .accessibilityIdentifier("input.installmentName")
-                    TextField(NumiLocalized.string("installment.total"), text: $totalAmountText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .monospacedDigit()
-                        .accessibilityIdentifier("input.installmentTotal")
-                    TextField(NumiLocalized.string("record.note"), text: $note)
-                        .accessibilityIdentifier("input.installmentNote")
-                    PlanLogoField(logo: $logo, fallback: "creditcard")
-                } header: {
-                    Text(NumiLocalized.string("installment.info")).numiSectionHeading()
-                }
+    private var expenses: [NumiCore.Category] {
+        categories.filter { $0.kind == .expense && !$0.isHidden }
+    }
 
-                Section {
-                    TextField(NumiLocalized.string("installment.periods"), text: $periodCountText)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .accessibilityIdentifier("input.installmentPeriods")
-                    TextField(NumiLocalized.string("installment.fee"), text: $feePerPeriodText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .monospacedDigit()
-                        .accessibilityIdentifier("input.installmentFee")
-                    NumiAccountPickerRow(
-                        title: NumiLocalized.string("record.account"),
-                        accounts: compatibleAccounts,
-                        selectedAccountID: $accountID,
-                        accessibilityIdentifier: "picker.installmentAccount"
-                    )
-                    DatePicker("installment.first.date", selection: $firstPaymentDate, displayedComponents: .date)
+    private func makePlan(_ payment: PlanPaymentDraft) -> InstallmentPlan {
+        var plan = InstallmentPlan(id: existing?.id ?? draftID, ledgerID: existing?.ledgerID,
+                                   name: name, totalAmount: payment.total, feePerPeriod: payment.fee,
+                                   periodCount: payment.count, firstPaymentDate: firstPaymentDate,
+                                   accountID: accountID, categoryID: categoryID, note: note)
+        plan.logo = logo
+        return plan
+    }
+
+    var body: some View {
+        let result = PlanPaymentDraft.validate(total: totalAmountText, fee: feePerPeriodText,
+                                               count: periodCountText, currency: currencyCode)
+        let payment = try? result.get()
+        let belowMinimum = payment.map { $0.count < minimumCount } ?? false
+        let plan = belowMinimum ? nil : payment.map(makePlan)
+        let hasCategory = expenses.contains { $0.id == categoryID }
+        let canSave = plan != nil && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && hasCategory && compatibleAccounts.contains { $0.id == accountID }
+        NavigationStack {
+            NumiEditorContent {
+                PlanIdentityFields(installment: true, currency: currencyCode, name: $name,
+                                   amount: $totalAmountText, logo: $logo, note: $note)
+                NumiFormGroup(heading: NumiLocalized.string("installment.setting")) {
+                    NumiEntryRow(title: NumiLocalized.string("installment.periods"), text: $periodCountText,
+                                 id: "input.installmentPeriods", integer: true)
+                    if belowMinimum {
+                        Text(NumiLocalized.string("plan.lockedCount", minimumCount))
+                            .font(NumiFont.footnote).foregroundStyle(NumiColor.negativeText)
+                            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+                    }
+                    Divider()
+                    NumiEntryRow(title: NumiLocalized.string("installment.fee"), text: $feePerPeriodText,
+                                 id: "input.installmentFee", currency: currencyCode)
+                    if case .failure(let issue) = result, !totalAmountText.isEmpty {
+                        Text(NumiLocalized.string(issue.rawValue))
+                            .font(NumiFont.footnote).foregroundStyle(NumiColor.negativeText)
+                            .padding(.bottom, 8).accessibilityIdentifier("payment.error")
+                    }
+                    Divider()
+                    PlanAccountField(accounts: compatibleAccounts, selection: $accountID, id: "picker.installmentAccount")
+                    Divider()
+                    NumiMenuRow(title: NumiLocalized.string("record.category"), icon: "square.grid.2x2",
+                                selection: $categoryID, values: expenses.map { Optional($0.id) },
+                                id: "picker.installmentCategory") { id in
+                        expenses.first { $0.id == id }?.localizedDisplayName ?? NumiLocalized.string("goal.relink")
+                    }
+                    if !hasCategory {
+                        Text(NumiLocalized.string("plan.category")).font(NumiFont.footnote)
+                            .foregroundStyle(NumiColor.negativeText)
+                    }
+                    Divider()
+                    NumiDayRow(title: NumiLocalized.string("installment.first.date"), date: $firstPaymentDate)
                         .accessibilityIdentifier("picker.installmentFirstDate")
-                } header: {
-                    Text(NumiLocalized.string("installment.setting")).numiSectionHeading()
-                } footer: {
-                    Text(NumiLocalized.string("installment.calc.desc"))
+                }
+                if let payment, let plan {
+                    InstallmentPreview(payment: payment, plan: plan)
                 }
             }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .navigationTitle(existing == nil ? Text(NumiLocalized.string("installment.add")) : Text(NumiLocalized.string("installment.edit")))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1830,36 +1794,16 @@ private struct InstallmentFormView: View {
                         title: NumiLocalized.string(existing == nil ? "common.add" : "common.save"),
                         creation: creation, paywall: $paywall
                     ) {
-                        guard let total = try? Money(decimalString: totalAmountText, currencyCode: currencyCode),
-                              let count = Int(periodCountText), count > 0 else { return }
-                        let fee = (try? Money(decimalString: feePerPeriodText.isEmpty ? "0" : feePerPeriodText, currencyCode: currencyCode)) ?? .zero(currencyCode: currencyCode)
-                        var plan = InstallmentPlan(
-                            id: existing?.id ?? UUID(),
-                            ledgerID: existing?.ledgerID,
-                            name: name,
-                            totalAmount: total,
-                            feePerPeriod: fee,
-                            periodCount: count,
-                            firstPaymentDate: firstPaymentDate,
-                            accountID: accountID,
-                            categoryID: categoryID,
-                            note: note
-                        )
-                        plan.logo = logo
+                        guard canSave, let plan else { return }
                         onSave(plan)
                     }
                     .disabled(!canSave)
+                    .opacity(canSave ? 1 : 0.45)
                     .accessibilityIdentifier("action.saveInstallment")
                 }
             }
         }
         .membershipPaywall(context: $paywall, returnToDraft: true)
-    }
-
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (try? Money(decimalString: totalAmountText, currencyCode: currencyCode)) != nil
-            && (Int(periodCountText) ?? 0) > 0
     }
 
     private var currencyCode: String {
@@ -1871,85 +1815,6 @@ private struct InstallmentFormView: View {
 
     private var compatibleAccounts: [Account] {
         PlanFormCurrencyResolver.compatibleAccounts(accounts, currencyCode: currencyCode)
-    }
-
-    private static func decimalText(for money: Money) -> String {
-        let scale = Money.scale(for: money.currencyCode)
-        let sign = money.minorUnits < 0 ? "-" : ""
-        let absolute = abs(money.minorUnits)
-        let whole = absolute / scale
-        let fractionDigits = Money.fractionDigits(for: money.currencyCode)
-        guard fractionDigits > 0 else { return "\(sign)\(whole)" }
-        let fraction = absolute % scale
-        return "\(sign)\(whole).\(String(format: "%0\(fractionDigits)lld", fraction))"
-    }
-}
-
-private struct InstallmentPeriodDateEditor: View {
-    let period: InstallmentPeriod
-    let onSave: (Date) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var dueDate: Date
-
-    init(period: InstallmentPeriod, onSave: @escaping (Date) -> Void) {
-        self.period = period
-        self.onSave = onSave
-        _dueDate = State(initialValue: period.dueDate)
-    }
-
-    var body: some View {
-        NavigationStack {
-            NumiForm {
-                DatePicker("installment.adjust.date", selection: $dueDate, displayedComponents: .date)
-            }
-            .navigationTitle(NumiLocalized.string("installment.adjust.date"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(NumiLocalized.string("common.cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("installment.adjust.date.save")) {
-                        onSave(dueDate)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct InstallmentPaymentDateEditor: View {
-    let period: InstallmentPeriod
-    let onSave: (Date) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var occurredAt: Date
-
-    init(period: InstallmentPeriod, onSave: @escaping (Date) -> Void) {
-        self.period = period
-        self.onSave = onSave
-        _occurredAt = State(initialValue: period.dueDate)
-    }
-
-    var body: some View {
-        NavigationStack {
-            NumiForm {
-                DatePicker("record.date", selection: $occurredAt, displayedComponents: .date)
-                    .accessibilityIdentifier("picker.installmentPaymentDate")
-            }
-            .navigationTitle(NumiLocalized.string("installment.record.payment"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(NumiLocalized.string("common.cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(NumiLocalized.string("installment.record.payment")) {
-                        onSave(occurredAt)
-                    }
-                    .accessibilityIdentifier("action.saveInstallmentPaymentDate")
-                }
-            }
-        }
     }
 }
 
@@ -2106,6 +1971,7 @@ private struct InstallmentDetailView: View {
     let plan: InstallmentPlan
     let periods: [InstallmentPeriod]
     let categories: [NumiCore.Category]
+    let accounts: [Account]
     let onUpdatePeriod: (InstallmentPeriod) -> Void
     let onRecordPayment: (InstallmentPeriod, Date) -> Void
     let onSettlePlan: (InstallmentPlan) -> Void
@@ -2118,6 +1984,7 @@ private struct InstallmentDetailView: View {
     @State private var showSettleConfirm = false
     @State private var editingPeriod: InstallmentPeriod?
     @State private var recordingPeriod: InstallmentPeriod?
+    @State private var reopening: InstallmentPeriod?
 
     private var sortedPeriods: [InstallmentPeriod] {
         periods.sorted { $0.periodIndex < $1.periodIndex }
@@ -2168,6 +2035,60 @@ private struct InstallmentDetailView: View {
         .contentShape(Rectangle())
     }
 
+    private func updateStatus(_ period: InstallmentPeriod) {
+        var next = period
+        next.isPaid = !period.isSkipped && !period.isPaid
+        next.isSkipped = false
+        next.isRecorded = next.isPaid
+        onUpdatePeriod(next)
+    }
+
+    private func periodActions(_ period: InstallmentPeriod) -> some View {
+        let pending = !period.isPaid && !period.isSkipped && period.transactionID == nil
+        let id = "installment.period.\(period.periodIndex)"
+        return HStack(spacing: 4) {
+            if pending, paymentAccount != nil {
+                Button { recordingPeriod = period } label: {
+                    Text(NumiLocalized.string("plan.record"))
+                        .font(NumiFont.bodySmall.weight(.bold))
+                        .foregroundStyle(NumiColor.accentDeep)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityIdentifier(id + ".record")
+            }
+            Menu {
+                Button(NumiLocalized.string(pending ? "plan.mark" : "plan.reopen")) {
+                    if period.transactionID != nil { reopening = period }
+                    else { updateStatus(period) }
+                }
+                .accessibilityIdentifier(id + ".toggle")
+                if pending {
+                    Button(NumiLocalized.string("installment.adjust.date")) { editingPeriod = period }
+                        .accessibilityIdentifier(id + ".adjustDate")
+                    Button(NumiLocalized.string("installment.skip")) { onSkipPeriod(period) }
+                        .accessibilityIdentifier(id + ".skip")
+                }
+            } label: {
+                NumiSymbol(systemName: "ellipsis.circle", size: 21)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(NumiLocalized.string("plan.actions", period.periodIndex + 1))
+            .accessibilityIdentifier(id + ".more")
+        }
+    }
+
+    private var paymentAccount: Account? {
+        PlanFormCurrencyResolver.compatibleAccounts(accounts, currencyCode: plan.totalAmount.currencyCode)
+            .first { $0.id == plan.accountID }
+    }
+
+    private func periodContext(_ period: InstallmentPeriod) -> String {
+        [NumiLocalized.string("installment.period.n", period.periodIndex + 1),
+         privacyAmountDisplayPolicy.display(plan.amount(for: period.periodIndex)),
+         period.dueDate.numiFormatted(.dateTime.year().month().day())].joined(separator: " · ")
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
@@ -2195,12 +2116,19 @@ private struct InstallmentDetailView: View {
 
                     detailRow(NumiLocalized.string( "installment.total"), value: privacyAmountDisplayPolicy.display(plan.totalAmount))
                     detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(plan.nextAmount(in: periods)))
-                    detailRow(NumiLocalized.string("installment.periods"), value: NumiLocalized.string("installment.progress.n", plan.periodCount, plan.periodCount))
+                    detailRow(NumiLocalized.string("installment.periods"), value: NumiLocalized.string("plan.periods", plan.periodCount))
                     if plan.feePerPeriod.minorUnits > 0 {
                         detailRow(NumiLocalized.string( "installment.fee"), value: privacyAmountDisplayPolicy.display(plan.feePerPeriod))
                     }
                     detailRow(NumiLocalized.string( "installment.first.date"), value: plan.firstPaymentDate.numiFormatted(.dateTime.year().month().day()))
 
+                    if let paymentAccount {
+                        detailRow(NumiLocalized.string("record.account"), value: paymentAccount.localizedDisplayName)
+                    } else {
+                        Button(NumiLocalized.string("plan.reselect"), action: onEdit)
+                            .font(NumiFont.bodyStrong).foregroundStyle(NumiColor.accentDeep)
+                            .frame(minHeight: 44)
+                    }
                     if let cat = categories.first(where: { $0.id == plan.categoryID }) {
                         detailRow(NumiLocalized.string( "record.category"), value: cat.localizedDisplayName)
                     }
@@ -2231,58 +2159,8 @@ private struct InstallmentDetailView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(sortedPeriods.enumerated()), id: \.element.id) { index, period in
                             periodLayout {
-                                Button {
-                                    var updated = period
-                                    if period.isSkipped {
-                                        updated.isSkipped = false
-                                        updated.isRecorded = false
-                                    } else {
-                                        updated.isPaid.toggle()
-                                        updated.isRecorded = updated.isPaid
-                                    }
-                                    onUpdatePeriod(updated)
-                                } label: {
-                                    periodSummary(period)
-                                }
-                                .buttonStyle(NumiPressStyle())
-                                .accessibilityIdentifier("installment.period.\(period.periodIndex).toggle")
-
-                                if !period.isPaid && !period.isSkipped && period.transactionID == nil {
-                                    HStack(spacing: 0) {
-                                        Button {
-                                            editingPeriod = period
-                                        } label: {
-                                            NumiSymbol(systemName: "calendar.badge.clock", size: 22)
-                                                .foregroundStyle(NumiColor.textSecondary)
-                                                .frame(width: 44, height: 44)
-                                        }
-                                        .buttonStyle(NumiPressStyle())
-                                        .accessibilityLabel(NumiLocalized.string("installment.adjust.date"))
-                                        .accessibilityIdentifier("installment.period.\(period.periodIndex).adjustDate")
-
-                                        Button {
-                                            recordingPeriod = period
-                                        } label: {
-                                            NumiSymbol(systemName: "checkmark.circle", size: 21)
-                                                .foregroundStyle(NumiColor.accentDeep)
-                                                .frame(width: 44, height: 44)
-                                        }
-                                        .buttonStyle(NumiPressStyle())
-                                        .accessibilityLabel(NumiLocalized.string("installment.record.payment"))
-                                        .accessibilityIdentifier("installment.period.\(period.periodIndex).record")
-
-                                        Button {
-                                            onSkipPeriod(period)
-                                        } label: {
-                                            NumiSymbol(systemName: "minus.circle", size: 21)
-                                                .foregroundStyle(NumiColor.textSecondary)
-                                                .frame(width: 44, height: 44)
-                                        }
-                                        .buttonStyle(NumiPressStyle())
-                                        .accessibilityLabel(NumiLocalized.string("installment.skip"))
-                                        .accessibilityIdentifier("installment.period.\(period.periodIndex).skip")
-                                    }
-                                }
+                                periodSummary(period)
+                                periodActions(period)
                             }
                             .padding(.horizontal, NumiSpacing.s4)
                             .padding(.vertical, 12)
@@ -2295,7 +2173,7 @@ private struct InstallmentDetailView: View {
                     .numiCard()
                 }
 
-                if paidCount < plan.periodCount {
+                if paymentAccount != nil, plan.nextPendingInstallmentPeriod(from: periods) != nil {
                     Button {
                         showSettleConfirm = true
                     } label: {
@@ -2339,7 +2217,9 @@ private struct InstallmentDetailView: View {
         .navigationTitle(NumiLocalized.string("installment.detail"))
         .modifier(LargeTitleNavigationChrome())
         .numiSheet(item: $editingPeriod) { period in
-            InstallmentPeriodDateEditor(period: period) { updatedDate in
+            NumiDaySheet(title: NumiLocalized.string("installment.adjust.date"), initial: period.dueDate,
+                         prefix: "adjust", confirm: NumiLocalized.string("common.save"),
+                         context: periodContext(period)) { updatedDate in
                 var updated = period
                 updated.dueDate = updatedDate
                 onUpdatePeriod(updated)
@@ -2347,11 +2227,20 @@ private struct InstallmentDetailView: View {
             }
         }
         .numiSheet(item: $recordingPeriod) { period in
-            InstallmentPaymentDateEditor(period: period) { occurredAt in
+            NumiDaySheet(title: NumiLocalized.string("plan.record"), initial: period.dueDate,
+                         prefix: "payment", confirm: NumiLocalized.string("common.confirm"),
+                         context: [paymentAccount?.localizedDisplayName, periodContext(period)]
+                            .compactMap { $0 }.joined(separator: " · ")) { occurredAt in
                 onRecordPayment(period, occurredAt)
                 recordingPeriod = nil
             }
         }
+        .numiPrompt(NumiLocalized.string("plan.reopen"), isPresented: Binding(
+            get: { reopening != nil }, set: { if !$0 { reopening = nil } }
+        ), message: NumiLocalized.string("plan.reopenHint"), confirm: NumiLocalized.string("common.confirm"),
+                    destructive: true, action: { [reopening] in
+            if let reopening { updateStatus(reopening) }
+        })
         .numiPrompt(
             NumiLocalized.string("installment.delete.confirm", plan.name),
             isPresented: $showDeleteConfirm,
@@ -2362,6 +2251,7 @@ private struct InstallmentDetailView: View {
         .numiPrompt(
             NumiLocalized.string("installment.settle.confirm", plan.name),
             isPresented: $showSettleConfirm,
+            message: paymentAccount.map { NumiLocalized.string("plan.settleAccount", $0.localizedDisplayName) },
             confirm: NumiLocalized.string("installment.settle"),
             action: { onSettlePlan(plan) }
         )

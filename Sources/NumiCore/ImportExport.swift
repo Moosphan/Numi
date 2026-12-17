@@ -111,6 +111,7 @@ public enum NumiCSVExporter {
 }
 
 public enum CSVImportErrorCode: Equatable, Sendable {
+    case invalidField(CSVImportField)
     case walletReview(WalletReviewReason)
     case accountCurrencyMismatch
     case convertedAmountCurrencyMismatch
@@ -455,7 +456,9 @@ public enum NumiCSVImporter {
                 let type = try transactionType(from: value(for: .type, in: values, mapping: mapping))
                 let amount = try requiredValue(for: .amount, in: values, mapping: mapping)
                 let currency = value(for: .currency, in: values, mapping: mapping) ?? context.ledger.currencyCode
-                let money = try Money(decimalString: amount, currencyCode: currency)
+                let money: Money
+                do { money = try Money(decimalString: amount, currencyCode: currency) }
+                catch { throw ImportFailure(String(describing: error), code: .invalidField(.amount)) }
                 let merchant = value(for: .note, in: values, mapping: mapping) ?? ""
                 let rule = document.wallet && type == .expense ? merchantRules[merchant] : nil
                 if let rule, !context.categories.contains(where: { $0.id == rule && !$0.isHidden && $0.kind == .expense }) {
@@ -576,14 +579,14 @@ public enum NumiCSVImporter {
         mapping: CSVImportMapping
     ) throws -> String {
         guard let value = value(for: field, in: values, mapping: mapping) else {
-            throw ImportFailure("Missing \(field.rawValue)")
+            throw ImportFailure("Missing \(field.rawValue)", code: .invalidField(field))
         }
         return value
     }
 
     private static func resolvedTransactionID(from value: String?) throws -> UUID {
         guard let value else { return UUID() }
-        guard let id = UUID(uuidString: value) else { throw ImportFailure("Invalid id") }
+        guard let id = UUID(uuidString: value) else { throw ImportFailure("Invalid id", code: .invalidField(.id)) }
         return id
     }
 
@@ -596,7 +599,7 @@ public enum NumiCSVImporter {
     private static func resolvedConvertedAmountAtRecord(amount: String?, currencyCode: String?) throws -> Money? {
         guard let amount else { return nil }
         guard let currencyCode else {
-            throw ImportFailure("Missing convertedCurrencyAtRecord")
+            throw ImportFailure("Missing convertedCurrencyAtRecord", code: .invalidField(.convertedCurrencyAtRecord))
         }
         return try Money(decimalString: amount, currencyCode: currencyCode)
     }
@@ -619,14 +622,14 @@ public enum NumiCSVImporter {
         case "expense", "支出": return .expense
         case "income", "收入": return .income
         case "transfer", "转账": return .transfer
-        default: throw ImportFailure("Invalid type")
+        default: throw ImportFailure("Invalid type", code: .invalidField(.type))
         }
     }
 
     private static func date(from value: String?, iso: ISO8601DateFormatter, day: DateFormatter) throws -> Date {
         guard let value else { return Date() }
         if let date = iso.date(from: value) { return date }
-        guard let date = day.date(from: value) else { throw ImportFailure("Invalid date") }
+        guard let date = day.date(from: value) else { throw ImportFailure("Invalid date", code: .invalidField(.date)) }
         return date
     }
 
@@ -638,7 +641,7 @@ public enum NumiCSVImporter {
         guard let value else { return nil }
         let category = categories.first { $0.id.uuidString.caseInsensitiveCompare(value) == .orderedSame }
             ?? categories.first { $0.name.caseInsensitiveCompare(value) == .orderedSame && (($0.kind == .expense) == (type == .expense)) }
-        guard let category else { throw ImportFailure("Unknown category \(value)") }
+        guard let category else { throw ImportFailure("Unknown category \(value)", code: .invalidField(.category)) }
         return category.id
     }
 
@@ -646,7 +649,7 @@ public enum NumiCSVImporter {
         guard let value else { return nil }
         let account = accounts.first { $0.id.uuidString.caseInsensitiveCompare(value) == .orderedSame }
             ?? accounts.first { $0.name.caseInsensitiveCompare(value) == .orderedSame }
-        guard let account else { throw ImportFailure("Unknown account \(value)") }
+        guard let account else { throw ImportFailure("Unknown account \(value)", code: .invalidField(.account)) }
         return account.id
     }
 

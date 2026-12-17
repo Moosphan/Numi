@@ -53,12 +53,16 @@ struct StatementPreview: Sendable {
                     if let line = error.relatedLine { parts.append(NumiLocalized.string("statement.compare", line)) }
                     if !error.message.isEmpty { parts.append(error.message) }
                     return parts.joined(separator: " · ")
+                case .invalidField(.type):
+                    return NumiLocalized.string("map.type")
+                case .invalidField(let field):
+                    return NumiLocalized.string("map.invalid", NumiLocalized.string("io.import.csv.field." + field.rawValue))
                 case .accountCurrencyMismatch:
                     return NumiLocalized.string("io.import.csv.error.account.currency.mismatch")
                 case .convertedAmountCurrencyMismatch:
                     return NumiLocalized.string("io.import.csv.error.converted.amount.currency.mismatch")
                 case nil:
-                    return privacy.isHidden ? NumiLocalized.string("statement.invalid") : error.message
+                    return NumiLocalized.string(privacy.isHidden ? "statement.invalid" : "map.fallback")
                 }
             }
         }

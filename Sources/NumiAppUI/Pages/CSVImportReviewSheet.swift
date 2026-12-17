@@ -216,26 +216,28 @@ public struct CSVImportReviewSheet: View {
 
     private var mappingSection: some View {
         VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-            mappingTemplateMenu
-
+            let missing = [CSVImportField.type, .amount].filter { field in
+                !document.headers.contains { mapping.field(for: $0) == field }
+            }
+            if !missing.isEmpty {
+                let names = missing.map { NumiLocalized.string("io.import.csv.field." + $0.rawValue) }
+                Text(NumiLocalized.string("map.required", names.joined(separator: " / ")))
+                    .font(NumiFont.bodySmall).foregroundStyle(NumiColor.negativeText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(spacing: 0) {
                 ForEach(document.headers, id: \.self) { header in
-                    Picker(header, selection: mappingBinding(for: header)) {
-                        ForEach(CSVImportField.allCases) { field in
-                            Text(NumiLocalized.string("io.import.csv.field.\(field.rawValue)"))
-                                .tag(field)
-                        }
+                    NumiMenuRow(title: header, selection: mappingBinding(for: header),
+                                values: CSVImportField.allCases, id: "csv.map." + header) { field in
+                        NumiLocalized.string("io.import.csv.field." + field.rawValue)
                     }
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .padding(.vertical, NumiSpacing.s2)
-
                     if header != document.headers.last {
-                        NumiInsetDivider(leadingInset: NumiSpacing.s4)
+                        NumiInsetDivider(leadingInset: 0, trailingInset: 0)
                     }
                 }
             }
-            .numiCard()
-        }
+            mappingTemplateMenu
+        }.padding(.top, 8)
     }
 
     @ViewBuilder

@@ -212,6 +212,19 @@ extension View {
         }
     }
 
+    func numiFullScreen<Item: Identifiable, Panel: View>(
+        item: Binding<Item?>, onDismiss: @escaping () -> Void,
+        @ViewBuilder content: @escaping (Item) -> Panel
+    ) -> some View {
+        #if os(iOS)
+        fullScreenCover(item: item, onDismiss: onDismiss) { value in
+            content(value).numiProtectPresentation()
+        }
+        #else
+        numiSheet(item: item, onDismiss: onDismiss, content: content)
+        #endif
+    }
+
     public func numiSheet<Item: Identifiable, Panel: View>(
         item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Panel

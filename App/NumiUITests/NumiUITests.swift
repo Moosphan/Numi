@@ -200,6 +200,13 @@ final class NumiUITests: XCTestCase {
         name.tap()
         name.clearText()
         name.typeText("Edited")
+        if installment {
+            // The legacy Camera fixture has no explicit expense category.
+            let category = app.buttons["picker.installmentCategory"]
+            if !category.isHittable { app.swipeUp() }
+            category.tap()
+            app.buttons["Shopping"].firstMatch.tap()
+        }
         save.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Edited"), row.label)
@@ -413,11 +420,116 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["待收 ¥12.00"].waitForExistence(timeout: 5))
         app.buttons["action.closeRecordDetail"].tap()
         tabButton("计划", in: app).tap()
-        let goal = app.buttons["储蓄目标"]
-        let scroll = app.scrollViews["scroll.plansHome"]
-        for _ in 0..<5 where !goal.isHittable { scroll.swipeUp() }
-        goal.tap()
+        revealSavingsGoal(in: app)
         XCTAssertTrue(app.textFields["目标金额"].waitForExistence(timeout: 5))
+    }
+
+    private func revealSavingsGoal(in app: XCUIApplication) {
+        let goal = app.buttons["goal.edit"]
+        let scroll = app.scrollViews["scroll.plansHome"]
+        let safeBottom = app.frame.maxY - 100
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        for _ in 0..<5 {
+            if goal.isHittable && goal.frame.maxY < safeBottom { break }
+            scroll.swipeUp()
+        }
+        goal.tap()
+    }
+
+    private func openSavingsGoal(in app: XCUIApplication) {
+        app.buttons["tab.plans"].tap()
+        revealSavingsGoal(in: app)
+        XCTAssertTrue(app.textFields["goal.amount"].waitForExistence(timeout: 5))
+    }
+
+    private func firstSavingsAccount(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'sheet.optionSheet.option.' AND identifier != 'sheet.optionSheet.option.manual'"
+        )).firstMatch
+    }
+
+    func testSavingsGoalHiddenAmounts() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "YES"])
+        app.buttons["tab.plans"].tap()
+        revealSavingsGoal(in: app)
+        let amount = app.secureTextFields["goal.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.tap()
+        amount.typeText("87000")
+        let preview = app.staticTexts["goal.preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(preview.label.contains("••••"))
+        XCTAssertTrue(app.secureTextFields["goal.saved"].exists)
+        app.buttons["goal.source"].tap()
+        XCTAssertTrue(app.buttons["sheet.optionSheet.option.manual"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "savings-hidden-source")
+        firstSavingsAccount(in: app).tap()
+        let balance = app.staticTexts["goal.balance"]
+        XCTAssertTrue(balance.waitForExistence(timeout: 5))
+        XCTAssertEqual(balance.label, "••••")
+    }
+
+    func testSavingsGoalLargeText() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO",
+                                        "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
+        openSavingsGoal(in: app)
+        XCTAssertTrue(app.buttons["goal.save"].exists)
+        saveScreenshot(named: "savings-large")
+    }
+
+    func testSavingsGoalEditing() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
+        openSavingsGoal(in: app)
+        let save = app.buttons["goal.save"]
+        XCTAssertFalse(save.isEnabled)
+        saveScreenshot(named: "savings-empty")
+        let amount = app.textFields["goal.amount"]
+        amount.tap()
+        amount.typeText("12000")
+        let saved = app.textFields["goal.saved"]
+        saved.tap()
+        saved.typeText("3000")
+        XCTAssertTrue(save.isEnabled)
+        saveScreenshot(named: "savings-typing")
+        app.buttons["goal.date"].tap()
+        app.buttons["goal.months.6"].tap()
+        saveScreenshot(named: "savings-calendar")
+        app.buttons["goal.calendar.confirm"].tap()
+        XCTAssertTrue(app.staticTexts["goal.preview"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "savings-filled")
+        app.buttons["goal.source"].tap()
+        let manual = app.buttons["sheet.optionSheet.option.manual"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        let account = firstSavingsAccount(in: app)
+        XCTAssertTrue(account.exists)
+        saveScreenshot(named: "savings-source")
+        account.tap()
+        XCTAssertFalse(saved.exists)
+        XCTAssertTrue(save.isEnabled)
+        saveScreenshot(named: "savings-linked")
+        app.buttons["goal.source"].tap()
+        manual.tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertEqual(saved.value as? String, "3000")
+        save.tap()
+        revealSavingsGoal(in: app)
+        XCTAssertTrue(app.buttons["goal.requestDelete"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "savings-edit")
+        app.buttons["goal.requestDelete"].tap()
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertTrue(save.exists)
+        app.buttons["goal.requestDelete"].tap()
+        app.buttons["goal.delete"].tap()
+        revealSavingsGoal(in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+    }
+
+    func testSavingsGoalDarkEnglish() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark", arguments: ["-app.privacy.hideAmounts", "NO"])
+        openSavingsGoal(in: app)
+        XCTAssertTrue(app.buttons["goal.source"].isHittable)
+        saveScreenshot(named: "savings-en")
     }
 
     func testTabsAndAddRecordSheetAreReachable() {
@@ -619,11 +731,144 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(recordElement("餐饮", in: app).label.contains("3.50"))
     }
 
+    private func enableBatchPro(in app: XCUIApplication, english: Bool = false) {
+        openMembershipSettings(in: app)
+        let pro = app.buttons["settings.debugProToggle"]
+        XCTAssertTrue(pro.waitForExistence(timeout: 5))
+        // A full swipe can fling the test switch past the top at accessibility sizes.
+        if !pro.isHittable || pro.frame.maxY > app.frame.maxY - 100 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+            let distance = min(380, max(145, pro.frame.midY - app.frame.midY))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(pro.isHittable)
+        let enabled = english ? "Disable Test Pro" : "关闭测试 Pro 会员"
+        if !pro.label.contains(enabled) { pro.tap() }
+        XCTAssertTrue(pro.label.contains(enabled))
+        let transactions = app.buttons["tab.transactions"]
+        if !transactions.isHittable { app.scrollViews["scroll.settingsHome"].swipeDown() }
+        transactions.tap()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 5))
+    }
+
+    private func openBatchDemo(hidden: Bool = false, largeEnglish: Bool = false) -> XCUIApplication {
+        var arguments = ["-app.privacy.hideAmounts", hidden ? "YES" : "NO"]
+        if largeEnglish { arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"] }
+        let app = launchApp(seedProfile: "showcase", languageCode: largeEnglish ? "en" : "zh-Hans",
+                            theme: hidden ? "ocean" : "warm", mode: hidden ? "dark" : "light", arguments: arguments)
+        enableBatchPro(in: app, english: largeEnglish)
+        let food = recordElement(largeEnglish ? "Dining" : "餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 6))
+        if food.frame.maxY > app.frame.maxY - 96 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        food.press(forDuration: 1)
+        app.buttons["action.context.batchEdit"].tap()
+        XCTAssertTrue(app.buttons["batch.all"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    func testBatchEnglishLargeTextAndBack() {
+        let app = openBatchDemo(largeEnglish: true)
+        let cancel = app.buttons["action.finishBatchEdit"]
+        let apply = app.buttons["action.applyBatchCategory"]
+        XCTAssertTrue(cancel.isHittable)
+        XCTAssertTrue(apply.isHittable)
+        XCTAssertEqual(app.staticTexts["batch.count"].label, "1 selected")
+        saveScreenshot(named: "batch-english")
+        apply.tap()
+        let back = app.buttons["batch.picker.close"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["action.confirmBatchCategory"].isEnabled)
+        categoryButton("Shopping", in: app).tap()
+        XCTAssertEqual(app.staticTexts["batch.preview"].label, "Move 1 to “Shopping”")
+        saveScreenshot(named: "batch-english-grid")
+        back.tap()
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(app.buttons["tab.transactions"].waitForExistence(timeout: 5))
+    }
+
+    func testBatchDayAllAndCancel() {
+        let app = openBatchDemo()
+        let count = app.staticTexts["batch.count"]
+        let amount = app.staticTexts["batch.amount"]
+        XCTAssertEqual(count.label, "已选 1 笔")
+        XCTAssertFalse(app.buttons["tab.plans"].exists)
+        let today = app.buttons["batch.day.today"]
+        today.tap()
+        XCTAssertEqual(count.label, "已选 2 笔")
+        XCTAssertTrue(amount.label.contains("50.00"), amount.label)
+        let yesterday = app.buttons["batch.day.yesterday"]
+        yesterday.tap()
+        XCTAssertEqual(count.label, "已选 4 笔")
+        let commute = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batch.edit.record.' AND label CONTAINS '地铁通勤'")).firstMatch
+        commute.tap()
+        XCTAssertEqual(count.label, "已选 3 笔")
+        XCTAssertTrue(amount.label.contains("74.50"))
+        saveScreenshot(named: "batch-page")
+        commute.tap()
+        app.buttons["action.applyBatchCategory"].tap()
+        let food = categoryButton("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 5))
+        food.tap()
+        XCTAssertTrue(app.staticTexts["batch.preview"].label.contains("1 笔"))
+        categoryButton("购物", in: app).tap()
+        XCTAssertTrue(app.staticTexts["batch.preview"].label.contains("4 笔"))
+        saveScreenshot(named: "batch-choose")
+        app.buttons["batch.picker.close"].tap()
+        XCTAssertEqual(count.label, "已选 4 笔")
+        let all = app.buttons["batch.all"]
+        all.tap()
+        XCTAssertEqual(all.label, "取消全选")
+        all.tap()
+        XCTAssertFalse(app.buttons["action.applyBatchCategory"].isEnabled)
+        XCTAssertEqual(count.label, "已选 0 笔")
+        app.buttons["action.finishBatchEdit"].tap()
+        XCTAssertTrue(app.buttons["tab.transactions"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["batch.all"].exists)
+        XCTAssertFalse(app.buttons["action.undoBatchCategory"].exists)
+    }
+
+    func testBatchMultipleRecordsAndUndo() {
+        let app = openBatchDemo()
+        app.buttons["batch.day.today"].tap()
+        app.buttons["action.applyBatchCategory"].tap()
+        categoryButton("购物", in: app).tap()
+        XCTAssertTrue(app.staticTexts["batch.preview"].label.contains("2 笔"))
+        app.buttons["action.confirmBatchCategory"].tap()
+        let undo = app.buttons["action.undoBatchCategory"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        func meals(in category: String) -> Int {
+            app.descendants(matching: .any).matching(NSPredicate(
+                format: "label BEGINSWITH %@ AND (label CONTAINS '豆浆油条' OR label CONTAINS '轻食沙拉')", category
+            )).count
+        }
+        XCTAssertEqual(meals(in: "购物"), 2)
+        undo.tap()
+        XCTAssertEqual(meals(in: "餐饮"), 2)
+    }
+
+    func testBatchPrivateAndPullDown() {
+        let app = openBatchDemo(hidden: true)
+        app.buttons["batch.all"].tap()
+        XCTAssertEqual(app.staticTexts["batch.amount"].label, "••••")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batch.edit.record.'")).firstMatch
+        XCTAssertTrue(row.label.contains("••••"), row.label)
+        saveScreenshot(named: "batch-dark")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.10))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 175)))
+        XCTAssertTrue(app.buttons["tab.transactions"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["batch.all"].exists)
+        XCTAssertFalse(app.buttons["action.undoBatchCategory"].exists)
+    }
+
     func testPicnicBatchEditAndUndo() {
         let app = launchApp()
-        app.buttons["tab.settings"].tap()
-        app.buttons["settings.debugProToggle"].tap()
-        app.buttons["tab.transactions"].tap()
+        enableBatchPro(in: app)
         addFoodExpense(in: app)
         let food = recordElement("餐饮", in: app)
         XCTAssertTrue(food.waitForExistence(timeout: 5))
@@ -633,16 +878,20 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'batch.edit.record.'")).firstMatch
         XCTAssertTrue(apply.isEnabled)
-        XCTAssertEqual(row.value as? String, "selected")
+        XCTAssertTrue(row.isSelected)
         row.tap()
         XCTAssertFalse(apply.isEnabled)
         row.tap()
-        XCTAssertEqual(row.value as? String, "selected")
+        XCTAssertTrue(row.isSelected)
         XCTAssertTrue(apply.isEnabled)
+        XCTAssertFalse(app.buttons["action.undoSave"].exists)
+        XCTAssertFalse(app.buttons["action.openTransactionSearch"].isHittable)
         saveScreenshot(named: "picnic-batch")
         apply.tap()
         let target = categoryButton("交通", in: app)
         XCTAssertTrue(target.waitForExistence(timeout: 5))
+        categoryButton("餐饮", in: app).tap()
+        XCTAssertFalse(app.buttons["action.confirmBatchCategory"].isEnabled)
         target.tap()
         let confirm = app.buttons["action.confirmBatchCategory"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
@@ -1361,6 +1610,113 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "moment-private")
     }
 
+    func testInstallmentKeepsDisplayedAccountAndRejectsInvalidFees() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO", "-app.subscription.requiresConfirmation", "YES"])
+        app.buttons["tab.settings"].tap()
+        openDataManagement(in: app)
+        app.buttons["settings.accounts"].tap()
+        app.staticTexts["现金"].firstMatch.press(forDuration: 0.8)
+        app.buttons["action.visibilityAccount"].tap()
+        XCTAssertTrue(app.staticTexts["已隐藏"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "hidden-cash")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["tab.plans"].tap()
+        let button = app.buttons["action.addInstallment.empty"]
+        let scroll = app.scrollViews["scroll.plansHome"]
+        for _ in 0..<4 {
+            if button.isHittable && button.frame.maxY < app.frame.maxY - 100 { break }
+            scroll.swipeUp()
+        }
+        button.tap()
+        let name = app.textFields["input.installmentName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["picker.installmentAccount"].value as? String, "银行卡")
+        saveScreenshot(named: "installment-form")
+        name.tap()
+        name.typeText("Travel")
+        let total = app.textFields["input.installmentTotal"]
+        total.tap()
+        total.typeText("1200")
+        let fee = app.textFields["input.installmentFee"]
+        if !fee.isHittable { app.swipeUp() }
+        fee.tap()
+        fee.clearText()
+        fee.typeText("3.456")
+        let save = app.buttons["action.saveInstallment"]
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(app.staticTexts["payment.error"].exists)
+        saveScreenshot(named: "invalid-fee")
+        fee.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(save.isEnabled)
+        XCTAssertTrue(app.staticTexts["payment.repayment"].label.contains("1,241.40"))
+        save.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.installment.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable || row.frame.maxY > app.frame.maxY - 100 { scroll.swipeUp() }
+        XCTAssertTrue(row.label.contains("银行卡"))
+        saveScreenshot(named: "hidden-after")
+        row.tap()
+        let more = app.buttons["installment.period.0.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 6))
+        saveScreenshot(named: "installment-detail")
+        if !more.isHittable { app.scrollViews["scroll.installmentDetail"].swipeUp() }
+        let record = app.buttons["installment.period.0.record"]
+        record.tap()
+        XCTAssertTrue(app.buttons["payment.confirm"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '银行卡' AND label CONTAINS '103.45'")).firstMatch.exists)
+        saveScreenshot(named: "payment")
+        app.buttons["payment.close"].tap()
+        more.tap()
+        app.buttons["调整到期日"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["adjust.confirm"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "adjust")
+        app.buttons["adjust.close"].tap()
+        app.buttons["编辑"].firstMatch.tap()
+        XCTAssertTrue(fee.waitForExistence(timeout: 5))
+        XCTAssertEqual(fee.value as? String, "3.45")
+        saveScreenshot(named: "saved-fee")
+        app.buttons["取消"].firstMatch.tap()
+        let add = app.buttons["action.addSubscription.empty"]
+        for _ in 0..<3 where !add.isHittable { scroll.swipeDown() }
+        add.tap()
+        let subscriptionName = app.textFields["input.subscriptionName"]
+        XCTAssertTrue(subscriptionName.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["picker.subscriptionAccount"].value as? String, "银行卡")
+        subscriptionName.tap()
+        subscriptionName.typeText("Music")
+        let amount = app.textFields["input.subscriptionAmount"]
+        amount.tap()
+        amount.typeText("0")
+        let addSubscription = app.buttons["action.saveSubscription"]
+        XCTAssertFalse(addSubscription.isEnabled)
+        amount.clearText()
+        amount.typeText("38")
+        XCTAssertTrue(addSubscription.isEnabled)
+        addSubscription.tap()
+        let music = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.subscription.'")).firstMatch
+        XCTAssertTrue(music.waitForExistence(timeout: 5))
+        XCTAssertTrue(music.label.contains("银行卡"))
+    }
+
+    func testCSVMappingPreservesSourceHeaders() {
+        let app = statementApp(csv: "when,what,value,remark\n2026-12-15,expense,18.50,test")
+        let type = app.buttons["csv.map.what"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertEqual(type.label, "what")
+        XCTAssertFalse(app.staticTexts["Invalid type"].exists)
+        saveScreenshot(named: "csv")
+        type.tap()
+        app.buttons["类型"].firstMatch.tap()
+        XCTAssertEqual(type.value as? String, "类型")
+        let amount = app.buttons["csv.map.value"]
+        amount.tap()
+        app.buttons["金额"].firstMatch.tap()
+        XCTAssertEqual(amount.label, "value")
+        XCTAssertEqual(amount.value as? String, "金额")
+        saveScreenshot(named: "csv-mapped")
+    }
+
     func testMomentWish() {
         let app = companionApp()
         func openPlans() {
@@ -1380,6 +1736,7 @@ final class NumiUITests: XCTestCase {
         let price = app.textFields["wish.price"]
         price.tap()
         price.typeText("120")
+        saveScreenshot(named: "wish-price")
         app.buttons["wish.save"].tap()
         let field = app.textFields["wish.change"]
         func change(_ value: String, _ button: String) {
@@ -1707,6 +2064,30 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["action.undoSave"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.scrollViews["scroll.plansHome"].waitForExistence(timeout: 5))
+    }
+
+    func testInstallmentCannotRemoveAnAlreadyPaidPeriod() {
+        let app = reminderApp(4)
+        let detail = app.scrollViews["scroll.installmentDetail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 6))
+        let more = app.buttons["installment.period.1.more"]
+        for _ in 0..<3 where !more.isHittable || more.frame.maxY > app.frame.height - 80 { detail.swipeUp() }
+        more.tap()
+        app.buttons["仅标为已还，不记账"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["1/3 期"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["installment.period.1.record"].exists)
+        app.buttons["编辑"].firstMatch.tap()
+        let periods = app.textFields["input.installmentPeriods"]
+        XCTAssertTrue(periods.waitForExistence(timeout: 5))
+        periods.tap()
+        periods.clearText()
+        periods.typeText("1")
+        XCTAssertTrue(app.staticTexts["第 2 期已有记录，期数不能再减"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["action.saveInstallment"].isEnabled)
+        XCTAssertFalse(app.staticTexts["payment.repayment"].exists)
+        periods.clearText()
+        periods.typeText("3")
+        XCTAssertTrue(app.staticTexts["payment.repayment"].waitForExistence(timeout: 5))
     }
 
     func testPlanTapInstallmentAndMissingPlan() {
@@ -2648,6 +3029,12 @@ final class NumiUITests: XCTestCase {
                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let food = recordElement("餐饮", in: app)
         XCTAssertTrue(food.waitForExistence(timeout: 5))
+        saveScreenshot(named: "home-large")
+        if food.frame.maxY > app.frame.maxY - 100 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        }
         food.tap()
         let amount = app.staticTexts["detail.amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
@@ -3017,6 +3404,66 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["home.empty.subtitle"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["home.empty.primaryAction"].exists)
         XCTAssertTrue(app.buttons["button.addRecord"].waitForExistence(timeout: 5))
+    }
+
+    private func openAdvancedInsights(in app: XCUIApplication, option: String) {
+        app.buttons["action.insightsAdvancedOptions"].tap()
+        let button = app.buttons[option]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+    }
+
+    func testInsightsDateAndModuleDrafts() {
+        let app = launchApp(seedProfile: "screenshot_showcase")
+        app.buttons["tab.settings"].tap()
+        let pro = app.buttons["settings.debugProToggle"]
+        if !pro.label.contains("关闭") { pro.tap() }
+        app.buttons["tab.insights"].tap()
+        openAdvancedInsights(in: app, option: "action.insightsCustomRange")
+        let start = app.buttons["range.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.label.contains("开始日期"))
+        XCTAssertTrue(app.buttons["range.end"].label.contains("结束日期"))
+        let initial = start.label
+        saveScreenshot(named: "range")
+        start.tap()
+        XCTAssertTrue(app.buttons["calendar.close"].waitForExistence(timeout: 5))
+        app.buttons["calendar.close"].tap()
+        XCTAssertEqual(start.label, initial)
+        app.buttons["insight.range.close"].tap()
+
+        let modules = "action.insightsCustomizeModules"
+        openAdvancedInsights(in: app, option: modules)
+        XCTAssertTrue(app.buttons["insight.modules.confirm"].waitForExistence(timeout: 5))
+        let first = app.buttons["module.move.expenseDistribution.1"].exists ? "expenseDistribution" : "incomeDistribution"
+        let down = app.buttons["module.move.\(first).1"]
+        let up = app.buttons["module.move.\(first).-1"]
+        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        XCTAssertFalse(up.exists)
+        XCTAssertGreaterThanOrEqual(down.frame.height, 44)
+        saveScreenshot(named: "modules")
+        down.tap()
+        XCTAssertTrue(up.waitForExistence(timeout: 5))
+        app.buttons["insight.modules.close"].tap()
+        openAdvancedInsights(in: app, option: modules)
+        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        down.tap()
+        XCTAssertTrue(up.waitForExistence(timeout: 5))
+        app.buttons["insight.modules.confirm"].tap()
+        let expense = app.staticTexts["insights.distribution.expense"]
+        let income = app.staticTexts["insights.distribution.income"]
+        XCTAssertTrue(expense.waitForExistence(timeout: 5))
+        XCTAssertTrue(income.waitForExistence(timeout: 5))
+        XCTAssertEqual(expense.frame.minY > income.frame.minY, first == "expenseDistribution")
+        openAdvancedInsights(in: app, option: modules)
+        XCTAssertTrue(up.waitForExistence(timeout: 5))
+        let top = first == "expenseDistribution" ? "incomeDistribution" : "expenseDistribution"
+        let source = app.staticTexts["module.drag." + first]
+        let destination = app.staticTexts["module.drag." + top]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        source.press(forDuration: 0.8, thenDragTo: destination)
+        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        app.buttons["insight.modules.confirm"].tap()
     }
 
     func testInsightsDistributionShowsCategoryNameAndIcon() {
@@ -3529,6 +3976,7 @@ final class NumiUITests: XCTestCase {
 
         let amountField = app.textFields["input.budgetAmount"]
         XCTAssertTrue(amountField.waitForExistence(timeout: 5))
+        saveScreenshot(named: "budget")
         amountField.tap()
         amountField.clearText()
         amountField.typeText("500")

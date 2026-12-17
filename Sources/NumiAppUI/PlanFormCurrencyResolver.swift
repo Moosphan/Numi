@@ -7,6 +7,6 @@ enum PlanFormCurrencyResolver {
     }
 
     static func compatibleAccounts(_ accounts: [Account], currencyCode: String) -> [Account] {
-        accounts.filter { $0.balance.currencyCode == currencyCode }
+        accounts.filter { !$0.isHidden && $0.balance.currencyCode == currencyCode }
     }
 }

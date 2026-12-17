@@ -84,13 +84,17 @@ public struct InsightsView: View {
     private var showsAmounts: Bool { !currentAmountsUnavailable && !privacyAmountDisplayPolicy.isHidden }
     private var canCompare: Bool { membership.decision(for: .openAdvancedInsights) == .granted }
     @State private var selectedDimension: InsightsTimeDimension = .month
+    private enum AdvancedPanel: Hashable {
+        case options, range, modules, accounts
+    }
+    @State private var showsAdvancedOptions = false
+    @State private var advancedPanel = AdvancedPanel.options
     @State private var customRangeStart = Date()
     @State private var customRangeEnd = Date()
-    @State private var showsCustomRangeEditor = false
-    @State private var showsAdvancedOptions = false
-    @State private var showsModuleCustomizer = false
-    @State private var showsAccountFilterPicker = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draftAccountID: UUID?
+    @GestureState private var moduleDrag: (id: InsightsModule, offset: CGFloat)?
     @State private var draftModuleOrder = InsightsModule.allCases
     @State private var draftShowsExpenseDistribution = true
     @State private var draftShowsIncomeDistribution = true
@@ -294,11 +298,25 @@ public struct InsightsView: View {
             if let loadYearbook { YearbookSheet(load: loadYearbook) }
         }
         .numiSheet(isPresented: $showsAdvancedOptions) {
-            NavigationStack {
-                List {
-                    Section {
+            advancedContent(advancedPanel)
+                .id(advancedPanel)
+                .transition(reduceMotion ? .identity : .opacity)
+                .animation(NumiMotion.panel(reduce: reduceMotion), value: advancedPanel)
+        }
+        .task { await membership.start() }
+        .membershipPaywall(context: $membershipPaywallContext)
+    }
+
+    @ViewBuilder
+    private func advancedContent(_ panel: AdvancedPanel) -> some View {
+        switch panel {
+        case .options:
+            NumiBottomSheet(title: NumiLocalized.string("insight.advanced.options"),
+                            onDismiss: { showsAdvancedOptions = false }) {
+                VStack(spacing: 12) {
+                    NumiFormGroup {
                         Button {
-                            presentCustomRangeEditor()
+                            startCustomRangeSelection()
                         } label: {
                             advancedOptionRow(
                                 title: NumiLocalized.string("insight.custom.range"),
@@ -322,9 +340,9 @@ public struct InsightsView: View {
                         }
                     }
 
-                    Section {
+                    NumiFormGroup {
                         Button {
-                            presentAccountFilterPicker()
+                            startAccountFilterSelection()
                         } label: {
                             advancedOptionRow(
                                 title: NumiLocalized.string("insight.account.filter.title"),
@@ -335,8 +353,9 @@ public struct InsightsView: View {
                         .buttonStyle(NumiPressStyle())
                         .accessibilityIdentifier("action.insightsAccountFilter")
 
+                        Divider()
                         Button {
-                            presentModuleCustomizer()
+                            startModuleCustomization()
                         } label: {
                             advancedOptionRow(
                                 title: NumiLocalized.string("insight.customize.modules"),
@@ -347,6 +366,7 @@ public struct InsightsView: View {
                         .accessibilityIdentifier("action.insightsCustomizeModules")
 
                         if showsAmounts, canCompare {
+                            Divider()
                             ShareLink(item: insightsReportText) {
                                 advancedOptionRow(
                                     title: NumiLocalized.string("insight.report.share"),
@@ -355,6 +375,7 @@ public struct InsightsView: View {
                             }
                             .accessibilityIdentifier("action.insightsShareReport")
 
+                            Divider()
                             Button {
                                 exportInsightsCSVReport()
                             } label: {
@@ -368,156 +389,90 @@ public struct InsightsView: View {
                         }
                     }
                 }
-                .navigationTitle(NumiLocalized.string("insight.advanced.options"))
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(NumiLocalized.string("common.done")) {
-                            showsAdvancedOptions = false
-                        }
-                    }
-                }
+                .padding(.horizontal, 16)
             }
-            .presentationDetents([.medium])
-        }
-        .numiSheet(isPresented: $showsCustomRangeEditor) {
-            NavigationStack {
-                NumiForm {
-                    DatePicker("insight.custom.range.from", selection: $customRangeStart, displayedComponents: .date)
-                    DatePicker("insight.custom.range.to", selection: $customRangeEnd, displayedComponents: .date)
-                }
-                .navigationTitle(NumiLocalized.string("insight.custom.range.title"))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(NumiLocalized.string("common.cancel")) {
-                            showsCustomRangeEditor = false
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(NumiLocalized.string("common.done")) {
-                            onApplyCustomRange(InsightsCustomRange(start: customRangeStart, end: customRangeEnd))
-                            showsCustomRangeEditor = false
-                        }
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-        }
-        .numiSheet(isPresented: $showsModuleCustomizer) {
-            NavigationStack {
-                List {
-                    Section {
-                        Text(NumiLocalized.string("insight.customize.modules.hint"))
-                            .font(NumiFont.bodySmall)
-                            .foregroundStyle(NumiColor.textSecondary)
-                    }
-
-                    Section {
-                        ForEach(draftModuleOrder) { module in
-                            HStack(spacing: NumiSpacing.s2) {
-                                Toggle(moduleDisplayName(for: module), isOn: moduleVisibilityBinding(for: module))
-                                    .accessibilityIdentifier("insights.module.\(module.rawValue).visible")
-                                VStack(spacing: 0) {
-                                    Button {
-                                        moveDraftModule(module, by: -1)
-                                    } label: {
-                                        NumiSymbol(systemName: "chevron.down", size: 16).rotationEffect(.degrees(180))
-                                            .frame(width: 28, height: 22)
-                                    }
-                                    .disabled(draftModuleOrder.first == module)
-                                    .accessibilityLabel(NumiLocalized.string("insight.customize.modules.move.up"))
-
-                                    Button {
-                                        moveDraftModule(module, by: 1)
-                                    } label: {
-                                        NumiSymbol(systemName: "chevron.down", size: 16)
-                                            .frame(width: 28, height: 22)
-                                    }
-                                    .disabled(draftModuleOrder.last == module)
-                                    .accessibilityLabel(NumiLocalized.string("insight.customize.modules.move.down"))
-                                }
-                                .foregroundStyle(NumiColor.accentDeep)
-                            }
-                        }
-                    }
-                }
-                .navigationTitle(NumiLocalized.string("insight.customize.modules.title"))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(NumiLocalized.string("common.cancel")) {
-                            showsModuleCustomizer = false
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(NumiLocalized.string("common.done")) {
-                            moduleOrderRaw = InsightsModuleOrderPolicy.serialized(draftModuleOrder)
-                            showsExpenseDistribution = draftShowsExpenseDistribution
-                            showsIncomeDistribution = draftShowsIncomeDistribution
-                            showsModuleCustomizer = false
-                        }
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-        }
-        .numiSheet(isPresented: $showsAccountFilterPicker) {
-            NavigationStack {
-                List {
-                    Button {
-                        draftAccountID = nil
-                    } label: {
-                        accountFilterOption(
-                            title: NumiLocalized.string("insight.account.all"),
-                            isSelected: draftAccountID == nil
-                        )
-                    }
-                    .buttonStyle(NumiPressStyle())
-
-                    ForEach(accounts) { account in
-                        Button {
-                            draftAccountID = account.id
-                        } label: {
-                            accountFilterOption(
-                                title: account.localizedDisplayName,
-                                isSelected: draftAccountID == account.id
-                            )
-                        }
-                        .buttonStyle(NumiPressStyle())
-                    }
-                }
-                .navigationTitle(NumiLocalized.string("insight.account.filter.title"))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(NumiLocalized.string("common.cancel")) {
-                            showsAccountFilterPicker = false
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(NumiLocalized.string("common.done")) {
-                            onApplyAccountFilter(draftAccountID)
-                            showsAccountFilterPicker = false
-                        }
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-        }
-        .numiSheet(item: $insightsReportExportFile) { file in
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(customRange == nil ? 370 : 430), .large])
+            .numiSheet(item: $insightsReportExportFile) { file in
 #if canImport(UIKit)
-            NumiShareSheet(items: [file.url])
+                NumiShareSheet(items: [file.url])
 #else
-            EmptyView()
+                EmptyView()
 #endif
+            }
+            .numiPrompt(
+                NumiLocalized.string("io.export"),
+                isPresented: Binding(
+                    get: { insightsReportExportError != nil },
+                    set: { if !$0 { insightsReportExportError = nil } }
+                ),
+                message: insightsReportExportError, icon: "alert"
+            )
+        case .range:
+            NumiBottomSheet(title: NumiLocalized.string("insight.custom.range.title"),
+                            accessibilityPrefix: "insight.range", dismissTitle: NumiLocalized.string("common.cancel"),
+                            confirmTitle: NumiLocalized.string("common.done"),
+                            onDismiss: { showsAdvancedOptions = false }, onConfirm: {
+                onApplyCustomRange(InsightsCustomRange(start: min(customRangeStart, customRangeEnd),
+                                                       end: max(customRangeStart, customRangeEnd)))
+                showsAdvancedOptions = false
+            }) {
+                NumiFormGroup {
+                    NumiDayRow(title: NumiLocalized.string("insight.custom.range.from"), date: $customRangeStart)
+                        .accessibilityIdentifier("range.start")
+                    Divider()
+                    NumiDayRow(title: NumiLocalized.string("insight.custom.range.to"), date: $customRangeEnd)
+                        .accessibilityIdentifier("range.end")
+                }
+                .padding(.horizontal, 16)
+            }
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(210), .large])
+        case .modules:
+            NumiBottomSheet(title: NumiLocalized.string("insight.customize.modules.title"),
+                            accessibilityPrefix: "insight.modules", dismissTitle: NumiLocalized.string("common.cancel"),
+                            confirmTitle: NumiLocalized.string("common.done"),
+                            onDismiss: { showsAdvancedOptions = false }, onConfirm: {
+                moduleOrderRaw = InsightsModuleOrderPolicy.serialized(draftModuleOrder)
+                showsExpenseDistribution = draftShowsExpenseDistribution
+                showsIncomeDistribution = draftShowsIncomeDistribution
+                showsAdvancedOptions = false
+            }) {
+                VStack(alignment: .leading, spacing: 12) {
+                    NumiFormGroup {
+                        ForEach(draftModuleOrder) { module in
+                            moduleRow(module)
+                            if module != draftModuleOrder.last { Divider() }
+                        }
+                    }
+                    .animation(NumiMotion.tab(reduce: reduceMotion), value: draftModuleOrder)
+                    Text(NumiLocalized.string("insight.customize.modules.hint"))
+                        .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+                }
+                .padding(.horizontal, 16)
+            }
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(286), .large])
+        case .accounts:
+            NumiBottomSheet(title: NumiLocalized.string("insight.account.filter.title"),
+                            dismissTitle: NumiLocalized.string("common.cancel"), confirmTitle: NumiLocalized.string("common.done"),
+                            onDismiss: { showsAdvancedOptions = false }, onConfirm: {
+                onApplyAccountFilter(draftAccountID)
+                showsAdvancedOptions = false
+            }) {
+                NumiFormGroup {
+                    Button { draftAccountID = nil } label: {
+                        accountFilterOption(title: NumiLocalized.string("insight.account.all"), isSelected: draftAccountID == nil)
+                    }
+                    ForEach(accounts) { account in
+                        Divider()
+                        Button { draftAccountID = account.id } label: {
+                            accountFilterOption(title: account.localizedDisplayName, isSelected: draftAccountID == account.id)
+                        }
+                    }
+                }
+                .buttonStyle(NumiPressStyle())
+                .padding(.horizontal, 16)
+            }
+            .presentationDetents([.medium, .large])
         }
-        .numiPrompt(
-            NumiLocalized.string("io.export"),
-            isPresented: Binding(
-                get: { insightsReportExportError != nil },
-                set: { if !$0 { insightsReportExportError = nil } }
-            ),
-            message: insightsReportExportError, icon: "alert"
-        )
-        .task { await membership.start() }
-        .membershipPaywall(context: $membershipPaywallContext)
     }
 
     @ViewBuilder
@@ -610,8 +565,9 @@ public struct InsightsView: View {
             let selectedRange = customRange ?? InsightsCustomRange(start: Date(), end: Date())
             customRangeStart = selectedRange.start
             customRangeEnd = selectedRange.end
-            showsCustomRangeEditor = true
+            advancedPanel = .range
         case .blocked(let context):
+            showsAdvancedOptions = false
             membershipPaywallContext = context
         }
     }
@@ -619,30 +575,11 @@ public struct InsightsView: View {
     private func openAdvancedOptions() {
         switch membership.decision(for: .openAdvancedInsights) {
         case .granted:
+            advancedPanel = .options
             showsAdvancedOptions = true
         case .blocked(let context):
+            showsAdvancedOptions = false
             membershipPaywallContext = context
-        }
-    }
-
-    private func presentCustomRangeEditor() {
-        showsAdvancedOptions = false
-        DispatchQueue.main.async {
-            startCustomRangeSelection()
-        }
-    }
-
-    private func presentAccountFilterPicker() {
-        showsAdvancedOptions = false
-        DispatchQueue.main.async {
-            startAccountFilterSelection()
-        }
-    }
-
-    private func presentModuleCustomizer() {
-        showsAdvancedOptions = false
-        DispatchQueue.main.async {
-            startModuleCustomization()
         }
     }
 
@@ -666,6 +603,7 @@ public struct InsightsView: View {
             NumiSymbol(systemName: "chevron.right", size: 16)
                 .foregroundStyle(NumiColor.textTertiary)
         }
+        .frame(minHeight: 50)
         .contentShape(Rectangle())
     }
 
@@ -734,8 +672,9 @@ public struct InsightsView: View {
         switch membership.decision(for: .openAdvancedInsights) {
         case .granted:
             draftAccountID = selectedAccountID
-            showsAccountFilterPicker = true
+            advancedPanel = .accounts
         case .blocked(let context):
+            showsAdvancedOptions = false
             membershipPaywallContext = context
         }
     }
@@ -752,6 +691,7 @@ public struct InsightsView: View {
                     .foregroundStyle(NumiColor.accentDeep)
             }
         }
+        .frame(minHeight: 50)
         .contentShape(Rectangle())
     }
 
@@ -765,8 +705,9 @@ public struct InsightsView: View {
             draftModuleOrder = orderedModules
             draftShowsExpenseDistribution = showsExpenseDistribution
             draftShowsIncomeDistribution = showsIncomeDistribution
-            showsModuleCustomizer = true
+            advancedPanel = .modules
         case .blocked(let context):
+            showsAdvancedOptions = false
             membershipPaywallContext = context
         }
     }
@@ -795,6 +736,61 @@ public struct InsightsView: View {
                 }
             }
         )
+    }
+
+    private func moduleRow(_ module: InsightsModule) -> some View {
+        let name = moduleDisplayName(for: module)
+        let offset = moduleDrag?.id == module ? moduleDrag?.offset ?? 0 : 0
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(spacing: 3) {
+                    ForEach(0..<3) { _ in
+                        HStack(spacing: 3) { Circle().frame(width: 3, height: 3); Circle().frame(width: 3, height: 3) }
+                    }
+                }
+                .foregroundStyle(NumiColor.textSecondary)
+                .accessibilityHidden(true)
+                Text(name).font(NumiFont.bodyStrong)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .updating($moduleDrag) { drag, state, _ in
+                        state = (module, drag.translation.height)
+                    }
+                    .onEnded { drag in
+                        let distance = drag.translation.height
+                        guard abs(distance) > 30 else { return }
+                        moveDraftModule(module, by: distance > 0 ? 1 : -1)
+                    }
+            )
+            .accessibilityIdentifier("module.drag.\(module.rawValue)")
+            Toggle(name, isOn: moduleVisibilityBinding(for: module))
+                .toggleStyle(NumiSwitchStyle(showsLabel: false))
+                .accessibilityIdentifier("insights.module.\(module.rawValue).visible")
+            ForEach([-1, 1], id: \.self) { offset in
+                if (offset < 0 ? draftModuleOrder.first : draftModuleOrder.last) != module {
+                    Button { moveDraftModule(module, by: offset) } label: {
+                        NumiSymbol(systemName: "chevron.down", size: 17)
+                            .rotationEffect(.degrees(offset < 0 ? 180 : 0))
+                            .frame(width: 44, height: 44)
+                            .background(NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 12))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityLabel(name + " " + NumiLocalized.string(offset < 0
+                        ? "insight.customize.modules.move.up" : "insight.customize.modules.move.down"))
+                    .accessibilityIdentifier("module.move.\(module.rawValue).\(offset)")
+                }
+            }
+        }
+        .frame(minHeight: 60)
+        .background {
+            if offset != 0 { NumiPaper(fill: NumiColor.surfaceCardSubtle, radius: 12) }
+        }
+        .offset(y: reduceMotion ? 0 : max(-60, min(60, offset)))
+        .zIndex(offset == 0 ? 0 : 1)
     }
 
     private func moveDraftModule(_ module: InsightsModule, by offset: Int) {

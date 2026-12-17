@@ -129,17 +129,20 @@ struct NumiCategoryGrid: View {
     var selectedID: UUID? = nil
     var pinnedIDs: Set<UUID> = []
     var editingPins = false
+    var compact = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     let select: (NumiCore.Category) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NumiSpacing.s3), count: 4),
-                  spacing: NumiSpacing.s4) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 6 : NumiSpacing.s3),
+                                  count: compact && typeSize.isAccessibilitySize ? 2 : 4),
+                  spacing: compact ? 6 : NumiSpacing.s4) {
             ForEach(categories) { category in
                 let pinned = pinnedIDs.contains(category.id)
                 let selected = editingPins ? pinned : selectedID == category.id
                 Button { select(category) } label: {
                     VStack(spacing: NumiSpacing.s2) {
-                        CategoryIconView(category: category, size: 53)
+                        CategoryIconView(category: category, size: compact ? 40 : 53)
                             .overlay(alignment: .topTrailing) {
                                 if pinned || editingPins {
                                     NumiPinIcon(pinned: pinned, size: 16)
@@ -152,9 +155,16 @@ struct NumiCategoryGrid: View {
                             .font(NumiFont.footnote)
                             .foregroundStyle(NumiColor.textPrimary)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 78 : nil)
                     .background {
-                        if selected { NumiPaper(fill: NumiColor.tabMark).padding(-4) }
+                        if selected { NumiPaper(fill: NumiColor.tabMark, strong: compact).padding(compact ? 0 : -4) }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if compact && selected {
+                            PicnicIcon(name: "check", size: 12)
+                                .padding(3).background(NumiColor.controlFillStrong, in: Circle())
+                                .padding(4).accessibilityHidden(true)
+                        }
                     }
                     .contentShape(Rectangle())
                 }

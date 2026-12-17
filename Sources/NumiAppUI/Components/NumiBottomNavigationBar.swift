@@ -77,6 +77,7 @@ public struct NumiBottomNavigationBar: View {
                 }
                 Text(item.title).font(NumiFont.rounded(size: 12, weight: active ? .bold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.68)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             .foregroundStyle(active ? NumiColor.textPrimary : NumiColor.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 54)

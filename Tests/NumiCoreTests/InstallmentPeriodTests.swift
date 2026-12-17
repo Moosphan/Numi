@@ -21,6 +21,7 @@ final class InstallmentPeriodTests: XCTestCase {
             InstallmentPeriod(planID: planID, periodIndex: 2, dueDate: calendar.date(byAdding: .month, value: 2, to: dueDate)!, isSkipped: true)
         ]
 
+        XCTAssertEqual(plan.minimumPeriodCount(in: periods), 3)
         let pending = try XCTUnwrap(plan.nextPendingInstallmentPeriod(from: periods))
         XCTAssertEqual(pending.periodIndex, 1)
         XCTAssertEqual(

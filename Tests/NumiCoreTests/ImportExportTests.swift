@@ -188,6 +188,14 @@ final class ImportExportTests: XCTestCase {
 
         XCTAssertEqual(result.transactions.count, 1)
         XCTAssertEqual(result.errors.map(\.lineNumber), [2, 3])
+        XCTAssertEqual(result.errors.map(\.code), [.invalidField(.category), .invalidField(.amount)])
+    }
+
+    func testMissingCSVMappingIdentifiesTypeBeforeAmount() {
+        let unmapped = NumiCSVImporter.importTransactions(csv: "what,value\nexpense,10")
+        XCTAssertEqual(unmapped.errors.first?.code, .invalidField(.type))
+        let partial = NumiCSVImporter.importTransactions(csv: "type,value\nexpense,10")
+        XCTAssertEqual(partial.errors.first?.code, .invalidField(.amount))
     }
 
     func testCSVImporterPreservesTransactionIDWhenProvided() throws {

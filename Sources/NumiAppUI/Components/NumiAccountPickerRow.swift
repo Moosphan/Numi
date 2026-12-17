@@ -55,7 +55,7 @@ public struct NumiAccountPickerRow: View {
         .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier(accessibilityIdentifier)
         .onAppear(perform: ensureSelectedAccount)
-        .onChange(of: accounts.map(\.id)) {
+        .onChange(of: visibleAccounts.map(\.id)) {
             ensureSelectedAccount()
         }
         .onChange(of: excludedAccountID) {
@@ -68,7 +68,7 @@ public struct NumiAccountPickerRow: View {
     }
 
     private var selectedAccount: Account? {
-        visibleAccounts.first { $0.id == selectedAccountID } ?? visibleAccounts.first
+        visibleAccounts.first { $0.id == selectedAccountID }
     }
 
     private func ensureSelectedAccount() {

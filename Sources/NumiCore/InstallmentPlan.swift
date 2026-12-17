@@ -61,6 +61,16 @@ public struct InstallmentPlan: Identifiable, Codable, Equatable, Hashable, Senda
         }
     }
 
+    /// Editing the term must preserve every settled, skipped or linked installment.
+    public func minimumPeriodCount(in periods: [InstallmentPeriod]) -> Int {
+        periods.reduce(1) { count, period in
+            guard period.planID == id, period.isPaid || period.isSkipped || period.transactionID != nil else {
+                return count
+            }
+            return max(count, period.periodIndex + 1)
+        }
+    }
+
     public func nextPendingInstallmentPeriod(from periods: [InstallmentPeriod]) -> InstallmentPeriod? {
         periods
             .filter { $0.planID == id && !$0.isPaid && !$0.isSkipped }

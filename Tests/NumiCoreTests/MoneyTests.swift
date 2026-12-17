@@ -16,6 +16,10 @@ final class MoneyTests: XCTestCase {
         }
     }
 
+    func testUnparseableFractionDoesNotSilentlyBecomeZero() {
+        XCTAssertThrowsError(try Money(decimalString: "3.４５", currencyCode: "CNY"))
+    }
+
     func testAddsMoneyWithSameCurrency() throws {
         let first = try Money(decimalString: "12.30", currencyCode: "CNY")
         let second = try Money(decimalString: "7.70", currencyCode: "CNY")

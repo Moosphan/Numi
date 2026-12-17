@@ -42,7 +42,9 @@ public struct Money: Codable, Equatable, Hashable, Sendable {
         }
 
         let paddedFraction = fraction.padding(toLength: fractionDigits, withPad: "0", startingAt: 0)
-        let fractionUnits = Int64(paddedFraction.isEmpty ? "0" : paddedFraction) ?? 0
+        guard let fractionUnits = Int64(paddedFraction.isEmpty ? "0" : paddedFraction) else {
+            throw ParseError.invalidCharacters
+        }
         let scale = Self.scale(for: code)
         let (scaled, scaleOverflow) = whole.multipliedReportingOverflow(by: scale)
         let (units, sumOverflow) = scaled.addingReportingOverflow(fractionUnits)

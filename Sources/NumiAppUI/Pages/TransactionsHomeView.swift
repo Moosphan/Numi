@@ -1,6 +1,15 @@
 import SwiftUI
 import NumiCore
 
+/// Report transient controls so the app-level save confirmation stays above them.
+public struct HomeActionHeight: PreferenceKey {
+    public static let defaultValue: CGFloat = 0
+
+    public static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 public enum HomePeriod: String, CaseIterable, Identifiable {
     case week
     case month
@@ -72,6 +81,7 @@ public struct TransactionsHomeView: View {
     @AppStorage("allowance.home") private var showAllowance = true
     private let allowance: MonthlyAllowance?
     private let summary: TransactionSummary
+    private let history: ExchangeRateHistory
     private let hasUnavailableHistoricalRate: Bool
     private let periodTitle: String
     private let selectedPeriod: HomePeriod
@@ -99,7 +109,8 @@ public struct TransactionsHomeView: View {
     private let onEdit: (NumiCore.Transaction) -> Void
     private let onShare: (NumiCore.Transaction) -> Void
     private let onSelectLedger: (Ledger) -> Void
-    private let onBatchCategory: (Set<UUID>, UUID) -> Bool
+    private let onBatchPresentation: (Bool) -> Void
+    private let onBatchCategory: ([UUID: NumiCore.Transaction], UUID) -> Bool
     private let onUndoBatchCategory: () -> Bool
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
@@ -108,16 +119,15 @@ public struct TransactionsHomeView: View {
     @State private var showsUndo = false
     @State private var showsPeriodPicker = false
     @State private var showsLedgerPicker = false
-    @State private var isBatchEditing = false
-    @State private var selectedBatchTransactionIDs = Set<UUID>()
-    @State private var showsBatchCategoryPicker = false
-    @State private var pendingBatchCategory: NumiCore.Category?
+    @State private var batchDraft: BatchEditDraft?
+    @State private var batchCommitted = false
     @State private var showsBatchUndo = false
     @State private var batchUndoGeneration = 0
     @State private var membershipPaywallContext: MembershipPaywallContext?
 
     public init(
         summary: TransactionSummary,
+        history: ExchangeRateHistory = .init(),
         allowance: MonthlyAllowance? = nil,
         hasUnavailableHistoricalRate: Bool = false,
         periodTitle: String,
@@ -142,11 +152,13 @@ public struct TransactionsHomeView: View {
         onDelete: @escaping (NumiCore.Transaction) -> Void = { _ in },
         onUndoDelete: @escaping () -> Void = {},
         onSelectLedger: @escaping (Ledger) -> Void = { _ in },
-        onBatchCategory: @escaping (Set<UUID>, UUID) -> Bool = { _, _ in false },
+        onBatchPresentation: @escaping (Bool) -> Void = { _ in },
+        onBatchCategory: @escaping ([UUID: NumiCore.Transaction], UUID) -> Bool = { _, _ in false },
         onUndoBatchCategory: @escaping () -> Bool = { false }
     ) {
         self.allowance = allowance
         self.summary = summary
+        self.history = history
         self.hasUnavailableHistoricalRate = hasUnavailableHistoricalRate
         self.periodTitle = periodTitle
         self.selectedPeriod = selectedPeriod
@@ -170,6 +182,7 @@ public struct TransactionsHomeView: View {
         self.onDelete = onDelete
         self.onUndoDelete = onUndoDelete
         self.onSelectLedger = onSelectLedger
+        self.onBatchPresentation = onBatchPresentation
         self.onBatchCategory = onBatchCategory
         self.onUndoBatchCategory = onUndoBatchCategory
     }
@@ -211,30 +224,24 @@ public struct TransactionsHomeView: View {
                     }
                 )
 
-            if showsUndo {
-                undoBar
-                    .task(id: undoID) {
-                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = false }
-                    }
-                    .padding(.horizontal, NumiSpacing.s5)
-                    .padding(.bottom, 152)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            VStack(spacing: 10) {
+                if showsUndo {
+                    undoBar
+                        .task(id: undoID) {
+                            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { showsUndo = false }
+                        }
+                        .transition(.opacity)
+                }
+                if showsBatchUndo { batchUndoBar.transition(.opacity) }
             }
-
-            if showsBatchUndo {
-                batchUndoBar
-                    .padding(.horizontal, NumiSpacing.s5)
-                    .padding(.bottom, showsUndo ? 216 : 112)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            .padding(.horizontal, NumiSpacing.s5)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: HomeActionHeight.self, value: proxy.size.height)
+                }
             }
-
-            if isBatchEditing {
-                batchSelectionBar
-                    .padding(.horizontal, NumiSpacing.s5)
-                    .padding(.bottom, 112)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            .padding(.bottom, 112)
         }
         .numiSheet(isPresented: $showsPeriodPicker) {
             homePeriodPickerSheet
@@ -244,9 +251,22 @@ public struct TransactionsHomeView: View {
             ledgerPickerSheet
                 .presentationDetents([.medium])
         }
-        .numiSheet(isPresented: $showsBatchCategoryPicker, onDismiss: { pendingBatchCategory = nil }) {
-            batchCategorySheet
-                .presentationDetents([.large])
+        .accessibilityElement(children: .contain)
+        .accessibilityHidden(batchDraft != nil)
+        .numiFullScreen(item: $batchDraft, onDismiss: {
+            onBatchPresentation(false)
+            if batchCommitted {
+                batchCommitted = false
+                showBatchUndo()
+            }
+        }) { draft in
+            BatchEditPage(draft: draft, categories: categories) { ids, category in
+                guard membership.decision(for: .openBatchEdit) == .granted,
+                      let original = draft.snapshot(for: ids),
+                      onBatchCategory(original, category) else { return false }
+                batchCommitted = true
+                return true
+            }
         }
         .onChange(of: currentLedger?.id) { _, _ in resetBatchContext() }
         .onChange(of: periodTitle) { _, _ in resetBatchContext() }
@@ -382,7 +402,7 @@ public struct TransactionsHomeView: View {
                     }
                     .padding(.horizontal, NumiSpacing.s5)
                     .padding(.top, NumiSpacing.s2)
-                    .padding(.bottom, isBatchEditing ? 220 : 120)
+                    .padding(.bottom, 120)
                     .frame(minHeight: proxy.size.height)
                 }
             }
@@ -408,7 +428,7 @@ public struct TransactionsHomeView: View {
 
                     recordsList
                 }
-                .padding(.bottom, isBatchEditing ? 220 : 120)
+                .padding(.bottom, 120)
             }
         }
     }
@@ -543,37 +563,21 @@ public struct TransactionsHomeView: View {
     }
 
     private var searchToolbarButton: some View {
-        HStack(spacing: 2) {
-            if isBatchEditing {
-                Button {
-                    finishBatchEditing()
-                } label: {
-                    Text(NumiLocalized.string("common.done"))
-                        .font(NumiFont.rounded(size: 16, weight: .semibold))
-                        .foregroundStyle(NumiColor.accentDeep)
-                        .frame(minHeight: NumiChromeMetrics.toolbarButtonHitSize)
-                }
-                .buttonStyle(NumiPressStyle())
-                .accessibilityIdentifier("action.finishBatchEdit")
-            } else {
-                Button {
-                    onSearch()
-                } label: {
-                    PicnicIcon(name: "search", size: 25)
-                        .font(NumiFont.rounded(size: NumiChromeMetrics.toolbarSymbolSize, weight: .semibold))
-                        .foregroundStyle(NumiColor.textSecondary)
-                        .frame(
-                            width: NumiChromeMetrics.toolbarButtonHitSize,
-                            height: NumiChromeMetrics.toolbarButtonHitSize
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(NumiPressStyle())
-                .accessibilityLabel(NumiLocalized.string("common.search"))
-                .accessibilityIdentifier("action.openTransactionSearch")
-
-            }
+        Button {
+            onSearch()
+        } label: {
+            PicnicIcon(name: "search", size: 25)
+                .font(NumiFont.rounded(size: NumiChromeMetrics.toolbarSymbolSize, weight: .semibold))
+                .foregroundStyle(NumiColor.textSecondary)
+                .frame(
+                    width: NumiChromeMetrics.toolbarButtonHitSize,
+                    height: NumiChromeMetrics.toolbarButtonHitSize
+                )
+                .contentShape(Rectangle())
         }
+        .buttonStyle(NumiPressStyle())
+        .accessibilityLabel(NumiLocalized.string("common.search"))
+        .accessibilityIdentifier("action.openTransactionSearch")
     }
 
     private var homeEmptyState: some View {
@@ -793,88 +797,61 @@ public struct TransactionsHomeView: View {
 
     @ViewBuilder
     private func transactionRow(_ row: TransactionHomeRow) -> some View {
-        if isBatchEditing {
-            batchSelectionRow(row)
-        } else {
-            PressableRow(onSelect: { onSelect(row.transaction) }) {
-                recordRowContent(row)
-            }
-            .contextMenu {
-                Button {
-                    onEdit(row.transaction)
-                } label: {
-                    Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
-                }
-                .accessibilityIdentifier("action.context.editRecord")
-
-                Button {
-                    pendingDelete = row.transaction
-                } label: {
-                    Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
-                }
-                .accessibilityIdentifier("action.context.deleteRecord")
-
-                Button {
-                    onShare(row.transaction)
-                } label: {
-                    Label(NumiLocalized.string("common.share"), picnicSymbol: "square.and.arrow.up")
-                }
-                .accessibilityIdentifier("action.context.shareRecord")
-
-                Button {
-                    onReuse(row.transaction, false)
-                } label: {
-                    Label(NumiLocalized.string("record.shortcut.again"), picnicSymbol: "record.again")
-                }
-                .accessibilityIdentifier("action.context.again")
-
-                Button {
-                    onReuse(row.transaction, true)
-                } label: {
-                    Label(NumiLocalized.string("record.shortcut.copy"), picnicSymbol: "doc.on.doc")
-                }
-                .accessibilityIdentifier("action.context.copy")
-
-                if !templates.values.contains(where: { $0.id == row.id }) {
-                    Button {
-                        templates.save(row.transaction, name: row.transaction.note.isEmpty ? row.fallbackCategoryName : row.transaction.note)
-                    } label: {
-                        Label(NumiLocalized.string("nm.template"), picnicSymbol: "bookmark")
-                    }
-                }
-
-                Button {
-                    openBatchEditing(row.transaction)
-                } label: {
-                    Label(NumiLocalized.string("batch.edit"), picnicSymbol: "checklist")
-                }
-                .disabled(row.transaction.type == .transfer)
-                .accessibilityIdentifier("action.context.batchEdit")
-            }
+        PressableRow(onSelect: { onSelect(row.transaction) }) {
+            recordRowContent(row)
         }
-    }
-
-    private func batchSelectionRow(_ row: TransactionHomeRow) -> some View {
-        let isSelected = selectedBatchTransactionIDs.contains(row.id)
-        let isSelectable = isSelected || BatchTransactionSelectionPolicy.canAdd(
-            row.transaction,
-            to: selectedBatchTransactions
-        )
-
-        return Button {
-            toggleBatchSelection(row.transaction)
-        } label: {
-            HStack(spacing: NumiSpacing.s3) {
-                NumiCheck(selected: isSelected)
-                recordRowContent(row)
+        .contextMenu {
+            Button {
+                onEdit(row.transaction)
+            } label: {
+                Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .accessibilityIdentifier("action.context.editRecord")
+
+            Button {
+                pendingDelete = row.transaction
+            } label: {
+                Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
+            }
+            .accessibilityIdentifier("action.context.deleteRecord")
+
+            Button {
+                onShare(row.transaction)
+            } label: {
+                Label(NumiLocalized.string("common.share"), picnicSymbol: "square.and.arrow.up")
+            }
+            .accessibilityIdentifier("action.context.shareRecord")
+
+            Button {
+                onReuse(row.transaction, false)
+            } label: {
+                Label(NumiLocalized.string("record.shortcut.again"), picnicSymbol: "record.again")
+            }
+            .accessibilityIdentifier("action.context.again")
+
+            Button {
+                onReuse(row.transaction, true)
+            } label: {
+                Label(NumiLocalized.string("record.shortcut.copy"), picnicSymbol: "doc.on.doc")
+            }
+            .accessibilityIdentifier("action.context.copy")
+
+            if !templates.values.contains(where: { $0.id == row.id }) {
+                Button {
+                    templates.save(row.transaction, name: row.transaction.note.isEmpty ? row.fallbackCategoryName : row.transaction.note)
+                } label: {
+                    Label(NumiLocalized.string("nm.template"), picnicSymbol: "bookmark")
+                }
+            }
+
+            Button {
+                openBatchEditing(row.transaction)
+            } label: {
+                Label(NumiLocalized.string("batch.edit"), picnicSymbol: "checklist")
+            }
+            .disabled(row.transaction.type == .transfer)
+            .accessibilityIdentifier("action.context.batchEdit")
         }
-        .buttonStyle(NumiPressStyle())
-        .disabled(!isSelectable)
-        .accessibilityIdentifier("batch.edit.record.\(row.id.uuidString)")
-        .accessibilityValue(isSelected ? "selected" : "unselected")
     }
 
     private func recordRowContent(_ row: TransactionHomeRow) -> some View {
@@ -887,94 +864,13 @@ public struct TransactionsHomeView: View {
         )
     }
 
-    private var selectedBatchTransactions: [NumiCore.Transaction] {
-        sections
-            .flatMap { $0.rows.map(\.transaction) }
-            .filter { selectedBatchTransactionIDs.contains($0.id) }
-    }
-
-    private var batchCategories: [NumiCore.Category] {
-        guard let transaction = selectedBatchTransactions.first,
-              let kind = categoryKind(for: transaction.type) else {
-            return []
-        }
-        return categories.filter { $0.kind == kind && !$0.isHidden }
-    }
-
-    private var batchCategorySheet: some View {
-        NumiBottomSheet(
-            title: NumiLocalized.string("batch.edit.choose.category"),
-            dismissTitle: NumiLocalized.string("common.cancel"),
-            onDismiss: { showsBatchCategoryPicker = false }
-        ) {
-            NumiCategoryGrid(categories: batchCategories, selectedID: pendingBatchCategory?.id) { category in
-                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                    pendingBatchCategory = category
-                }
-            }
-            .padding(NumiSpacing.s5)
-        }
-        .safeAreaInset(edge: .bottom) {
-            if let category = pendingBatchCategory {
-                VStack(spacing: 10) {
-                    Text(NumiLocalized.string("batch.edit.preview.message",
-                                              selectedBatchTransactionIDs.count, category.localizedDisplayName))
-                        .font(NumiFont.body)
-                        .foregroundStyle(NumiColor.textPrimary)
-                    Button(NumiLocalized.string("batch.edit.preview.apply")) {
-                        showsBatchCategoryPicker = false
-                        applyBatchCategory(category)
-                    }
-                    .buttonStyle(NumiActionStyle(icon: "check"))
-                    .accessibilityIdentifier("action.confirmBatchCategory")
-                }
-                .padding(NumiSpacing.s4)
-                .background(NumiColor.surfacePage)
-                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-    }
-
-    private var batchSelectionBar: some View {
-        HStack(spacing: NumiSpacing.s3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(NumiLocalized.string("batch.edit.selected", selectedBatchTransactionIDs.count))
-                    .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.textPrimary)
-                Text(NumiLocalized.string("batch.edit.hint"))
-                    .font(NumiFont.footnote)
-                    .foregroundStyle(NumiColor.textTertiary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
-
-            Button {
-                showsBatchCategoryPicker = true
-            } label: {
-                Text(NumiLocalized.string("batch.edit.apply"))
-                    .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.onControlFillStrong)
-                    .padding(.horizontal, NumiSpacing.s4)
-                    .frame(minHeight: 44)
-                    .background(NumiPaper(fill: NumiColor.controlFillStrong, radius: 10, strong: true))
-            }
-            .buttonStyle(NumiPressStyle())
-            .disabled(selectedBatchTransactionIDs.isEmpty || batchCategories.isEmpty)
-            .accessibilityIdentifier("action.applyBatchCategory")
-        }
-        .padding(NumiSpacing.s3)
-        .background(NumiPaper(fill: NumiColor.surfacePage, radius: 16))
-        .shadow(color: NumiColor.floatingShadow, radius: 16, x: 0, y: 8)
-    }
-
     private func openBatchEditing(_ transaction: NumiCore.Transaction) {
+        guard let currentLedger, transaction.type != .transfer else { return }
         switch membership.decision(for: .openBatchEdit) {
         case .granted:
-            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                selectedBatchTransactionIDs = [transaction.id]
-                isBatchEditing = true
-            }
+            batchDraft = BatchEditDraft(source: transaction, ledger: currentLedger, period: periodTitle,
+                                        sections: sections, history: history)
+            if batchDraft != nil { onBatchPresentation(true) }
         case .blocked(let context):
             membershipPaywallContext = context
         }
@@ -982,29 +878,8 @@ public struct TransactionsHomeView: View {
 
     private func resetBatchContext() {
         showsBatchUndo = false
-        showsBatchCategoryPicker = false
-        pendingBatchCategory = nil
-        if isBatchEditing { finishBatchEditing() }
-    }
-
-    private func finishBatchEditing() {
-        withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-            selectedBatchTransactionIDs.removeAll()
-            isBatchEditing = false
-        }
-    }
-
-    private func applyBatchCategory(_ category: NumiCore.Category) {
-        defer { pendingBatchCategory = nil }
-        guard BatchTransactionSelectionPolicy.canApply(ids: selectedBatchTransactionIDs,
-                visible: selectedBatchTransactions, ledgerID: currentLedger?.id),
-              batchCategories.contains(where: { $0.id == category.id }) else {
-            resetBatchContext()
-            return
-        }
-        guard onBatchCategory(selectedBatchTransactionIDs, category.id) else { return }
-        finishBatchEditing()
-        showBatchUndo()
+        batchCommitted = false
+        batchDraft = nil
     }
 
     private func showBatchUndo() {
@@ -1018,22 +893,6 @@ public struct TransactionsHomeView: View {
             withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
                 showsBatchUndo = false
             }
-        }
-    }
-
-    private func toggleBatchSelection(_ transaction: NumiCore.Transaction) {
-        if selectedBatchTransactionIDs.contains(transaction.id) {
-            selectedBatchTransactionIDs.remove(transaction.id)
-        } else if BatchTransactionSelectionPolicy.canAdd(transaction, to: selectedBatchTransactions) {
-            selectedBatchTransactionIDs.insert(transaction.id)
-        }
-    }
-
-    private func categoryKind(for type: TransactionType) -> CategoryKind? {
-        switch type {
-        case .expense: .expense
-        case .income: .income
-        case .transfer: nil
         }
     }
 

@@ -647,10 +647,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         }
 
         let periods = fetchInstallmentPeriodEntities().filter { $0.planID == plan.id }
-        let lockedPeriodCount = periods
-            .filter { $0.isPaid || $0.isSkipped || $0.transactionID != nil }
-            .map { $0.periodIndex + 1 }
-            .max() ?? 0
+        let lockedPeriodCount = plan.minimumPeriodCount(in: periods.map(\.domainModel))
         let effectivePeriodCount = max(plan.periodCount, lockedPeriodCount)
         var effectivePlan = plan
         effectivePlan.periodCount = effectivePeriodCount
@@ -1436,20 +1433,24 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     @discardableResult
     public func changeTransactionCategories(
         ids: Set<UUID>,
-        categoryID: UUID
+        categoryID: UUID,
+        expected: [UUID: Transaction]? = nil
     ) throws -> [BatchTransactionCategoryChange] {
         guard !ids.isEmpty else { return [] }
-        guard let category = fetchCategoryEntity(id: categoryID),
+        guard let category = fetchCategoryEntity(id: categoryID), !category.isHidden,
               let targetKind = CategoryKind(rawValue: category.kindRawValue) else {
             throw SwiftDataBookkeepingStoreError.categoryNotFound
         }
 
-        let transactions = ids.compactMap(fetchTransactionEntity)
+        let transactions = try batchTransactions(ids)
         guard transactions.count == ids.count else {
             throw SwiftDataBookkeepingStoreError.transactionNotFound
         }
 
         for transaction in transactions {
+            if let expected, expected[transaction.id] != transaction.domainModel {
+                throw SwiftDataBookkeepingStoreError.transactionNotFound
+            }
             guard !transaction.isSoftDeleted,
                   let type = TransactionType(rawValue: transaction.typeRawValue),
                   let expectedKind = Self.categoryKind(for: type),
@@ -1464,7 +1465,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         for transaction in transactions {
             transaction.categoryID = categoryID
         }
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
         return changes
@@ -1477,11 +1478,12 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             throw SwiftDataBookkeepingStoreError.transactionNotFound
         }
 
-        let transactions = transactionIDs.compactMap(fetchTransactionEntity)
+        let transactions = try batchTransactions(transactionIDs)
         guard transactions.count == changes.count else {
             throw SwiftDataBookkeepingStoreError.transactionNotFound
         }
 
+        let categories = Dictionary(uniqueKeysWithValues: fetchCategoryEntities().map { ($0.id, $0.kindRawValue) })
         let previousCategories = Dictionary(uniqueKeysWithValues: changes.map {
             ($0.transactionID, $0.previousCategoryID)
         })
@@ -1493,20 +1495,31 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 throw SwiftDataBookkeepingStoreError.invalidCategory
             }
 
-            if let previousCategoryID {
-                guard let category = fetchCategoryEntity(id: previousCategoryID),
-                      CategoryKind(rawValue: category.kindRawValue) == expectedKind else {
-                    throw SwiftDataBookkeepingStoreError.invalidCategory
-                }
+            if let previousCategoryID, categories[previousCategoryID] != expectedKind.rawValue {
+                throw SwiftDataBookkeepingStoreError.invalidCategory
             }
         }
 
         for transaction in transactions {
             transaction.categoryID = previousCategories[transaction.id]!
         }
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
+    }
+
+    /// Bound the number of SQL parameters without issuing one fetch per selected row.
+    private func batchTransactions(_ ids: Set<UUID>) throws -> [TransactionEntity] {
+        let keys = Array(ids)
+        var rows = [TransactionEntity]()
+        rows.reserveCapacity(keys.count)
+        let sliceSize = 400
+        for start in stride(from: 0, to: keys.count, by: sliceSize) {
+            let slice = Array(keys[start..<min(start + sliceSize, keys.count)])
+            let request = FetchDescriptor<TransactionEntity>(predicate: #Predicate { slice.contains($0.id) })
+            rows.append(contentsOf: try context.fetch(request))
+        }
+        return rows
     }
 
     public func softDeleteTransaction(id: UUID) throws {

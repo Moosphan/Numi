@@ -885,6 +885,33 @@ final class SwiftDataBookkeepingStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testBatchSelectAllValidatesBeforeChangingAndRestoresAcrossFetches() throws {
+        let store = try SwiftDataBookkeepingStore(inMemory: true)
+        try store.seedDefaultsIfNeeded()
+        let account = try XCTUnwrap(store.accounts.first)
+        let ledgerID = try XCTUnwrap(store.ledgers.first?.id)
+        let categories = store.categories.filter { $0.kind == .expense }
+        let original = try XCTUnwrap(categories.first?.id)
+        let target = try XCTUnwrap(categories.last?.id)
+        let records = (0..<405).map { index in
+            Transaction(type: .expense, amount: Money(minorUnits: 100, currencyCode: account.balance.currencyCode),
+                        categoryID: original, accountID: account.id, ledgerID: ledgerID, note: String(index))
+        }
+        try store.appendTransactions(records)
+        let ids = Set(records.map(\.id))
+        let snapshot = Dictionary(uniqueKeysWithValues: store.visibleTransactions.map { ($0.id, $0) })
+        var stale = snapshot
+        stale[records[0].id] = records[1]
+        XCTAssertThrowsError(try store.changeTransactionCategories(ids: ids, categoryID: target, expected: stale))
+        XCTAssertTrue(store.visibleTransactions.allSatisfy { $0.categoryID == original })
+        let undo = try store.changeTransactionCategories(ids: ids, categoryID: target, expected: snapshot)
+        XCTAssertEqual(undo.count, records.count)
+        XCTAssertTrue(store.visibleTransactions.allSatisfy { $0.categoryID == target })
+        try store.restoreTransactionCategories(undo)
+        XCTAssertTrue(store.visibleTransactions.allSatisfy { $0.categoryID == original })
+    }
+
+    @MainActor
     func testBatchRestoringTransactionCategoriesRejectsMissingCategoryWithoutMutating() throws {
         let store = try SwiftDataBookkeepingStore(inMemory: true)
         try store.seedDefaultsIfNeeded()

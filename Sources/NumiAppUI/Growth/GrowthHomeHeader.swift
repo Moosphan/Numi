@@ -15,8 +15,10 @@ struct GrowthHomeHeader: View {
             return Text(NumiLocalized.string("grow.new", NumiLocalized.string("badge." + id)))
         }
         let days = String(diary.week)
-        var label = AttributedString(diary.week == 1 ? NumiLocalized.string("grow.homeDaysOne")
-                                     : NumiLocalized.string("grow.homeDays", days))
+        let short = typeSize.isAccessibilitySize && diary.week != 1
+        let copy = diary.week == 1 ? NumiLocalized.string("grow.homeDaysOne")
+            : NumiLocalized.string(short ? "plan.week" : "grow.homeDays", days)
+        var label = AttributedString(copy)
         if let range = label.range(of: days) {
             label[range].foregroundColor = NumiColor.accentDeep
             label[range].font = NumiFont.rounded(size: 18, weight: .bold)
@@ -43,7 +45,8 @@ struct GrowthHomeHeader: View {
                         PicnicIcon(name: "next", size: 16)
                     }
                     subtitle.font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
-                        .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                        .lineLimit(highlight == nil ? 1 : 2).minimumScaleFactor(0.72)
+                        .multilineTextAlignment(.leading).dynamicTypeSize(...DynamicTypeSize.accessibility2)
                         .contentTransition(.numericText())
                 }
             }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())

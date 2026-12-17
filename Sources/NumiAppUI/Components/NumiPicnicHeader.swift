@@ -10,6 +10,7 @@ struct NumiPicnicHeader<Content: View>: View {
     let scene: PicnicScene
     var reservesFullWidth = false
     var isHome = false
+    var compact = false
     @ViewBuilder let content: () -> Content
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -24,6 +25,7 @@ struct NumiPicnicHeader<Content: View>: View {
     }
 
     var body: some View {
+        let artWidth: CGFloat = compact ? 112 : 124
         HStack(alignment: .center, spacing: 0) {
             content()
                 .padding(.leading, 16).padding(.trailing, showsArt ? 6 : 16)
@@ -31,20 +33,20 @@ struct NumiPicnicHeader<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
             if showsArt {
-                Color.clear.frame(width: 124, height: 120)
+                Color.clear.frame(width: artWidth, height: compact ? 100 : 120)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: scene == .ledger ? 123 : 137, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: compact ? 103 : (scene == .ledger ? 123 : 137), alignment: .leading)
         .background(alignment: .bottom) {
             PicnicArt.image("meadow").resizable().frame(height: 81)
                 .opacity(theme.colorScheme == .dark ? 0.55 : 1)
-                .offset(y: 13)
+                .offset(y: compact ? 22 : 13)
         }
         .background(NumiColor.sky)
         .overlay(alignment: .bottomTrailing) {
             if showsArt {
                 PicnicArt.image("scene\(scene.rawValue)").resizable().scaledToFit()
-                    .frame(width: 124).padding(.bottom, 7)
+                    .frame(width: artWidth).padding(.trailing, compact ? 8 : 0).padding(.bottom, 7)
                     .scaleEffect(entered || reduce ? 1 : 0.9, anchor: .bottom)
                     .rotationEffect(.degrees(entered || reduce ? 0 : -5))
                     .animation(NumiMotion.feedback(reduce: reduce), value: entered)
@@ -58,6 +60,7 @@ struct NumiPicnicHeader<Content: View>: View {
                     PicnicIcon(name: Self.skyIcon(hour: hour, dark: theme.colorScheme == .dark), size: 24)
                 }
                 .padding(8)
+                .padding(.trailing, compact ? 98 : 0)
                 .allowsHitTesting(false)
             }
         }

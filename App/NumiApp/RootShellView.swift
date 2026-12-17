@@ -104,6 +104,8 @@ struct RootShellView: View {
     @AppStorage("growth.widget") private var growthWidget = false
     @State private var savedMoment = LedgerMoment.saved
     @State private var justSaved: NumiCore.Transaction?
+    @State private var batchPresented = false
+    @State private var homeActionHeight: CGFloat = 0
     @State private var undoableSave: NumiCore.Transaction?
     @State private var afterAddRecordDismissal: (() -> Void)?
     @StateObject private var store: SwiftDataBookkeepingStore
@@ -250,7 +252,7 @@ struct RootShellView: View {
         }
         .overlay {
             GeometryReader { proxy in
-                if !isAddingRecord && !isBlurred && !isLocked {
+                if !isAddingRecord && !isBlurred && !isLocked && !batchPresented {
                     let inset = proxy.safeAreaInsets.bottom
                     VStack(spacing: 0) {
                         bottomNavigationBar
@@ -335,8 +337,19 @@ struct RootShellView: View {
                 handleIncomingURL(url)
             }
         }
+        .onPreferenceChange(HomeActionHeight.self) { height in
+            homeActionHeight = height
+        }
+        .onChange(of: undoableSave?.id) { _, savedID in
+            guard let savedID else { return }
+            // The five-second window keeps running while a full-screen editor is covering the toast.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                guard undoableSave?.id == savedID else { return }
+                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = nil }
+            }
+        }
         .overlay(alignment: .bottom) {
-            if let saved = undoableSave, !isLocked, !isBlurred, !isAddingRecord, aiRecordToast == nil {
+            if let saved = undoableSave, !batchPresented, !isLocked, !isBlurred, !isAddingRecord, aiRecordToast == nil {
                 saveConfirmation(saved)
             }
         }
@@ -657,6 +670,7 @@ struct RootShellView: View {
         return NavigationStack {
             TransactionsHomeView(
                 summary: data.summary,
+                history: rateService.history,
                 allowance: homeAllowance,
                 hasUnavailableHistoricalRate: data.hasUnavailableHistoricalRate,
                 periodTitle: homePeriodTitle,
@@ -720,16 +734,20 @@ struct RootShellView: View {
                 onSelectLedger: { ledger in
                     currentLedgerIDString = ledger.id.uuidString
                 },
-                onBatchCategory: { transactionIDs, categoryID in
+                onBatchPresentation: { batchPresented = $0 },
+                onBatchCategory: { expected, categoryID in
+                    // Validate against the live ledger before committing the previewed snapshot.
+                    guard let ledger = currentLedger, expected.values.first?.ledgerID == ledger.id else { return false }
                     do {
                         lastBatchCategoryChanges = try store.changeTransactionCategories(
-                            ids: transactionIDs,
-                            categoryID: categoryID
+                            ids: Set(expected.keys),
+                            categoryID: categoryID,
+                            expected: expected
                         )
+                        undoableSave = nil
                         return true
                     } catch {
-                        initializationError = error.localizedDescription
-                        return false
+                        return false // The category sheet keeps the selection and shows the error.
                     }
                 },
                 onUndoBatchCategory: {
@@ -2021,14 +2039,10 @@ struct RootShellView: View {
         }
         .padding(.horizontal, 16)
         .numiCard(radius: NumiRadius.xl)
-        .padding(.bottom, 100)
+        .padding(.bottom, homeActionHeight > 0 ? 128 + homeActionHeight : 100)
+        .animation(NumiMotion.press(reduce: reduceMotion), value: homeActionHeight)
         .transition(reduceMotion ? .identity : .scale(scale: 0.92).combined(with: .opacity))
         .accessibilityElement(children: .contain)
-        .task(id: saved.id) {
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            guard undoableSave?.id == saved.id else { return }
-            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = nil }
-        }
     }
 
     private var bottomNavigationBar: some View {

@@ -115,7 +115,7 @@ private struct WishSummary: View {
                     }
                 }
                 if !wish.purchased {
-                    Text(NumiLocalized.string("wish.by", wish.deadline.formatted(date: .numeric, time: .omitted)))
+                    Text(NumiLocalized.string("wish.by", wish.deadline.numiFormatted(.dateTime.year().month().day())))
                         .foregroundStyle(NumiColor.textSecondary)
                 }
             }.font(NumiFont.footnote).frame(maxWidth: .infinity, alignment: .leading)
@@ -138,7 +138,7 @@ private struct WishDetail: View {
     @State private var confirming = false
     @State private var deleting = false
     @State private var failed = false
-    @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     let accounts: [Account]
     let categories: [NumiCore.Category]
     let commit: (Wish, Wish?, (UUID, UUID)?) -> Bool
@@ -175,7 +175,6 @@ private struct WishDetail: View {
     private func save(_ next: Wish?, payment: (UUID, UUID)? = nil) {
         guard !privacy.isHidden, commit(wish, next, payment) else { failed = true; return }
         guard let next else { dismiss(); return }
-        focused = false
         withAnimation(NumiMotion.feedback(reduce: reduce)) {
             wish = next
             draft = next
@@ -186,42 +185,52 @@ private struct WishDetail: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-                HStack {
-                    Text(NumiLocalized.string(editing ? (wish.amount.minorUnits == 0 ? "wish.add" : "wish.edit") : "wish.title"))
-                        .font(NumiFont.title)
-                    Spacer()
-                    Button { dismiss() } label: {
-                        NumiSymbol(systemName: "xmark", size: 20).frame(width: 44, height: 44)
-                    }.buttonStyle(NumiPressStyle()).accessibilityLabel(NumiLocalized.string("common.cancel"))
-                        .accessibilityIdentifier("wish.close")
+        NumiBottomSheet(
+            title: NumiLocalized.string(editing ? (wish.amount.minorUnits == 0 ? "wish.add" : "wish.edit") : "wish.title"),
+            contentMode: .fit, accessibilityPrefix: "wish",
+            dismissTitle: NumiLocalized.string(editing ? "common.cancel" : "common.close"),
+            onDismiss: { dismiss() }
+        ) {
+            VStack(spacing: 0) {
+                NumiEditorContent {
+                    if privacy.isHidden { Text(NumiLocalized.string("wish.private")) }
+                    else if editing { editor }
+                    else { details }
+                    if failed {
+                        Text(NumiLocalized.string("error.record.save.failed")).foregroundStyle(NumiColor.negativeText)
+                    }
                 }
-                if privacy.isHidden { Text(NumiLocalized.string("wish.private")) }
-                else if editing { editor }
-                else { details }
-                if failed { Text(NumiLocalized.string("error.record.save.failed")).foregroundStyle(NumiColor.negativeText) }
-            }.padding(NumiSpacing.s5)
-        }.background(NumiColor.surfacePage).scrollDismissesKeyboard(.interactively)
-            .numiPrompt(NumiLocalized.string("common.delete"), isPresented: $deleting,
-                        message: NumiLocalized.string("wish.delete"), confirm: NumiLocalized.string("common.delete"),
-                        destructive: true, action: { save(nil) })
+                if editing && !privacy.isHidden {
+                    Button(NumiLocalized.string("common.save")) { if let edited { save(edited) } }
+                        .buttonStyle(NumiActionStyle()).disabled(edited == nil).accessibilityIdentifier("wish.save")
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                }
+            }
+        }
+        .presentationDetents(editing && !typeSize.isAccessibilitySize ? [.height(446), .large] : [.large])
+        .numiPrompt(NumiLocalized.string("common.delete"), isPresented: $deleting,
+                    message: NumiLocalized.string("wish.delete"), confirm: NumiLocalized.string("common.delete"),
+                    destructive: true, action: { save(nil) })
     }
 
     @ViewBuilder private var editor: some View {
-        PlanLogoField(logo: $draft.logo, fallback: "bookmark", titleKey: "wish.picture")
-        TextField(NumiLocalized.string("wish.name"), text: $draft.name)
-            .textFieldStyle(NumiTextFieldStyle()).accessibilityIdentifier("wish.name")
-        TextField(NumiLocalized.string("wish.price", wish.amount.currencyCode), text: $price)
-            .textFieldStyle(NumiTextFieldStyle()).accessibilityIdentifier("wish.price")
-        DatePicker(NumiLocalized.string("nm.date"), selection: $draft.deadline,
-                   in: min(Calendar.current.startOfDay(for: Date()), wish.deadline)..., displayedComponents: .date)
-        Text(NumiLocalized.string("wish.help")).font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+        NumiFormGroup {
+            PlanLogoField(logo: $draft.logo, fallback: "bookmark", titleKey: "wish.picture")
+            Divider()
+            NumiEntryRow(title: NumiLocalized.string("plan.item"), text: $draft.name, id: "wish.name",
+                         hint: NumiLocalized.string("wish.name"))
+            Divider()
+            NumiEntryRow(title: NumiLocalized.string("plan.price"), text: $price, id: "wish.price",
+                         currency: wish.amount.currencyCode)
+            Divider()
+            NumiDayRow(title: NumiLocalized.string("nm.date"), date: $draft.deadline,
+                       earliest: min(Calendar.current.startOfDay(for: Date()), wish.deadline), shortcuts: true)
+        }
         if !price.isEmpty && edited == nil && !draft.name.isEmpty {
             Text(NumiLocalized.string("wish.invalid")).font(NumiFont.footnote).foregroundStyle(NumiColor.negativeText)
+        } else {
+            Text(NumiLocalized.string("wish.help")).font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
         }
-        Button(NumiLocalized.string("common.save")) { if let edited { save(edited) } }
-            .buttonStyle(NumiActionStyle()).disabled(edited == nil).accessibilityIdentifier("wish.save")
     }
 
     @ViewBuilder private var details: some View {
@@ -232,11 +241,13 @@ private struct WishDetail: View {
                 checkout
             } else {
                 let estimate = wish.progress(today: Date(), calendar: .current)?.estimate
-                Text(estimate.map { NumiLocalized.string("wish.estimate", $0.formatted(date: .numeric, time: .omitted)) }
+                Text(estimate.map { NumiLocalized.string("wish.estimate", $0.numiFormatted(.dateTime.year().month().day())) }
                     ?? NumiLocalized.string("wish.early")).font(NumiFont.bodySmall)
             }
-            TextField(NumiLocalized.string("wish.change", wish.amount.currencyCode), text: $amount).focused($focused)
-                .textFieldStyle(NumiTextFieldStyle()).accessibilityIdentifier("wish.change")
+            NumiFormGroup {
+                NumiEntryRow(title: NumiLocalized.string("plan.change"), text: $amount,
+                             id: "wish.change", currency: wish.amount.currencyCode)
+            }
             HStack {
                 if wish.saved != wish.amount {
                     Button(NumiLocalized.string("wish.in")) { if let next = changed(withdraw: false) { save(next) } }
@@ -281,15 +292,13 @@ private struct WishDetail: View {
         if let account = accounts.first(where: { $0.id == accountID }),
            let category = categories.first(where: { $0.id == categoryID }) {
             VStack(spacing: 12) {
-                LabeledContent(NumiLocalized.string("record.account")) {
-                    Picker(NumiLocalized.string("record.account"), selection: $accountID) {
-                        ForEach(accounts) { Text($0.localizedDisplayName).tag(Optional($0.id)) }
-                    }.labelsHidden()
+                NumiMenuRow(title: NumiLocalized.string("record.account"), icon: account.type.picnicSymbol,
+                            selection: $accountID, values: accounts.map { Optional($0.id) }, id: "wish.account") { id in
+                    accounts.first { $0.id == id }?.localizedDisplayName ?? ""
                 }
-                LabeledContent(NumiLocalized.string("record.category")) {
-                    Picker(NumiLocalized.string("record.category"), selection: $categoryID) {
-                        ForEach(categories) { Text($0.localizedDisplayName).tag(Optional($0.id)) }
-                    }.labelsHidden()
+                NumiMenuRow(title: NumiLocalized.string("record.category"), icon: "square.grid.2x2",
+                            selection: $categoryID, values: categories.map { Optional($0.id) }, id: "wish.category") { id in
+                    categories.first { $0.id == id }?.localizedDisplayName ?? ""
                 }
                 Button(NumiLocalized.string("wish.buy")) { confirming = true }
                     .buttonStyle(NumiActionStyle()).accessibilityIdentifier("wish.buy")
