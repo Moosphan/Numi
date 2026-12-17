@@ -10,6 +10,10 @@ struct TransactionSearchFilterSheet: View {
     let categories: [NumiCore.Category]
     let accounts: [Account]
 
+    let choices: [String]
+    let hasProofs: Bool
+    @State private var tags: [String]
+    @State private var needsProof: Bool
     private let codes: [String]
     private let defaultCurrency: String
     @State private var currencyCode: String
@@ -24,11 +28,16 @@ struct TransactionSearchFilterSheet: View {
     @State private var minimumAmountText = ""
     @State private var maximumAmountText = ""
 
-    init(filter: Binding<TransactionSearchFilter>, categories: [NumiCore.Category], accounts: [Account], currency: String?, codes: Set<String>) {
+    init(filter: Binding<TransactionSearchFilter>, categories: [NumiCore.Category], accounts: [Account], currency: String?, codes: Set<String>, choices: [String], hasProofs: Bool) {
         self._filter = filter
         self.categories = categories.filter { !$0.isHidden }
         self.accounts = accounts.filter { !$0.isHidden }
         let value = filter.wrappedValue
+        self.choices = choices + value.tags.filter { value in !choices.contains { $0.lowercased() == value.lowercased() } }
+        self.hasProofs = hasProofs || value.needsProof
+        _tags = State(initialValue: value.tags)
+        _needsProof = State(initialValue: value.needsProof)
+        _lastShortcut = State(initialValue: value.shortcut)
         let base = currency ?? accounts.first?.balance.currencyCode ?? "CNY"
         let accountCode = accounts.first { $0.id == value.accountID }?.balance.currencyCode
         let selected = value.minimumAmount?.currencyCode ?? value.maximumAmount?.currencyCode ?? accountCode ?? base
@@ -154,6 +163,21 @@ struct TransactionSearchFilterSheet: View {
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 .accessibilityIdentifier("picker.transactionFilterAccount")
+            }
+            if !choices.isEmpty || hasProofs {
+                Section(NumiLocalized.string("extras.title")) {
+                    if !choices.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            TagChoices(choices: choices, selected: $tags)
+                            Text(NumiLocalized.string("extras.any")).font(NumiFont.footnote)
+                                .foregroundStyle(NumiColor.textSecondary)
+                        }
+                    }
+                    if hasProofs {
+                        Toggle(NumiLocalized.string("extras.only"), isOn: $needsProof)
+                            .toggleStyle(NumiSwitchStyle()).accessibilityIdentifier("extras.only")
+                    }
+                }
             }
             Section(NumiLocalized.string("search.filter.date")) {
                 Toggle(NumiLocalized.string("search.filter.enableDate"), isOn: $useDateRange)
@@ -287,8 +311,13 @@ struct TransactionSearchFilterSheet: View {
 
     private func apply() {
         var next = TransactionSearchFilter(type: type, categoryID: categoryID, accountID: accountID)
+        next.tags = tags
+        next.needsProof = needsProof
         if type == .expense && netSpending { next.netSpendingThrough = Date() }
-        if useDateRange { next.dateInterval = TransactionSearchFilter.days(from: startDate, through: endDate) }
+        if useDateRange {
+            next.dateInterval = TransactionSearchFilter.days(from: startDate, through: endDate)
+            if let lastShortcut, lastShortcut.interval(now: Date()) == next.dateInterval { next.shortcut = lastShortcut }
+        }
         if !privacy.isHidden {
             guard let bounds = try? TransactionSearchFilter.bounds(
                 minimum: minimumAmountText, maximum: maximumAmountText, currency: currencyCode
@@ -301,6 +330,8 @@ struct TransactionSearchFilterSheet: View {
     }
 
     private func reset() {
+        tags = []
+        needsProof = false
         type = nil
         netSpending = false
         categoryID = nil
@@ -349,8 +380,14 @@ struct SearchFilterTags: View {
                     let name = accounts.first { $0.id == id }?.localizedDisplayName
                     tag("account", name ?? NumiLocalized.string("search.filter.account")) { filter.accountID = nil }
                 }
+                ForEach(filter.tags, id: \.self) { value in
+                    tag("tag." + value, "#" + value) { filter.tags.removeAll { $0 == value } }
+                }
+                if filter.needsProof {
+                    tag("proof", NumiLocalized.string("extras.only")) { filter.needsProof = false }
+                }
                 if let interval = filter.dateInterval {
-                    tag("date", dateText(interval)) { filter.dateInterval = nil }
+                    tag("date", dateText(interval)) { filter.dateInterval = nil; filter.shortcut = nil }
                 }
                 if !privacy.isHidden, let money = filter.minimumAmount ?? filter.maximumAmount {
                     tag("amount", amountText(currency: money.currencyCode)) {
@@ -382,7 +419,7 @@ struct SearchFilterTags: View {
 
     private func dateText(_ interval: DateInterval) -> String {
         let now = Date()
-        if let preset = TransactionSearchFilter.Period.allCases.first(where: { $0.interval(now: now) == interval }) {
+        if let preset = filter.shortcut, preset.interval(now: now) == interval {
             return NumiLocalized.string("search.period." + preset.rawValue)
         }
         let first = interval.start.numiFormatted(.dateTime.year().month().day())

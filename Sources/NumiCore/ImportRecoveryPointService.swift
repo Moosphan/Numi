@@ -36,7 +36,7 @@ public final class ImportRecoveryPointService: Sendable {
                 at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try JSONEncoder().encode(snapshot).write(to: fileURL, options: .atomic)
+            try snapshot.writePrivateCopy(to: fileURL)
         } catch {
             throw ImportRecoveryPointError.save
         }

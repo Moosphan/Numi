@@ -17,6 +17,8 @@ public struct RecordDetailView: View {
     private let fallbackCategoryName: String?
     private let fallbackIconName: String?
     private let planReceipt: PlanReceipt?
+    @State private var showingExtras = false
+    private let extras: RecordExtrasActions?
     private let onEdit: () -> Void
     private let onClose: () -> Void
 
@@ -30,6 +32,7 @@ public struct RecordDetailView: View {
         collectionRecords: [NumiCore.Transaction] = [],
         onCollection: ((CollectionAction) throws -> Void)? = nil,
         planReceipt: PlanReceipt? = nil,
+        extras: RecordExtrasActions? = nil,
         fallbackCategoryName: String? = nil,
         fallbackIconName: String? = nil,
         onClose: @escaping () -> Void = {},
@@ -41,6 +44,7 @@ public struct RecordDetailView: View {
         self.collectionRecords = collectionRecords
         self.onCollection = onCollection
         self.planReceipt = planReceipt
+        self.extras = extras
         self.transaction = transaction
         self.categories = categories
         self.accounts = accounts
@@ -95,6 +99,9 @@ public struct RecordDetailView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+        }
+        .numiSheet(isPresented: $showingExtras) {
+            if let extras { RecordExtrasEditor(transaction: transaction, records: collectionRecords, actions: extras) }
         }
     }
 
@@ -163,6 +170,27 @@ public struct RecordDetailView: View {
                 Text(transaction.note.isEmpty ? NumiLocalized.string("common.none") : transaction.note)
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(transaction.note.isEmpty ? NumiColor.textTertiary : NumiColor.textPrimary)
+            }
+            if extras != nil {
+                Button { showingExtras = true } label: {
+                    NumiValueRow(title: NumiLocalized.string("extras.title"), icon: "tag.fill") {
+                        HStack(spacing: 6) {
+                            if let tags = transaction.tags {
+                                Text(tags.map { "#" + $0 }.joined(separator: " ")).lineLimit(1)
+                            }
+                            if let count = transaction.proofCount {
+                                PicnicIcon(name: "receipt", size: 21)
+                                Text(String(count))
+                            }
+                            if transaction.tags == nil && transaction.proofCount == nil {
+                                Text(NumiLocalized.string("common.add"))
+                            }
+                            PicnicIcon(name: "next", size: 15)
+                        }.foregroundStyle(NumiColor.accentDeep)
+                    }
+                }
+                .buttonStyle(NumiPressStyle())
+                .accessibilityIdentifier("detail.extras")
             }
         }
         .padding(.horizontal, NumiSpacing.s4)

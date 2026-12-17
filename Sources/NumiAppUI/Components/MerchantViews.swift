@@ -50,7 +50,7 @@ struct MerchantEntry: View {
         let rules = MerchantStorage.rules(data, ledger: record.ledgerID)
         let rule = MerchantIndex(rules, ledger: record.ledgerID).rule(record.note, id: record.id)
         Button { show = true } label: {
-            NumiValueRow(title: NumiLocalized.string("merchant.title"), icon: "tag.fill") {
+            NumiValueRow(title: NumiLocalized.string("merchant.title"), icon: "storefront") {
                 Text(rule?.name ?? MerchantStorage.brand(record.note)?.displayName ??
                      (record.note.isEmpty ? NumiLocalized.string("merchant.assign") : record.note)).lineLimit(1)
                 NumiSymbol(systemName: "chevron.right", size: 15)

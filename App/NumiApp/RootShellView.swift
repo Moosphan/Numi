@@ -609,6 +609,7 @@ struct RootShellView: View {
                     onDelete: { ledger in
                         do {
                             try store.deleteLedger(id: ledger.id)
+                            TransactionSearchView.clearSavedSearches(for: ledger.id)
                             // 如果删除的是当前账本，切换到默认账本
                             if ledger.id == currentLedger?.id {
                                 currentLedgerIDString = store.ledgers.first?.id.uuidString ?? ""
@@ -2250,7 +2251,7 @@ private struct RecordPanel: View {
             record.pendingRefund == true || record.reimbursementID != nil
         let currency = store.ledgers.first { $0.id == record.ledgerID }?.currencyCode
         let foreign = currency != nil && currency != record.amount.currencyCode && record.type != .transfer
-        let compactHeight: CGFloat = (foreign ? 490 : (record.type == .transfer ? 416 : 384)) + (record.type == .expense && record.loanID == nil ? 116 : 0)
+        let compactHeight: CGFloat = 48 + (foreign ? 490 : (record.type == .transfer ? 416 : 384)) + (record.type == .expense && record.loanID == nil ? 116 : 0)
         let transition: AnyTransition = reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12))
         Group {
             if editor {
@@ -2274,6 +2275,11 @@ private struct RecordPanel: View {
                                  planReceipt: PlanReceipt(record: record, subscriptions: store.subscriptions,
                                     plans: store.installmentPlans, periods: store.installmentPeriods,
                                     ledgers: store.ledgers, records: rows),
+                                 extras: RecordExtrasActions(load: { try store.proofPages(for: $0) },
+                                     save: { expected, original, tags, pages in
+                                         try store.saveExtras(for: expected, original: original, tags: tags, pages: pages)
+                                         didSave()
+                                     }),
                                  onClose: { dismiss() }, onEdit: { editingRecord = record })
                     .transition(transition)
             }
@@ -2317,7 +2323,7 @@ private struct LedgerSearchPage: View {
         let accounts = store.accounts
         let load = Load(ledgerID: ledger?.id, revision: store.changeRevision, locale: locale, retry: retry)
         TransactionSearchView(rows: rows, categories: categories, accounts: accounts,
-                              currency: ledger?.currencyCode, history: history, initialFilter: initialFilter, loading: loading) { transaction in
+                              ledgerID: ledger?.id, currency: ledger?.currencyCode, history: history, initialFilter: initialFilter, loading: loading) { transaction in
             recordRoute = RecordRoute(transaction: transaction)
         }
         .numiSheet(item: $recordRoute) { route in

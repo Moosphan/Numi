@@ -8,6 +8,8 @@ public struct TransactionSearchView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @State private var showingSaved = false
+    private let ledgerID: UUID?
     private let currency: String?
     private let history: ExchangeRateHistory
     private let loading: Bool
@@ -29,12 +31,14 @@ public struct TransactionSearchView: View {
         rows: [TransactionSearchRow],
         categories: [NumiCore.Category] = [],
         accounts: [Account] = [],
+        ledgerID: UUID? = nil,
         currency: String? = nil,
         history: ExchangeRateHistory = .init(),
         initialFilter: TransactionSearchFilter = .init(),
         loading: Bool = false,
         onSelect: @escaping (NumiCore.Transaction) -> Void = { _ in }
     ) {
+        self.ledgerID = ledgerID
         self.rows = rows
         self.history = history
         _filter = State(initialValue: initialFilter)
@@ -43,6 +47,10 @@ public struct TransactionSearchView: View {
         self.categories = categories
         self.accounts = accounts
         self.onSelect = onSelect
+    }
+
+    public static func clearSavedSearches(for ledger: UUID) {
+        UserDefaults.standard.removeObject(forKey: SavedSearch.key(ledger))
     }
 
     public var body: some View {
@@ -171,7 +179,18 @@ public struct TransactionSearchView: View {
         .navigationBarTitleDisplayMode(.inline)
 #endif
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if ledgerID != nil {
+                    Button {
+                        isSearchFocused = false
+                        showingSaved = true
+                    } label: {
+                        PicnicIcon(name: "bookmark", size: 24).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityLabel(NumiLocalized.string("saved.title"))
+                    .accessibilityIdentifier("search.saved")
+                }
                 Button {
                     isSearchFocused = false
                     isFilterPresented = true
@@ -205,8 +224,19 @@ public struct TransactionSearchView: View {
                 categories: categories,
                 accounts: accounts,
                 currency: currency,
-                codes: Set(rows.lazy.map { $0.transaction.amount.currencyCode })
+                codes: Set(rows.lazy.map { $0.transaction.amount.currencyCode }),
+                choices: RecordTags.suggestions(rows.map(\.transaction)),
+                hasProofs: rows.contains { $0.transaction.proofCount != nil }
             )
+        }
+        .numiSheet(isPresented: $showingSaved) {
+            if let ledgerID {
+                SavedSearchSheet(ledger: ledgerID, categories: categories, accounts: accounts, current: request.filter) { saved in
+                    query = saved.query
+                    filter = saved
+                    filter.query = ""
+                }
+            }
         }
         .onAppear {
             isSearchFocused = !filter.hasActiveCriteria

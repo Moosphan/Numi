@@ -5,7 +5,7 @@ public enum NumiJSONExporter {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(snapshot)
+        return try encoder.encode(snapshot.publicExport)
     }
 
     public static func importSnapshot(from data: Data) throws -> BookkeepingSnapshot {
@@ -37,6 +37,7 @@ extension BookkeepingSnapshot {
         }
         try checkIDs(categories)
         try checkIDs(transactions)
+        try validateExtras()
         let loanRows = transactions.filter { $0.loanID != nil }
         let accountIDs = Set(accounts.map(\.id)), ledgerIDs = Set(ledgers.map(\.id))
         for group in Dictionary(grouping: loanRows, by: \.loanID).values {
@@ -111,8 +112,10 @@ extension BookkeepingSnapshot {
 
 public enum NumiCSVExporter {
     public static func exportTransactions(_ transactions: [Transaction]) -> String {
+        let hasTags = transactions.contains { $0.tags != nil }
         let hasLoans = transactions.contains { $0.loanID != nil }
-        let header = "id,type,amount,currency,occurredAt,categoryID,accountID,targetAccountID,note,reimbursementID,refundOfTransactionID,convertedAmountAtRecord,convertedCurrencyAtRecord" + (hasLoans ? ",loanID,loanDue" : "")
+        let header = "id,type,amount,currency,occurredAt,categoryID,accountID,targetAccountID,note,reimbursementID,refundOfTransactionID,convertedAmountAtRecord,convertedCurrencyAtRecord"
+            + (hasLoans ? ",loanID,loanDue" : "") + (hasTags ? ",tags" : "")
         let rows = transactions.map { transaction in
             var fields = [
                 transaction.id.uuidString,
@@ -132,6 +135,9 @@ public enum NumiCSVExporter {
             if hasLoans {
                 fields.append(transaction.loanID?.uuidString ?? "")
                 fields.append(transaction.loanDue.map { ISO8601DateFormatter().string(from: $0) } ?? "")
+            }
+            if hasTags {
+                fields.append(escape(transaction.tags?.map { "#" + $0 }.joined(separator: ",") ?? ""))
             }
             return fields.joined(separator: ",")
         }
@@ -249,6 +255,7 @@ public enum CSVImportField: String, CaseIterable, Codable, Identifiable, Sendabl
     case account
     case targetAccount
     case note
+    case tags
     case loanID, loanDue
     case reimbursementID
     case refundOfTransactionID
@@ -301,6 +308,7 @@ public struct CSVImportMapping: Codable, Equatable, Sendable {
         case "accountid", "account", "wallet", "账户": return .account
         case "targetaccountid", "targetaccount", "destinationaccount", "目标账户": return .targetAccount
         case "note", "memo", "备注": return .note
+        case "tags", "标签", "標籤", "タグ": return .tags
         case "loanid": return .loanID
         case "loandue": return .loanDue
         case "reimbursementid", "报销标识": return .reimbursementID
@@ -582,6 +590,11 @@ public enum NumiCSVImporter {
                     refundOfTransactionID: refundOfTransactionID,
                     convertedAmountAtRecord: convertedAmountAtRecord
                 )
+                if let raw = value(for: .tags, in: values, mapping: mapping) {
+                    let tags = RecordTags.parse(raw)
+                    guard RecordTags.valid(tags) else { throw ImportFailure(raw, code: .invalidField(.tags)) }
+                    transaction.tags = tags.isEmpty ? nil : tags
+                }
                 transaction.loanID = try resolvedOptionalUUID(from: value(for: .loanID, in: values, mapping: mapping), fieldName: "loanID")
                 if let due = value(for: .loanDue, in: values, mapping: mapping), !due.isEmpty {
                     transaction.loanDue = try date(from: due, iso: iso, day: day)
@@ -592,6 +605,7 @@ public enum NumiCSVImporter {
                     let same = linked ? (original.amount == money && original.ledgerID == context.ledger.id) :
                         CSVFingerprint(original) == key && original.categoryID == categoryID &&
                         original.convertedAmountAtRecord == convertedAmountAtRecord &&
+                        (transaction.tags == nil || original.tags == transaction.tags) &&
                         original.loanID == transaction.loanID && original.reimbursementID == reimbursementID && original.refundOfTransactionID == refundOfTransactionID
                     matches.append(.init(line: row.lineNumber, transaction: transaction, kind: same ? .duplicate : .conflict))
                     continue

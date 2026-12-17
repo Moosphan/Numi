@@ -7,6 +7,8 @@ public enum TransactionType: String, Codable, Sendable {
 }
 
 public struct Transaction: Codable, Equatable, Identifiable, Sendable {
+    public var tags: [String]?
+    public var proofCount: Int?
     public var loanID: UUID?
     public var loanDue: Date?
     public var loanReminder: Bool?
@@ -36,6 +38,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public let convertedAmountAtRecord: Money?
 
     private enum CodingKeys: String, CodingKey {
+        case tags, proofCount
         case loanID, loanDue, loanReminder, splitID, walletDebit, walletCredit, pendingRefund, refundCategoryID, planDueDate, matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
         case reimbursementID, refundOfTransactionID, convertedAmountAtRecord
     }
@@ -136,6 +139,8 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
         self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
         pendingRefund = try container.decodeIfPresent(Bool.self, forKey: .pendingRefund)
         refundCategoryID = try container.decodeIfPresent(UUID.self, forKey: .refundCategoryID)
+        tags = try container.decodeIfPresent([String].self, forKey: .tags)
+        proofCount = try container.decodeIfPresent(Int.self, forKey: .proofCount)
         loanID = try container.decodeIfPresent(UUID.self, forKey: .loanID)
         loanDue = try container.decodeIfPresent(Date.self, forKey: .loanDue)
         loanReminder = try container.decodeIfPresent(Bool.self, forKey: .loanReminder)

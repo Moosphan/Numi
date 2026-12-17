@@ -17,7 +17,11 @@ public struct TransactionSearchRow: Identifiable, Equatable, Sendable {
     }
 }
 
-public struct TransactionSearchFilter: Equatable, Sendable {
+public struct TransactionSearchFilter: Codable, Equatable, Sendable {
+    var tags: [String] = []
+    var needsProof = false
+    var shortcut: Period?
+
     public var query: String
     public var type: TransactionType?
     // Widget totals count refund receipts against expenses and exclude future entries.
@@ -48,6 +52,7 @@ public struct TransactionSearchFilter: Equatable, Sendable {
 
     public var hasActiveCriteria: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !tags.isEmpty || needsProof
             || type != nil
             || categoryID != nil
             || accountID != nil
@@ -62,7 +67,13 @@ public struct TransactionSearchFilter: Equatable, Sendable {
         return DateInterval(start: start, end: end)
     }
 
-    func accepts(_ transaction: NumiCore.Transaction, hideAmounts: Bool) -> Bool {
+    func accepts(_ transaction: NumiCore.Transaction, hideAmounts: Bool, inherited: [String] = [], selectedTags: Set<String>? = nil) -> Bool {
+        if needsProof && (transaction.proofCount ?? 0) == 0 { return false }
+        if !tags.isEmpty {
+            let selected = selectedTags ?? Set(tags.map { $0.lowercased() })
+            guard ((transaction.tags ?? []) + inherited).contains(where: { selected.contains($0.lowercased()) })
+            else { return false }
+        }
         if let cutoff = netSpendingThrough {
             guard transaction.reportingType == .expense, transaction.occurredAt <= cutoff else { return false }
             if let categoryID, transaction.reportingCategory != categoryID { return false }
@@ -108,7 +119,7 @@ public struct TransactionSearchFilter: Equatable, Sendable {
         return (lower, upper)
     }
 
-    enum Period: String, CaseIterable {
+    enum Period: String, Codable, Sendable, CaseIterable {
         case today, week, month
 
         func interval(now: Date, calendar: Calendar = .current) -> DateInterval? {
@@ -208,14 +219,24 @@ struct TransactionSearchRequest: Equatable, Sendable {
         let keyword = text.isEmpty ? nil : SearchKeyword(text, hideAmounts: hideAmounts, locale: locale)
         let names = Dictionary(categories.map { ($0.id, $0.localizedDisplayName) }, uniquingKeysWith: { first, _ in first })
         let matchingAccounts = Set(accounts.filter { !text.isEmpty && $0.localizedDisplayName.localizedCaseInsensitiveContains(text) }.map(\.id))
+        // A refund follows its original's tags, including after a later edit. A row is counted once.
+        var byID: [UUID: [String]] = [:]
+        let selectedTags = Set(filter.tags.map { $0.lowercased() })
+        if !selectedTags.isEmpty || keyword != nil {
+            for (index, row) in rows.enumerated() {
+                if index.isMultiple(of: 512) { try Task.checkCancellation() }
+                if let tags = row.transaction.tags, row.transaction.type == .expense { byID[row.id] = tags }
+            }
+        }
         var result = [TransactionSearchRow]()
         for (index, row) in rows.enumerated() {
             if index.isMultiple(of: 64) { try Task.checkCancellation() }
             let tx = row.transaction
-            guard filter.accepts(tx, hideAmounts: hideAmounts) else { continue }
+            let inherited = tx.refundOfTransactionID.flatMap { byID[$0] } ?? []
+            guard filter.accepts(tx, hideAmounts: hideAmounts, inherited: inherited, selectedTags: selectedTags) else { continue }
             if let keyword, tx.accountID.map(matchingAccounts.contains) != true,
                tx.targetAccountID.map(matchingAccounts.contains) != true,
-               !keyword.matches(row, category: tx.categoryID.flatMap { names[$0] }, subtitle: row.fallbackSubtitle) { continue }
+               !keyword.matches(row, category: tx.categoryID.flatMap { names[$0] }, subtitle: row.fallbackSubtitle, inherited: inherited) { continue }
             result.append(row)
         }
         return result
@@ -250,8 +271,9 @@ private final class SearchKeyword {
         relative = ["date.today", "date.yesterday", "date.dayBeforeYesterday"].map { NumiLocalized.string($0) }
     }
 
-    func matches(_ row: TransactionSearchRow, category: String?, subtitle: String?) -> Bool {
+    func matches(_ row: TransactionSearchRow, category: String?, subtitle: String?, inherited: [String] = []) -> Bool {
         let tx = row.transaction
+        if ((tx.tags ?? []) + inherited).contains(where: { ("#" + $0).localizedCaseInsensitiveContains(text) }) { return true }
         if row.fallbackCategoryName.localizedCaseInsensitiveContains(text)
             || tx.note.localizedCaseInsensitiveContains(text)
             || (category != row.fallbackCategoryName && category?.localizedCaseInsensitiveContains(text) == true)

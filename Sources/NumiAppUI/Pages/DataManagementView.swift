@@ -77,7 +77,7 @@ public struct DataManagementView: View {
                         NavigationLink {
                             MerchantLibrary(ledger: currentLedgerID, snapshot: exportSnapshot)
                         } label: {
-                            NumiValueRow(title: NumiLocalized.string("merchant.library"), icon: "tag.fill") {
+                            NumiValueRow(title: NumiLocalized.string("merchant.library"), icon: "storefront") {
                                 NumiSymbol(systemName: "chevron.right", size: 16)
                             }.padding(.horizontal, 16).numiCard()
                         }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("merchant.library")
@@ -168,6 +168,9 @@ public struct DataManagementView: View {
                 .accessibilityIdentifier("io.export.csv")
             }
             .numiCard()
+            Text(NumiLocalized.string("extras.export"))
+                .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

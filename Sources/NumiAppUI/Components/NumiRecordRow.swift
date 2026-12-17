@@ -44,7 +44,9 @@ public struct NumiRecordRow: View {
         let hasNote = style == .batch && !transaction.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let title = hasNote ? transaction.note : categoryName
         let marker = transaction.splitID == nil ? nil : NumiLocalized.string(transaction.reimbursementID == nil ? "split.short" : "split.advance")
-        let secondaryText: String? = [marker, self.secondaryText].compactMap { $0 }.joined(separator: " · ")
+        let tags = transaction.tags?.map { "#" + $0 }.joined(separator: " ")
+        let proof = transaction.proofCount.map { NumiLocalized.string("extras.pages", $0) }
+        let secondaryText: String? = [marker, self.secondaryText, proof, tags].compactMap { $0 }.joined(separator: " · ")
         let stacked = typeSize.isAccessibilitySize || amount.count > 16
         let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))

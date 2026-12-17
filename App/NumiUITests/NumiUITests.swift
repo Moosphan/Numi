@@ -3731,6 +3731,116 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(searchRecordElement("餐饮", in: app).waitForExistence(timeout: 5))
     }
 
+    func testTagsAndSavedSearch() {
+        let app = launchApp(mode: "dark", arguments: ["-app.privacy.hideAmounts", "NO"])
+        addFoodExpense(in: app)
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 6))
+        food.tap()
+        app.buttons["detail.extras"].tap()
+        let field = app.textFields["extras.input"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 6))
+        field.typeText("Work,Paris")
+        app.buttons["extras.save"].tap()
+        XCTAssertTrue(app.buttons["detail.extras"].waitForExistence(timeout: 6))
+        app.buttons["action.closeRecordDetail"].tap()
+        app.buttons["action.openTransactionSearch"].tap()
+        app.buttons["action.openTransactionFilters"].tap()
+        let tag = app.buttons["extras.tag.Work"]
+        XCTAssertTrue(tag.waitForExistence(timeout: 6))
+        tag.tap()
+        saveScreenshot(named: "tags-filter")
+        app.buttons["action.applyTransactionFilters"].tap()
+        let total = app.staticTexts["search.total.expense"]
+        XCTAssertTrue(total.waitForExistence(timeout: 6))
+        app.buttons["search.saved"].tap()
+        let name = app.textFields["saved.input"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        name.tap()
+        name.typeText("Trip")
+        app.buttons["saved.add"].tap()
+        XCTAssertTrue(app.buttons["saved.apply"].waitForExistence(timeout: 6))
+        app.buttons["saved.close"].tap()
+        app.buttons["action.clearTransactionFilters"].tap()
+        app.buttons["search.saved"].tap()
+        saveScreenshot(named: "tags-saved")
+        app.buttons["saved.apply"].tap()
+        XCTAssertTrue(total.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["search.remove.tag.Work"].exists)
+        saveScreenshot(named: "tags-results")
+        app.buttons["search.saved"].tap()
+        app.buttons["saved.delete"].tap()
+        app.buttons["prompt.confirm"].tap()
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["saved.apply"])], timeout: 5)
+    }
+
+    func testProofPhotoPrivacyAndRemoval() throws {
+        guard ProcessInfo.processInfo.environment["NUMI_RECEIPT_PHOTOS"] == "1" else {
+            throw XCTSkip("Requires a test image in the simulator photo library")
+        }
+        let app = launchApp(mode: "light", arguments: ["-app.privacy.hideAmounts", "NO"])
+        addFoodExpense(in: app)
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 6))
+        food.tap()
+        let open = app.buttons["detail.extras"]
+        open.tap()
+        app.buttons["extras.photo"].tap()
+        let grid = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Albums", "相簿", "アルバム"])).firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 30))
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,' OR label BEGINSWITH '照片' OR label BEGINSWITH '写真'")).firstMatch
+        if photo.waitForExistence(timeout: 3) { photo.tap() }
+        else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.39)).tap() }
+        let page = app.buttons["extras.preview.0"]
+        XCTAssertTrue(page.waitForExistence(timeout: 15))
+        app.buttons["extras.save"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        saveScreenshot(named: "proof-detail")
+        app.terminate()
+        let hidden = launchApp(languageCode: "en", mode: "dark", arguments: ["-app.privacy.hideAmounts", "YES"])
+        let row = recordElement("Dining", in: hidden)
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        row.tap()
+        hidden.buttons["detail.extras"].tap()
+        XCTAssertTrue(hidden.descendants(matching: .any)["extras.hidden"].waitForExistence(timeout: 5))
+        XCTAssertFalse(hidden.buttons["extras.photo"].exists)
+        XCTAssertFalse(hidden.buttons["extras.preview.0"].exists)
+        XCTAssertFalse(hidden.buttons["extras.remove.0"].exists)
+        saveScreenshot(named: "proof-private")
+        hidden.terminate()
+        app.launch()
+        XCTAssertTrue(food.waitForExistence(timeout: 6))
+        food.tap()
+        open.tap()
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        saveScreenshot(named: "proof-edit")
+        page.tap()
+        XCTAssertTrue(app.buttons["extras.close"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "proof-preview")
+        app.buttons["extras.close"].tap()
+        app.buttons["extras.cancel"].tap()
+        app.buttons["action.closeRecordDetail"].tap()
+        app.buttons["action.openTransactionSearch"].tap()
+        app.buttons["action.openTransactionFilters"].tap()
+        app.switches["extras.only"].tap()
+        app.buttons["action.applyTransactionFilters"].tap()
+        let result = searchRecordElement("餐饮", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+        open.tap()
+        app.buttons["extras.remove.0"].tap()
+        app.buttons["extras.save"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        open.tap()
+        XCTAssertTrue(app.buttons["extras.photo"].waitForExistence(timeout: 6))
+        XCTAssertFalse(page.exists)
+        app.buttons["extras.cancel"].tap()
+        app.buttons["action.closeRecordDetail"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["search.empty"].waitForExistence(timeout: 6))
+    }
+
     func testTransactionFiltersCanOpenApplyAndReset() {
         let app = launchApp(seedProfile: "screenshot_showcase")
 

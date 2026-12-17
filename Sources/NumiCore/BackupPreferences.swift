@@ -8,7 +8,9 @@ public struct QuickTemplate: Codable, Identifiable, Equatable, Sendable {
     public var fixed: Bool
 
     public init(record: Transaction, name: String, fixed: Bool = true) {
-        self.record = record
+        var template = record
+        template.proofCount = nil
+        self.record = template
         self.name = name
         self.fixed = fixed
     }

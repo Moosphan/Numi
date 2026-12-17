@@ -73,6 +73,10 @@ final class AccountEntity {
 
 @Model
 final class TransactionEntity {
+    var tagText: String?
+    var proofCount: Int?
+    var proofBytes: Int?
+    @Attribute(.externalStorage) var proofData: Data?
     var loanID: UUID?
     var loanDue: Date?
     var loanReminder: Bool?
@@ -1253,19 +1257,55 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         ledgers.first
     }
 
+    public func proofPages(for expected: Transaction) throws -> [Data] {
+        guard let row = fetchTransactionEntity(id: expected.id), !row.isSoftDeleted,
+              row.domainModel == expected else { throw RecordProof.Failure.conflict }
+        let pages = try row.readProofs()
+        guard pages.count == (expected.proofCount ?? 0) else { throw RecordProof.Failure.invalid }
+        return pages
+    }
+
+    private func checkProofCapacity(adding bytes: Int) throws {
+        guard bytes > 0 else { return }
+        let request = FetchDescriptor<TransactionEntity>(predicate: #Predicate { !$0.isSoftDeleted && $0.proofBytes != nil })
+        let used = try context.fetch(request).reduce(0) { $0 + ($1.proofBytes ?? 0) }
+        guard used + bytes <= RecordProof.storageLimit else { throw RecordProof.Failure.capacity }
+    }
+
+    public func saveExtras(for expected: Transaction, original: [Data], tags: [String], pages: [Data]) throws {
+        guard let row = fetchTransactionEntity(id: expected.id), !row.isSoftDeleted,
+              row.domainModel == expected, try row.readProofs() == original else { throw RecordProof.Failure.conflict }
+        guard RecordTags.valid(tags) else { throw RecordProof.Failure.invalid }
+        if pages != original {
+            try RecordProof.validate(pages)
+            let size = pages.reduce(0) { $0 + $1.count }
+            try checkProofCapacity(adding: size - (row.proofBytes ?? 0))
+            try row.writeProofs(pages)
+        }
+        row.tagText = tags.isEmpty ? nil : tags.joined(separator: ",")
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
     // MARK: - Snapshot
 
     public func exportSnapshot() -> BookkeepingSnapshot {
+        let rows = fetchTransactionEntities(includeDeleted: false)
         var snapshot = BookkeepingSnapshot(
             ledgers: ledgers,
             categories: categories,
             accounts: accounts,
-            transactions: visibleTransactions,
+            transactions: rows.map(\.domainModel),
             budgetSettings: budgetSettings,
             subscriptions: subscriptions,
             installmentPlans: installmentPlans,
             installmentPeriods: installmentPeriods
         )
+        for row in rows where row.proofCount != nil {
+            // An unreadable sidecar must fail validation, never silently become an empty backup.
+            if snapshot.proofs == nil { snapshot.proofs = [:] }
+            snapshot.proofs?[row.id] = (try? row.readProofs()) ?? []
+        }
         let rules = recurringRules.sorted { $0.id.uuidString < $1.id.uuidString }
         snapshot.recurringRules = rules.isEmpty ? nil : rules
         return snapshot
@@ -1318,6 +1358,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 convertedAmountAtRecord: tx.convertedAmountAtRecord,
                 isSoftDeleted: false
             )
+            entity.tagText = tx.tags?.joined(separator: ",")
+            if let pages = snapshot.proofs?[tx.id] { try entity.writeProofs(pages) }
             entity.matchedPlan = tx.matchedPlan
             entity.planDueDate = tx.planDueDate
             entity.loanID = tx.loanID
@@ -1573,6 +1615,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             convertedAmountAtRecord: transaction.convertedAmountAtRecord,
             isSoftDeleted: false
         )
+        entity.tagText = transaction.tags?.joined(separator: ",")
         entity.loanID = transaction.loanID
         entity.loanDue = transaction.loanDue
         entity.loanReminder = transaction.loanReminder
@@ -1624,6 +1667,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             updates.append((original, match))
         }
         for transaction in transactions {
+            guard transaction.proofCount == nil, transaction.tags.map({ !$0.isEmpty && RecordTags.valid($0) }) ?? true
+            else { throw RecordProof.Failure.invalid }
             guard ids.insert(transaction.id).inserted else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
             try validateTransactionAccounts(
                 type: transaction.type,
@@ -1887,6 +1932,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 }
             }
         }
+        if !deleted { try checkProofCapacity(adding: members.reduce(0) { $0 + ($1.proofBytes ?? 0) }) }
         let balances = try splitBalances(members.map(\.domainModel), reversing: deleted)
         do {
             for (account, amount) in balances { account.balanceMinorUnits = amount.minorUnits }
@@ -1930,6 +1976,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     public func restoreTransaction(id: UUID) throws {
         guard let transaction = fetchTransactionEntity(id: id), transaction.isSoftDeleted else { return }
         if let group = transaction.splitID { return try setSplitDeleted(group, ledger: transaction.ledgerID, deleted: false) }
+        try checkProofCapacity(adding: transaction.proofBytes ?? 0)
         if let loan = transaction.loanID, try Settlement.loan(loanRows(loan) + [transaction.domainModel]) == nil {
             throw SwiftDataBookkeepingStoreError.invalidCollection
         }
@@ -2386,6 +2433,17 @@ private extension AccountEntity {
 }
 
 private extension TransactionEntity {
+    func readProofs() throws -> [Data] {
+        guard let proofData else { return [] }
+        return try PropertyListDecoder().decode([Data].self, from: proofData)
+    }
+
+    func writeProofs(_ pages: [Data]) throws {
+        proofData = pages.isEmpty ? nil : try PropertyListEncoder().encode(pages)
+        proofCount = pages.isEmpty ? nil : pages.count
+        proofBytes = pages.isEmpty ? nil : pages.reduce(0) { $0 + $1.count }
+    }
+
     var domainModel: Transaction {
         var result = Transaction(
             id: id,
@@ -2404,6 +2462,8 @@ private extension TransactionEntity {
                 return Money(minorUnits: convertedAmountMinorUnits, currencyCode: convertedCurrencyCode)
             }()
         )
+        result.tags = tagText?.components(separatedBy: ",")
+        result.proofCount = proofCount
         result.matchedPlan = matchedPlan
         result.planDueDate = planDueDate
         result.loanID = loanID

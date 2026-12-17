@@ -39,7 +39,7 @@ public final class CloudMigrationTransferService: Sendable {
                 at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try JSONEncoder().encode(snapshot).write(to: fileURL, options: .atomic)
+            try snapshot.writePrivateCopy(to: fileURL)
             if FileManager.default.fileExists(atPath: completionURL.path) {
                 try FileManager.default.removeItem(at: completionURL)
             }
@@ -54,7 +54,7 @@ public final class CloudMigrationTransferService: Sendable {
 
     public func stageCloudRecovery(_ snapshot: BookkeepingSnapshot) throws {
         do {
-            try JSONEncoder().encode(snapshot).write(to: cloudRecoveryURL, options: .atomic)
+            try snapshot.writePrivateCopy(to: cloudRecoveryURL)
         } catch {
             throw CloudMigrationTransferError.stage
         }

@@ -64,6 +64,9 @@ struct RestoreReviewSheet: View {
                 Text(NumiLocalized.string(title)).font(NumiFont.bodyStrong)
             }
             Text(NumiLocalized.string("nm.restore.summary", snapshot.ledgers.count, snapshot.transactions.count, latest ?? "—"))
+            if review.current.proofs != nil || review.incoming.proofs != nil {
+                Text(NumiLocalized.string("extras.pages", snapshot.proofs?.values.reduce(0) { $0 + $1.count } ?? 0))
+            }
             if let preferences = snapshot.backupPreferences {
                 Text(NumiLocalized.string("nm.restore.extras", preferences.templates.count,
                                           preferences.merchantRules.count, preferences.goals.count + (preferences.wishes?.count ?? 0)))

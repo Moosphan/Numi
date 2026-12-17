@@ -40,6 +40,7 @@ public final class BackupService: Sendable {
     /// 创建加密备份文件
     public func createBackup(snapshot: BookkeepingSnapshot, password: String) -> BackupResult {
         do {
+            try snapshot.validateExtras()
             let data = try JSONEncoder().encode(snapshot)
             let encrypted = try encrypt(data: data, password: password)
 
@@ -70,7 +71,7 @@ public final class BackupService: Sendable {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(snapshot)
+            let data = try encoder.encode(snapshot.publicExport)
 
             let fileName = "Numi_Export_\(Self.dateFormatter.string(from: Date())).json"
             let url = Self.exportDirectory().appendingPathComponent(fileName)
@@ -109,6 +110,7 @@ public final class BackupService: Sendable {
 
     public func protect(_ snapshot: BookkeepingSnapshot, password: String, at url: URL = recoveryURL) throws {
         guard !password.isEmpty else { throw BackupError.encryptionFailed }
+        try snapshot.validateExtras()
         let encrypted = try encrypt(data: JSONEncoder().encode(snapshot), password: password)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encrypted.write(to: url, options: .atomic)

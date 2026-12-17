@@ -89,6 +89,7 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct BookkeepingSnapshot: Codable, Equatable, Sendable {
+    public var proofs: [UUID: [Data]]?
     public var ledgers: [Ledger]
     public var categories: [Category]
     public var accounts: [Account]
