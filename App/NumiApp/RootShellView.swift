@@ -547,6 +547,7 @@ struct RootShellView: View {
                 ledgerSwitch = nil
                 openReminder(choice.target, confirmedLedgerID: choice.ledger.id)
             }
+            .numiMerchantIcons()
             .environment(\.numiPrivacyShielded, isBlurred || isLocked)
             .environment(\.numiAppLocked, isLocked)
             .environment(\.privacyAmountDisplayPolicy, PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden))
@@ -2221,7 +2222,7 @@ private struct RecordPanel: View {
         let record = route.transaction
         let currency = store.ledgers.first { $0.id == record.ledgerID }?.currencyCode
         let foreign = currency != nil && currency != record.amount.currencyCode && record.type != .transfer
-        let compactHeight: CGFloat = foreign ? 490 : (record.type == .transfer ? 416 : 384)
+        let compactHeight: CGFloat = (foreign ? 490 : (record.type == .transfer ? 416 : 384)) + (record.type == .expense ? 48 : 0)
         let transition: AnyTransition = reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12))
         Group {
             if editor {

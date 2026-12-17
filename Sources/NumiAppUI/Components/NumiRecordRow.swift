@@ -49,7 +49,7 @@ public struct NumiRecordRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: NumiSpacing.s3))
         return layout {
-            CategoryIconView(iconName: iconName, size: style == .grouped ? NumiGroupedListMetrics.groupedIconFrame : 36)
+            MerchantIcon(record: transaction, fallback: iconName, size: style == .grouped ? NumiGroupedListMetrics.groupedIconFrame : 36)
 
             VStack(alignment: .leading, spacing: NumiSpacing.s1) {
                 Text(title)

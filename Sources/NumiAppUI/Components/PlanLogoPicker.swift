@@ -16,6 +16,7 @@ struct PlanLogoField: View {
     @Binding var logo: PlanLogo?
     let fallback: String
     var titleKey = "logo.title"
+    var suggestion: PlanLogo? = nil
     @State private var showing = false
 
     var body: some View {
@@ -23,8 +24,8 @@ struct PlanLogoField: View {
             HStack(spacing: NumiSpacing.s2) {
                 Text(NumiLocalized.string(titleKey))
                 Spacer()
-                PlanSymbolBadge(iconName: fallback, logo: logo, size: 32)
-                Text(logo.displayName).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+                PlanSymbolBadge(iconName: fallback, logo: logo ?? suggestion, size: 32)
+                Text((logo ?? suggestion).displayName).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
                 NumiSymbol(systemName: "chevron.right", size: 15)
             }
             .frame(minHeight: 44).contentShape(Rectangle())
@@ -32,7 +33,7 @@ struct PlanLogoField: View {
         .buttonStyle(NumiPressStyle())
         .accessibilityIdentifier("logo.open")
         .accessibilityLabel(NumiLocalized.string(titleKey))
-        .accessibilityValue(logo.displayName)
+        .accessibilityValue((logo ?? suggestion).displayName)
         .numiSheet(isPresented: $showing) {
             PlanLogoPicker(logo: $logo, fallback: fallback)
         }

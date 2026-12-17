@@ -75,11 +75,14 @@ public struct WalletReconciliation {
     private var refunded: [UUID: Int64] = [:]
     private let names: [UUID: String]
     private let reserved: Set<UUID>
+    private let directory: MerchantIndex
 
     public init(ledgerID: UUID, records: [Transaction], subscriptions: [Subscription] = [],
-                excluding: Set<UUID> = []) {
+                excluding: Set<UUID> = [], merchants: [MerchantRule] = []) {
+        let directory = MerchantIndex(merchants, ledger: ledgerID)
+        self.directory = directory
         reserved = Set(records.flatMap { [$0.id, $0.walletDebit, $0.walletCredit].compactMap { $0 } })
-        names = Dictionary(subscriptions.filter { $0.ledgerID == ledgerID }.map { ($0.id, Self.normalize($0.name)) },
+        names = Dictionary(subscriptions.filter { $0.ledgerID == ledgerID }.map { ($0.id, Self.normalize(directory.rule($0.name)?.name ?? $0.name)) },
                            uniquingKeysWith: { first, _ in first })
         for tx in records where tx.ledgerID == ledgerID && !excluding.contains(tx.id) {
             if let original = tx.refundOfTransactionID, tx.type == .income, tx.amount.minorUnits > 0 {
@@ -92,7 +95,7 @@ public struct WalletReconciliation {
                 byAmount[Key(account: other, amount: tx.amount), default: []].append(tx)
             }
             if tx.type == .expense {
-                let key = Self.normalize(tx.note)
+                let key = Self.normalize(directory.rule(tx.note, id: tx.id)?.name ?? tx.note)
                 if !key.isEmpty { byMerchant[Merchant(account: account, merchant: key), default: []].append(tx) }
             }
         }
@@ -104,7 +107,7 @@ public struct WalletReconciliation {
 
     public func matches(_ tx: Transaction, kind: WalletResolution.Kind) -> [WalletResolution] {
         guard let account = tx.accountID, !reserved.contains(tx.id) else { return [] }
-        let merchant = Self.normalize(tx.note)
+        let merchant = Self.normalize(directory.rule(tx.note, id: tx.id)?.name ?? tx.note)
         let candidates = kind == .refund ? byMerchant[Merchant(account: account, merchant: merchant)]
                                          : byAmount[Key(account: account, amount: tx.amount)]
         guard let candidates else { return [] }
@@ -123,7 +126,7 @@ public struct WalletReconciliation {
                 guard delta <= 3600 else { continue }
             case .payment:
                 let plan = record.matchedPlan.flatMap { names[$0] }
-                let note = Self.normalize(record.note)
+                let note = Self.normalize(directory.rule(record.note, id: record.id)?.name ?? record.note)
                 let exact = !merchant.isEmpty && (merchant == note || merchant == plan)
                 let related = [plan, note].compactMap { $0 }.contains { value in
                     min(merchant.count, value.count) >= 3 && (merchant.contains(value) || value.contains(merchant))

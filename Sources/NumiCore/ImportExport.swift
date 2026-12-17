@@ -47,6 +47,15 @@ extension BookkeepingSnapshot {
         try checkIDs(installmentPeriods)
         let currencies = Dictionary(uniqueKeysWithValues: ledgers.map { ($0.id, $0.currencyCode) })
         if let preferences = backupPreferences {
+            if let rules = preferences.merchants {
+                try checkIDs(rules)
+                for (id, group) in Dictionary(grouping: rules, by: \.ledgerID) {
+                    guard currencies[id] != nil, group.allSatisfy(\.valid),
+                          MerchantIndex(group, ledger: id).conflict == nil else {
+                        throw SnapshotImportValidationError.invalidBackupPreferences
+                    }
+                }
+            }
             try checkIDs(preferences.templates)
             try checkIDs(preferences.goals)
             if let journals = preferences.journals {

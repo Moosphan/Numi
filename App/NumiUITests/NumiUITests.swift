@@ -1800,6 +1800,37 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["plan.confirmDue"].exists)
     }
 
+    func testMerchantRuleFromExpense() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
+        addExpense(in: app, categoryName: "餐饮", amountDigits: ["1","2"], note: "Starbucks")
+        let saved = recordElement("餐饮", in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 6))
+        saved.tap()
+        let entry = app.buttons["merchant.open"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        if !entry.isHittable { app.scrollViews["page.recordDetail"].swipeUp() }
+        entry.tap()
+        let edit = app.buttons["merchant.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 6))
+        edit.tap()
+        let alias = app.textFields["merchant.alias"]
+        XCTAssertTrue(alias.waitForExistence(timeout: 6))
+        alias.tap()
+        alias.typeText("Coffee Shop")
+        app.buttons["merchant.mapping"].tap()
+        app.buttons["餐饮"].firstMatch.tap()
+        saveScreenshot(named: "merchant-edit")
+        app.buttons["merchant.save"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 6))
+        let total = app.buttons["merchant.total"].firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 6))
+        XCTAssertTrue(total.label.contains("12.00"), total.label)
+        saveScreenshot(named: "merchant-rank")
+        total.tap()
+        XCTAssertTrue(app.staticTexts["累计净消费"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "merchant-detail")
+    }
+
     func testFinancialCalendarManualPayday() {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
         app.buttons["tab.plans"].tap()

@@ -48,6 +48,8 @@ struct LedgerBackup {
             if let raw = defaults.data(forKey: Self.rulesKey), !raw.isEmpty {
                 preferences.merchantRules = try decoder.decode([String: UUID].self, from: raw)
             }
+            preferences.merchants = try MerchantStorage.read(defaults.data(forKey: MerchantStorage.key))
+                .filter { ids.contains($0.ledgerID) }
             preferences.wishes = []
             for book in ledger.ledgers {
                 if let diary = try GrowthStorage(defaults: defaults).read(book.id) {
@@ -74,6 +76,7 @@ struct LedgerBackup {
         // Prepare every fallible conversion before the first write.
         let encoder = JSONEncoder()
         let templates = String(decoding: try encoder.encode(preferences.templates), as: UTF8.self)
+        let merchants = try preferences.merchants.map { try encoder.encode($0) }
         let rules = try encoder.encode(preferences.merchantRules)
         let goals = try Dictionary(uniqueKeysWithValues: preferences.goals.map { ($0.ledgerID, try encoder.encode($0.target)) })
         let journals = try preferences.journals.map { values in
@@ -86,6 +89,7 @@ struct LedgerBackup {
         defaults.set(templates, forKey: Self.templatesKey)
         defaults.removeObject(forKey: Self.pinsKey)
         defaults.set(rules, forKey: Self.rulesKey)
+        if let merchants { defaults.set(merchants, forKey: MerchantStorage.key) }
         for book in snapshot.ledgers {
             if let journals { defaults.set(journals[book.id], forKey: GrowthStorage.key(book.id)) }
             if let lists { defaults.set(lists[book.id], forKey: Self.wishesKey(book.id)) }

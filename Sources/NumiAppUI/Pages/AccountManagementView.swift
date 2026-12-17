@@ -708,7 +708,7 @@ struct AccountDetailView: View {
         let prefix = isIncome ? "+" : (tx.type == .transfer ? "" : "-")
 
         return HStack(spacing: NumiSpacing.s3) {
-            CategoryIconView(iconName: tx.type == .transfer ? "arrow.left.arrow.right" : category?.icon ?? "ellipsis.circle", size: 36)
+            MerchantIcon(record: tx, fallback: tx.type == .transfer ? "arrow.left.arrow.right" : category?.icon ?? "ellipsis.circle", size: 36)
                 .numiIconTile(size: 36, tint: NumiColor.textPrimary, fill: NumiColor.surfaceCardSubtle)
 
             VStack(alignment: .leading, spacing: 2) {

@@ -59,6 +59,7 @@ public struct RecordDetailView: View {
                     if let planReceipt { PlanReceiptLink(receipt: planReceipt) }
                     detailRows
                     if transaction.type == .expense, let onCollection {
+                        MerchantEntry(record: transaction, records: collectionRecords, categories: categories)
                         CollectionCard(record: transaction, records: collectionRecords, update: onCollection)
                     }
                 }
@@ -97,7 +98,7 @@ public struct RecordDetailView: View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                              : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            CategoryIconView(iconName: resolvedIconName, size: stacked ? 44 : 62)
+            MerchantIcon(record: transaction, fallback: resolvedIconName, size: stacked ? 44 : 62)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {

@@ -73,6 +73,15 @@ public struct DataManagementView: View {
                 VStack(alignment: .leading, spacing: NumiSpacing.s5) {
                     exportSection
                     importSection
+                    if let currentLedgerID {
+                        NavigationLink {
+                            MerchantLibrary(ledger: currentLedgerID, snapshot: exportSnapshot)
+                        } label: {
+                            NumiValueRow(title: NumiLocalized.string("merchant.library"), icon: "tag.fill") {
+                                NumiSymbol(systemName: "chevron.right", size: 16)
+                            }.padding(.horizontal, 16).numiCard()
+                        }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("merchant.library")
+                    }
                 }
                 .padding(NumiSpacing.s5)
                 .padding(.bottom, 120)

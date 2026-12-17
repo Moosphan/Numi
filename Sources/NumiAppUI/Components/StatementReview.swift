@@ -6,6 +6,7 @@ struct StatementPreview: Sendable {
         let mapping: CSVImportMapping
         let accounts: [String: UUID]
         let rules: [String: UUID]
+        var directory: [MerchantRule] = []
     }
 
     enum SkipFilter: String, CaseIterable, Sendable {
@@ -90,6 +91,7 @@ struct StatementPreview: Sendable {
     let skipped: [Skipped]
     private let groups: [SkipFilter: [Skipped]]
     let merchants: [String]
+    let assignments: [String: UUID]
     let showRowAccount: Bool
     let accountCurrencies: [String]
 
@@ -107,8 +109,10 @@ struct StatementPreview: Sendable {
         source = document.walletSource
         format = document.format
         showRowAccount = !document.wallet
+        assignments = document.wallet && !input.directory.isEmpty
+            ? MerchantStorage.assignments(document, input.directory, input.rules, ledger: context.ledger.id) : input.rules
         let preview = NumiCSVImporter.preview(document: document, mapping: input.mapping, context: context,
-                                              existing: existing, merchantRules: input.rules, fallbackAccounts: input.accounts)
+                                              existing: existing, merchantRules: assignments, fallbackAccounts: input.accounts)
         var currencies = preview.accountCurrencies
         if !document.reviewPayments.isEmpty { currencies.insert("CNY") }
         accountCurrencies = currencies.sorted()
@@ -117,7 +121,7 @@ struct StatementPreview: Sendable {
         if document.wallet, let account = input.accounts["CNY"],
            context.accounts.contains(where: { $0.id == account && !$0.isHidden && $0.balance.currencyCode == "CNY" }) {
             let index = WalletReconciliation(ledgerID: context.ledger.id, records: existing,
-                                              subscriptions: subscriptions, excluding: deletedIDs)
+                                              subscriptions: subscriptions, excluding: deletedIDs, merchants: input.directory)
             available = available.map { row in
                 let proposals = index.matches(row.transaction, kind: .payment)
                 guard !proposals.isEmpty else { return row }

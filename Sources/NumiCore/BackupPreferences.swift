@@ -28,6 +28,7 @@ public struct BackupPreferences: Codable, Equatable, Sendable {
     }
 
     public var templates: [QuickTemplate]
+    public var merchants: [MerchantRule]? = []
     public var merchantRules: [String: UUID]
     public var goals: [Goal]
     /// Absent in older backups, which leave local wishes untouched.

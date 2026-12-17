@@ -4,6 +4,7 @@ import NumiCore
 public struct CSVImportReviewSheet: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @AppStorage(LedgerBackup.rulesKey) private var rulesData = Data()
+    @AppStorage(MerchantStorage.key) private var profiles = Data()
     @State private var accounts: [String: UUID] = [:]
     private var rules: [String: UUID] {
         (try? JSONDecoder().decode([String: UUID].self, from: rulesData)) ?? [:]
@@ -53,7 +54,10 @@ public struct CSVImportReviewSheet: View {
     }
 
     public var body: some View {
-        let input = StatementPreview.Input(mapping: mapping, accounts: accounts, rules: document.wallet ? rules : [:])
+        let directory = MerchantStorage.rules(profiles, ledger: context.ledger.id)
+        let input = StatementPreview.Input(mapping: mapping, accounts: accounts,
+            rules: document.wallet ? rules : [:],
+            directory: directory)
         let preview = prepared?.input == input ? prepared : nil
         let summary = preview.map { selection.summary(for: $0.candidates) }
         let batch = StatementBatch(transactions: summary?.transactions ?? [], resolutions: summary?.resolutions ?? [])
@@ -156,7 +160,7 @@ public struct CSVImportReviewSheet: View {
 
     private func accountSettings(_ preview: StatementPreview) -> some View {
         let options = context.categories.filter { !$0.isHidden && $0.kind == .expense }
-        let assignments = preview.input.rules
+        let assignments = preview.assignments
         return VStack(alignment: .leading, spacing: NumiSpacing.s3) {
             ForEach(preview.accountCurrencies, id: \.self) { code in
                 let choices = context.accounts.filter { !$0.isHidden && $0.balance.currencyCode == code }
@@ -214,8 +218,21 @@ public struct CSVImportReviewSheet: View {
     }
 
     private func setRule(_ merchant: String, _ category: UUID?) {
+        guard let list = try? MerchantStorage.read(profiles) else { return }
+        let index = MerchantIndex(list, ledger: context.ledger.id)
+        if let rule = index.rule(merchant), let position = list.firstIndex(where: { $0.id == rule.id }) {
+            var updated = list
+            updated[position].categoryID = category
+            if let data = try? JSONEncoder().encode(updated) { profiles = data }
+            return
+        }
+        if let category {
+            let rule = MerchantRule(ledgerID: context.ledger.id, name: merchant, categoryID: category)
+            if rule.valid, let data = try? JSONEncoder().encode(list + [rule]) { profiles = data }
+            return
+        }
         var next = rules
-        next[merchant] = category
+        next[merchant] = nil
         if let data = try? JSONEncoder().encode(next) { rulesData = data }
     }
 
