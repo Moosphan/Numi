@@ -13,6 +13,7 @@ struct SplitExpenseView: View {
     let ledger: Ledger
     let categories: [NumiCore.Category]
     let accounts: [Account]
+    let initial: TransactionDraft
     let save: (SplitExpense) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -93,7 +94,11 @@ struct SplitExpenseView: View {
             }
             .onAppear {
                 if lines.isEmpty {
-                    let first = Line(account: accounts.first?.id, category: categories.first?.id)
+                    total = initial.amount.map(AccountDraft.decimalText(for:)) ?? ""
+                    note = initial.note ?? ""
+                    date = initial.occurredAt ?? Date()
+                    let first = Line(account: initial.accountID ?? accounts.first?.id,
+                                     category: initial.categoryID ?? categories.first?.id)
                     lines = [first, Line(account: first.account, category: first.category)]
                 }
             }

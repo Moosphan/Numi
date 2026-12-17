@@ -16,6 +16,7 @@ public struct NumiAmountKeypad: View {
     private let dateShortcutTitleOverride: String?
     private let dateShortcutAccessibilityKeyOverride: String?
     private let dateAccessorySystemImage: String
+    private let inlineHeight: CGFloat?
     private let onDateShortcut: () -> Void
 
     public init(
@@ -23,8 +24,10 @@ public struct NumiAmountKeypad: View {
         dateShortcutTitle: String? = nil,
         dateShortcutAccessibilityKey: String? = nil,
         dateAccessorySystemImage: String = "calendar",
+        inlineHeight: CGFloat? = nil,
         onDateShortcut: @escaping () -> Void = {}
     ) {
+        self.inlineHeight = inlineHeight
         self._state = state
         self.dateShortcutTitleOverride = dateShortcutTitle
         self.dateShortcutAccessibilityKeyOverride = dateShortcutAccessibilityKey
@@ -39,11 +42,16 @@ public struct NumiAmountKeypad: View {
 
     private var keypadGrid: some View {
         let dateShortcutTitle = resolvedDateShortcutTitle
-        let keys = [
+        let keys = inlineHeight == nil ? [
             ["7", "8", "9", dateShortcutTitle],
             ["4", "5", "6", "-"],
             ["1", "2", "3", "+"],
             [".", "0", "delete.left", "="]
+        ] : [
+            ["7", "8", "9", "delete.left"],
+            ["4", "5", "6", "+"],
+            ["1", "2", "3", "-"],
+            [".", "0", "00", "="]
         ]
 
         return VStack(spacing: NumiSpacing.s2) {
@@ -54,8 +62,8 @@ public struct NumiAmountKeypad: View {
                             handle(key)
                         } label: {
                             keyLabel(key)
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(NumiPaper(fill: keyStyle(for: key) == .dateAccent ? NumiColor.tabMark : NumiColor.surfaceCardSubtle))
+                                .frame(maxWidth: .infinity, minHeight: inlineHeight ?? 52)
+                                .background(NumiPaper(fill: keyFill(key)))
                         }
                         .buttonStyle(NumiPressStyle(scale: 0.91))
                         .buttonRepeatBehavior(key == "delete.left" ? .enabled : .disabled)
@@ -66,6 +74,13 @@ public struct NumiAmountKeypad: View {
                 }
             }
         }
+    }
+
+    private func keyFill(_ key: String) -> Color {
+        if inlineHeight != nil {
+            return ["delete.left", "+", "-", "="].contains(key) ? NumiColor.tabMark : NumiColor.surfaceCard
+        }
+        return keyStyle(for: key) == .dateAccent ? NumiColor.tabMark : NumiColor.surfaceCardSubtle
     }
 
     @ViewBuilder
@@ -85,6 +100,11 @@ public struct NumiAmountKeypad: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        } else if key == "00" {
+            HStack(spacing: -6) {
+                NumiHandwrittenDigit(value: "0")
+                NumiHandwrittenDigit(value: "0")
+            }.scaleEffect(0.88)
         } else if key == "." || Int(key) != nil {
             NumiHandwrittenDigit(value: key)
         } else {
@@ -123,6 +143,10 @@ public struct NumiAmountKeypad: View {
         switch key {
         case "delete.left":
             state.apply(.delete)
+        case "00":
+            // Use the regular digit path twice to honor the remaining decimal precision.
+            state.apply(.token("0"))
+            state.apply(.token("0"))
         case resolvedDateShortcutTitle:
             onDateShortcut()
         default:

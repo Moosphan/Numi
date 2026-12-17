@@ -556,13 +556,15 @@ final class NumiUITests: XCTestCase {
     func testSplitMultiAccountUndo() {
         let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
         tapAddRecord(in: app)
+        XCTAssertTrue(app.buttons["keypad.0"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["split.open"].exists)
+        for key in ["6", "0"] { app.buttons["keypad." + key].tap() }
         let open = app.buttons["split.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 6))
         open.tap()
         let total = app.textFields["split.total"]
         XCTAssertTrue(total.waitForExistence(timeout: 6))
-        total.tap()
-        total.typeText("60")
+        XCTAssertEqual(Double(total.value as? String ?? ""), 60)
         app.buttons["split.equal"].tap()
         let other = app.buttons["split.1.account"]
         if !other.isHittable { app.scrollViews.firstMatch.swipeUp() }
@@ -585,14 +587,16 @@ final class NumiUITests: XCTestCase {
     func testSplitExpenseAndCollect() {
         let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
         tapAddRecord(in: app)
+        XCTAssertTrue(app.buttons["keypad.0"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["split.open"].exists)
+        for key in ["9", "9", "decimal", "9", "9"] { app.buttons["keypad." + key].tap() }
         let open = app.buttons["split.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 6))
         saveScreenshot(named: "split-entry")
         open.tap()
         let total = app.textFields["split.total"]
         XCTAssertTrue(total.waitForExistence(timeout: 6))
-        total.tap()
-        total.typeText("99.99")
+        XCTAssertEqual(Double(total.value as? String ?? ""), 99.99)
         app.buttons["split.equal"].tap()
         let advance = app.buttons["split.1.true"]
         if !advance.isHittable { app.scrollViews.firstMatch.swipeUp() }
@@ -685,6 +689,7 @@ final class NumiUITests: XCTestCase {
         apply.tap()
         app.buttons["action.closeTransactionSearch"].tap()
         tapAddRecord(in: app)
+        openEntryModes(in: app)
         app.buttons["action.recordTemplates"].tap()
         let template = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.useTemplate.'")).firstMatch
         XCTAssertTrue(template.waitForExistence(timeout: 5))
@@ -698,6 +703,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(recordElement("餐饮", in: app).waitForExistence(timeout: 5))
         func templates(in application: XCUIApplication) {
             tapAddRecord(in: application)
+            openEntryModes(in: application)
             let open = application.buttons["action.recordTemplates"]
             XCTAssertTrue(open.waitForExistence(timeout: 5))
             open.tap()
@@ -762,6 +768,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(transport.waitForExistence(timeout: 5))
         XCTAssertLessThan(food.frame.midX, shopping.frame.midX)
         XCTAssertTrue(shopping.frame.midY < transport.frame.midY || shopping.frame.midX < transport.frame.midX)
+        openEntryModes(in: app)
         app.buttons["action.recordTemplates"].tap()
         let recent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.useTemplate.'")).firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 5))
@@ -773,13 +780,24 @@ final class NumiUITests: XCTestCase {
         tapAddRecord(in: app)
         let options = app.buttons["menu.categoryOptions"]
         XCTAssertTrue(options.waitForExistence(timeout: 5))
-        for _ in 0..<2 {
+        openEntryModes(in: app)
+        let wasVisible = app.buttons["action.aiQuickRecord"].exists
+        app.buttons["entry.manual"].tap()
+        for visible in [!wasVisible, wasVisible] {
+            XCTAssertTrue(app.buttons["entry.all"].waitForExistence(timeout: 5))
             options.tap()
             app.buttons["action.toggleAIQuickRecord"].tap()
+            openEntryModes(in: app)
+            XCTAssertEqual(app.buttons["action.aiQuickRecord"].exists, visible)
+            app.buttons["entry.manual"].tap()
         }
+        XCTAssertTrue(app.buttons["entry.all"].waitForExistence(timeout: 5))
+        app.buttons["entry.all"].tap()
         let field = app.textFields["input.categorySearch"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("餐")
+        XCTAssertTrue(app.buttons["action.clearCategorySearch"].waitForExistence(timeout: 5))
         XCTAssertTrue(categoryButton("餐饮", in: app).exists)
         XCTAssertFalse(categoryButton("交通", in: app).exists)
     }
@@ -1286,14 +1304,13 @@ final class NumiUITests: XCTestCase {
                                         "-app.currency.autoUpdate", "NO", "-app.ai.provider", "qwen",
                                         "-app.ai.qwenAPIKey", "offline-test",
                                         "-app.ai.privacy.acknowledgedProvider", approved ? "qwen" : "none"])
-        app.buttons["tab.settings"].tap()
-        app.buttons["settings.debugProToggle"].tap()
-        app.buttons["tab.transactions"].tap()
+        enableBatchPro(in: app, english: language == "en")
         var url = URLComponents(string: "numi://record")!
         url.queryItems = [URLQueryItem(name: "text", value: text)]
         XCUIDevice.shared.system.open(url.url!)
         let input = app.textViews["input.aiQuickRecordPrompt"]
         XCTAssertTrue(input.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(input.value as? String, text)
         XCTAssertFalse(app.buttons["action.cancelAIRecord"].exists)
         return app
@@ -1371,6 +1388,7 @@ final class NumiUITests: XCTestCase {
         let account = app.buttons["picker.inlineRecordAccount"]
         XCTAssertEqual(account.value as? String, "Choose account")
         XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(save.isHittable)
         let keypad = app.buttons["keypad.0"]
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: keypad)
         wait(for: [visible], timeout: 5)
@@ -1378,11 +1396,10 @@ final class NumiUITests: XCTestCase {
     }
 
     func testPicnicQuickRecordRoutesToConfigurationWithoutKey() {
-        let app = launchApp(arguments: ["-app.ai.claudeAPIKey", "", "-app.ai.qwenAPIKey", "", "-app.ai.deepseekAPIKey", ""])
-        app.buttons["tab.settings"].tap()
-        app.buttons["settings.debugProToggle"].tap()
-        app.buttons["tab.transactions"].tap()
+        let app = launchApp(arguments: ["-record.showAI", "YES", "-app.ai.claudeAPIKey", "", "-app.ai.qwenAPIKey", "", "-app.ai.deepseekAPIKey", ""])
+        enableBatchPro(in: app)
         tapAddRecord(in: app)
+        openEntryModes(in: app)
         let quickRecord = app.buttons["action.aiQuickRecord"]
         XCTAssertTrue(quickRecord.waitForExistence(timeout: 5))
         quickRecord.tap()
@@ -2234,6 +2251,7 @@ final class NumiUITests: XCTestCase {
         let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
         func scan() {
             tapAddRecord(in: app)
+            openEntryModes(in: app)
             XCTAssertTrue(app.buttons["scan.photo"].waitForExistence(timeout: 6))
             app.buttons["scan.photo"].tap()
             let grid = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Albums", "相簿", "アルバム"])).firstMatch
@@ -3635,31 +3653,33 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["action.openTransactionFilters"].waitForExistence(timeout: 5))
     }
 
-    func testAddRecordStartsFromCategorySelectionThenShowsCurrencyPicker() {
-        let app = launchApp()
-
+    func testManualEntryStartsWithCategoriesAndKeypad() {
+        let app = launchApp(mode: "light", arguments: ["-record.showAI", "YES"])
         tapAddRecord(in: app)
-
-        XCTAssertTrue(app.descendants(matching: .any)["sheet.addRecord"].waitForExistence(timeout: 5))
-        XCTAssertTrue(categoryButton("餐饮", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(tabButton("明细", in: app).exists)
-        XCTAssertFalse(app.buttons["action.saveRecord"].exists)
-
-        categoryButton("餐饮", in: app).tap()
-
-        XCTAssertTrue(app.descendants(matching: .any)["sheet.addRecordEditor"].waitForExistence(timeout: 5))
-        let editorTitle = app.staticTexts["sheet.addRecordEditor.title"]
-        XCTAssertTrue(editorTitle.waitForExistence(timeout: 5))
-        XCTAssertFalse(editorTitle.label.isEmpty)
-        XCTAssertTrue(app.buttons["sheet.addRecordEditor.back"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["sheet.addRecord"].exists)
-        XCTAssertFalse(app.buttons["picker.recordCurrency"].exists)
-        XCTAssertFalse(app.buttons["picker.addRecordDate"].exists)
-        XCTAssertTrue(app.buttons["picker.inlineRecordAccount"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["picker.inlineRecordCurrency"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["keypad.openDatePicker"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["action.saveAndContinue"].exists)
-        XCTAssertTrue(app.buttons["action.submitRecord"].waitForExistence(timeout: 5))
+        let menu = app.buttons["entry.modes"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(categoryButton("餐饮", in: app).isSelected)
+        XCTAssertTrue(app.buttons["keypad.0"].isHittable)
+        XCTAssertTrue(app.buttons["action.submitRecord"].isHittable)
+        XCTAssertFalse(app.buttons["action.submitRecord"].isEnabled)
+        XCTAssertFalse(app.buttons["action.recordTemplates"].exists)
+        XCTAssertFalse(app.buttons["action.aiQuickRecord"].exists)
+        XCTAssertFalse(app.buttons["scan.photo"].exists)
+        XCTAssertFalse(app.buttons["split.open"].exists)
+        XCTAssertTrue(app.buttons["picker.inlineRecordAccount"].exists)
+        XCTAssertTrue(app.buttons["picker.inlineRecordCurrency"].exists)
+        XCTAssertTrue(app.buttons["keypad.openDatePicker"].exists)
+        app.buttons["keypad.3"].tap()
+        app.buttons["keypad.6"].tap()
+        XCTAssertTrue(app.buttons["split.open"].waitForExistence(timeout: 4))
+        saveScreenshot(named: "entry-main")
+        menu.tap()
+        XCTAssertTrue(app.buttons["scan.photo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["action.recordTemplates"].exists)
+        XCTAssertTrue(app.buttons["action.aiQuickRecord"].exists)
+        saveScreenshot(named: "entry-modes")
+        app.buttons["entry.manual"].tap()
+        XCTAssertTrue(app.buttons["action.submitRecord"].isEnabled)
     }
 
     func testAddRecordUsesKeyboardDatePickerAndNoteShowsSystemKeyboard() {
@@ -3698,21 +3718,79 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["sheet.datePicker.title"].waitForExistence(timeout: 5))
     }
 
-    func testDraggingRecordEditorClosesOnlyEditorAndKeepsCategorySheet() {
-        let app = launchApp()
-
+    func testManualEntryKeepsDraftAcrossSearchAndSplit() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
         tapAddRecord(in: app)
-        XCTAssertTrue(categoryButton("餐饮", in: app).waitForExistence(timeout: 5))
-        categoryButton("餐饮", in: app).tap()
+        XCTAssertTrue(app.buttons["entry.all"].waitForExistence(timeout: 6))
+        app.buttons["keypad.3"].tap()
+        app.buttons["keypad.00"].tap()
+        app.buttons["entry.all"].tap()
+        let search = app.textFields["input.categorySearch"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        saveScreenshot(named: "entry-all")
+        search.tap()
+        search.typeText("旅行")
+        categoryButton("旅行", in: app).tap()
+        XCTAssertTrue(app.buttons["entry.all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(categoryButton("旅行", in: app).isSelected)
+        app.buttons["transactionType.income"].tap()
+        XCTAssertFalse(app.buttons["split.open"].exists)
+        app.buttons["transactionType.expense"].tap()
+        XCTAssertTrue(categoryButton("旅行", in: app).isSelected)
+        app.buttons["split.open"].tap()
+        let total = app.textFields["split.total"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(Double(total.value as? String ?? ""), 300)
+        XCTAssertEqual(app.buttons["split.0.category"].value as? String, "旅行")
+        app.navigationBars.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["action.submitRecord"].waitForExistence(timeout: 5))
+        app.buttons["action.submitRecord"].tap()
+        let record = recordElement("旅行", in: app)
+        XCTAssertTrue(record.waitForExistence(timeout: 6))
+        XCTAssertTrue(record.label.contains("300.00"))
+    }
 
-        let editor = app.descendants(matching: .any)["sheet.addRecordEditor"]
-        XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        editor.swipeDown()
+    func testManualEntryProtectsDraftWhenSwitchingModesOrClosing() {
+        let app = launchApp(arguments: ["-record.showAI", "YES"])
+        addFoodExpense(in: app)
+        XCTAssertTrue(recordElement("餐饮", in: app).waitForExistence(timeout: 5))
+        tapAddRecord(in: app)
+        XCTAssertTrue(app.buttons["keypad.5"].waitForExistence(timeout: 5))
+        categoryButton("交通", in: app).tap()
+        app.buttons["keypad.5"].tap()
+        openEntryModes(in: app)
+        app.buttons["action.aiQuickRecord"].tap()
+        let keep = app.buttons["prompt.dismiss"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        openEntryModes(in: app)
+        app.buttons["action.recordTemplates"].tap()
+        let use = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.useTemplate.'")).firstMatch
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        use.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        XCTAssertTrue(app.buttons["action.submitRecord"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["action.submitRecord"].isEnabled)
+        XCTAssertTrue(categoryButton("交通", in: app).isSelected)
+        app.buttons["action.closeAddRecordSelection"].tap()
+        let discard = app.buttons["prompt.confirm"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        XCTAssertTrue(app.buttons["button.addRecord"].waitForExistence(timeout: 5))
+        XCTAssertFalse(recordElement("交通", in: app).exists)
+    }
 
-        XCTAssertTrue(app.descendants(matching: .any)["sheet.addRecord"].waitForExistence(timeout: 5))
-        XCTAssertTrue(categoryButton("餐饮", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["sheet.addRecordEditor"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.descendants(matching: .any)["sheet.addRecord"].exists)
+    func testManualEntryDarkEnglish() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark")
+        tapAddRecord(in: app)
+        XCTAssertTrue(app.buttons["keypad.8"].waitForExistence(timeout: 6))
+        app.buttons["keypad.8"].tap()
+        XCTAssertTrue(app.buttons["action.submitRecord"].isHittable)
+        saveScreenshot(named: "entry-dark")
+        openEntryModes(in: app)
+        XCTAssertTrue(app.buttons["action.recordTemplates"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "entry-dark-modes")
     }
 
     func testEmptyHomeStateStillShowsFloatingAddButton() {
@@ -4332,8 +4410,7 @@ final class NumiUITests: XCTestCase {
         tapAddRecord(in: app)
         XCTAssertTrue(app.buttons["transactionType.transfer"].waitForExistence(timeout: 5))
         app.buttons["transactionType.transfer"].tap()
-        XCTAssertTrue(categoryButton("transfer", in: app).waitForExistence(timeout: 5))
-        categoryButton("transfer", in: app).tap()
+        XCTAssertFalse(app.buttons["split.open"].exists)
 
         XCTAssertTrue(app.buttons["picker.transferSourceAccount"].waitForExistence(timeout: 5))
         app.buttons["picker.transferTargetAccount"].tap()
@@ -5437,6 +5514,7 @@ final class NumiUITests: XCTestCase {
     func testPicnicProAIContext() {
         let app = launchApp(arguments: ["-app.ai.claudeAPIKey", "", "-app.ai.qwenAPIKey", "", "-app.ai.deepseekAPIKey", ""])
         tapAddRecord(in: app)
+        openEntryModes(in: app)
         let quickRecord = app.buttons["action.aiQuickRecord"]
         XCTAssertTrue(quickRecord.waitForExistence(timeout: 5))
         quickRecord.tap()
@@ -5600,6 +5678,13 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(savedRecord.waitForExistence(timeout: 5), file: file, line: line)
         let amount = recordAmountElement("餐饮", in: app)
         XCTAssertTrue(amount.waitForExistence(timeout: 5), file: file, line: line)
+    }
+
+    private func openEntryModes(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["entry.modes"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), file: file, line: line)
+        button.tap()
+        XCTAssertTrue(app.buttons["entry.manual"].waitForExistence(timeout: 5), file: file, line: line)
     }
 
     private func tapAddRecord(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

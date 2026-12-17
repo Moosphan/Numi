@@ -14,7 +14,19 @@ public struct AddRecordFlowView: View {
     private let receiptLedger: Ledger?
     private let sharedReceipt: ReceiptCapture?
     private let onSplit: ((SplitExpense) throws -> Void)?
-    @State private var splitting = false
+    @State private var splitDraft: TransactionDraft?
+    @State private var choosingPhoto = false
+    @State private var showingModes = false
+    @State private var showingCategories = false
+    @State private var discarding = false
+    @State private var pendingMode: RecordModePicker.Mode?
+    @State private var replacing = false
+    @State private var replacement: TransactionDraft?
+    @State private var entry: RecordEntryState
+    @State private var isDatePickerPresented = false
+    @State private var pendingDate = Date()
+    @FocusState private var isNoteFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var splitSaved = false
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
@@ -37,13 +49,8 @@ public struct AddRecordFlowView: View {
     @AppStorage("record.showAI") private var showAI = true
     @AppStorage("record.categoryOrder") private var categoryOrder = RecordCategoryOrder.standard
     @AppStorage("record.categoryPins") private var categoryPins = RecordPins()
-    @FocusState private var searching: Bool
-    @State private var query = ""
     @State private var editingPins = false
     @State private var showingTemplates = false
-    @State private var selectedType: TransactionType
-    @State private var selectedDraft: TransactionDraft?
-    @State private var savedContext: SavedRecordContext?
     @State private var isAIQuickRecordComposerPresented = false
     @State private var pendingQuickRecord: String?
     @State private var didPresentInitialAIQuickRecord = false
@@ -82,78 +89,76 @@ public struct AddRecordFlowView: View {
         self.initialAIQuickRecordPrompt = initialAIQuickRecordPrompt
         self.opensAIQuickRecordOnAppear = opensAIQuickRecordOnAppear
         self.onSave = onSave
-        _selectedType = State(initialValue: initialDraft?.type ?? .expense)
-        _selectedDraft = State(initialValue: initialDraft)
+        let code = receiptLedger?.currencyCode ?? currencyOptions.first?.code ?? "CNY"
+        _entry = State(initialValue: RecordEntryState(initialDraft, currency: code))
     }
+
+    private var isReview: Bool { reviewMessage != nil }
 
     public var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                categorySelectionPage
-                    .disabled(scanning)
-                    .scaleEffect(selectedDraft == nil || reduceMotion ? 1 : 0.985, anchor: .top)
-                    .accessibilityHidden(selectedDraft != nil)
-                    .allowsHitTesting(selectedDraft == nil)
-                    .overlay {
-                        if selectedDraft != nil {
-                            NumiColor.modalScrim
-                                .ignoresSafeArea()
-                                .transition(.opacity)
+            GeometryReader { proxy in
+                VStack(spacing: 0) {
+                    header
+                    form(height: max(0, proxy.size.height - 56))
+                        .accessibilityHidden(showingModes || showingCategories)
+                        .overlay(alignment: .top) {
+                            if showingModes { modeOverlay }
                         }
-                    }
-
-                if let draft = selectedDraft {
-                    AddRecordEditorOverlay(
-                        draft: draft,
-                        categories: categories,
-                        accounts: accounts,
-                        currencyOptions: currencyOptions,
-                        reviewMessage: savedContext == nil ? reviewMessage : nil,
-                        savedContext: savedContext,
-                        onBack: {
-                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                                selectedDraft = nil
-                            }
-                        },
-                        onSave: { type, money, category, account, targetAccount, occurredAt, note in
-                            let didSave = onSave(type, money, category, account, targetAccount, occurredAt, note)
-                            if didSave {
-                                savedContext = SavedRecordContext(
-                                    accountID: account?.id,
-                                    targetAccountID: targetAccount?.id,
-                                    occurredAt: occurredAt,
-                                    currencyCode: money.currencyCode
-                                )
-                            }
-                            return didSave
-                        },
-                        onDone: {
-                            dismiss()
-                        },
-                        onAddAnother: {
-                            // 回到分类选择页，保留上下文
-                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                                selectedDraft = nil
-                            }
-                        }
-                    )
-                    .transition(reduceMotion ? .identity : .offset(y: 32).combined(with: .opacity))
                 }
+                .foregroundStyle(NumiColor.textPrimary)
+                .background(NumiColor.surfacePage.ignoresSafeArea())
+                .disabled(scanning)
             }
-            .background(NumiColor.surfacePage.ignoresSafeArea())
-            .animation(NumiMotion.feedback(reduce: reduceMotion), value: selectedDraft != nil)
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
+            .toolbar { noteToolbar }
         }
-        .interactiveDismissDisabled(selectedDraft != nil)
-        .numiSheet(isPresented: $splitting, onDismiss: { if splitSaved { dismiss() } }) {
+        .interactiveDismissDisabled(entry.hasContent || showingModes)
+        .onAppear(perform: ensureAccounts)
+        .onChange(of: entry.type) { _, _ in
+            ensureAccounts()
+            keepCurrentCategory()
+        }
+        .onChange(of: entry.hasContent, initial: true) { _, _ in keepCurrentCategory() }
+        .onChange(of: entry.input.currencyCode) { _, _ in ensureAccounts() }
+        .onChange(of: entry.accountID) { _, _ in ensureAccounts() }
+        .onChange(of: accounts) { _, _ in ensureAccounts() }
+        .numiSheet(isPresented: $showingCategories) {
+            RecordCategoryPicker(categories: orderedCategories, selectedID: selectedCategory?.id,
+                                 editingPins: editingPins, pins: $categoryPins) { id in
+                entry.categoryID = id
+            }
+        }
+        .numiSheet(isPresented: $isDatePickerPresented) {
+            datePickerSheet.presentationDetents([.height(490), .large])
+        }
+        .numiPrompt(NumiLocalized.string("entry.discard"), isPresented: $discarding,
+                    confirm: NumiLocalized.string("entry.drop"), cancelTitle: NumiLocalized.string("entry.keep"),
+                    destructive: true, onCancel: { pendingMode = nil }) {
+            if let pendingMode {
+                self.pendingMode = nil
+                openMode(pendingMode)
+            } else {
+                dismiss()
+            }
+        }
+        .numiPrompt(NumiLocalized.string("entry.replace"), isPresented: $replacing,
+                    confirm: NumiLocalized.string("entry.use"), onCancel: { replacement = nil }) {
+            applyTemplate()
+        }
+        .numiSheet(item: $splitDraft, onDismiss: { if splitSaved { dismiss() } }) { draft in
             if let onSplit, let ledger = receiptLedger {
-                SplitExpenseView(ledger: ledger, categories: categories.filter { !$0.isHidden && $0.kind == .expense },
-                                 accounts: accounts.filter { !$0.isHidden && $0.balance.currencyCode == ledger.currencyCode }) {
+                SplitExpenseView(ledger: ledger, categories: orderedCategories,
+                                 accounts: visibleAccounts, initial: draft) {
                     try onSplit($0)
                     splitSaved = true
                 }
             }
         }
         #if os(iOS)
+        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
         .task(id: photo) {
             guard let photo else { return }
             scanning = true
@@ -199,11 +204,14 @@ public struct AddRecordFlowView: View {
                 if !Task.isCancelled { historyFailed = true }
             }
         }
-        .numiSheet(isPresented: $showingTemplates) {
-            RecordTemplatesView(ledgerID: ledgerID, type: selectedType, history: history, categories: categories, accounts: accounts,
+        .numiSheet(isPresented: $showingTemplates, onDismiss: {
+            guard replacement != nil else { return }
+            if entry.hasContent { replacing = true } else { applyTemplate() }
+        }) {
+            RecordTemplatesView(ledgerID: ledgerID, type: entry.type, history: history, categories: categories, accounts: accounts,
                                 loading: loadedRevision != historyRevision, failed: historyFailed) { draft in
                 showingTemplates = false
-                selectedDraft = draft
+                replacement = draft
             }
         }
         .numiSheet(isPresented: $isAIQuickRecordComposerPresented, onDismiss: {
@@ -227,130 +235,409 @@ public struct AddRecordFlowView: View {
         }
     }
 
-    private var categorySelectionPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-                NumiTabs(selection: $selectedType, values: [.expense, .income, .transfer], prefix: "transactionType.") {
-                    NumiLocalized.string("record." + $0.rawValue)
-                }.accessibilityElement(children: .contain)
-                .accessibilityIdentifier("picker.transactionType")
-
-                if editingPins {
-                    Text(NumiLocalized.string("record.category.pinHint"))
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textSecondary)
-                } else {
-                    shortcuts
-                    #if os(iOS)
-                    if selectedType == .expense && receiptLedger != nil {
-                        HStack(spacing: NumiSpacing.s2) {
-                            PhotosPicker(selection: $photo, matching: .images) {
-                                quickAction(scanning ? "scan.working" : "split.scan", icon: "receipt",
-                                            color: NumiColor.iconBackground, busy: scanning)
-                            }
-                            .accessibilityLabel(NumiLocalized.string("scan.photo"))
-                            .accessibilityIdentifier("scan.photo")
-                            if onSplit != nil {
-                                Button { searching = false; splitting = true } label: {
-                                    quickAction("split.open", icon: "card", color: NumiColor.iconBackground)
-                                }.accessibilityIdentifier("split.open")
-                            }
-                        }
-                        .disabled(scanning)
-                        .buttonStyle(NumiPressStyle())
-                    }
-                    #endif
-                }
-
-                if selectedType == .transfer {
-                    transferCard
-                } else {
-                    categorySearch
-                    if categoryOrder != .standard && loadedRevision != historyRevision {
-                        if historyFailed {
-                            Text(NumiLocalized.string("search.load.failed")).font(NumiFont.footnote)
-                        } else {
-                            ProgressView().controlSize(.small)
-                        }
-                    }
-                    let results = categoryOrder.categories(
-                        categories, type: selectedType, usage: usage, pins: categoryPins, query: query
-                    )
-                    if results.isEmpty {
-                        Text(NumiLocalized.string("record.category.noMatch"))
-                            .foregroundStyle(NumiColor.textSecondary)
-                            .frame(maxWidth: .infinity)
-                    }
-                    NumiCategoryGrid(categories: results, pinnedIDs: Set(categoryPins.ids), editingPins: editingPins) { category in
-                        searching = false
-                        if editingPins {
-                            categoryPins.toggle(category.id)
-                        } else {
-                            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                                selectedDraft = TransactionDraft(type: selectedType, categoryID: category.id)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(NumiSpacing.s5)
-            .padding(.bottom, 40)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .onChange(of: selectedType) { _, _ in
-            query = ""
-            searching = false
-            editingPins = false
-        }
-        .accessibilityIdentifier("sheet.addRecord")
-        .navigationTitle(NumiLocalized.string("record.select.category"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                if selectedDraft == nil {
-                    if editingPins {
-                        Button(NumiLocalized.string("common.done")) { editingPins = false }
-                            .accessibilityIdentifier("action.finishCategoryPins")
-                    } else if selectedType != .transfer || onAIQuickRecord != nil {
-                        categoryOptions
-                    }
-                }
-            }
-            ToolbarItem(placement: .cancellationAction) {
-                Button(NumiLocalized.string("common.cancel")) {
-                    dismiss()
-                }
-                .tint(NumiColor.accentDeep)
-                .accessibilityIdentifier("action.closeAddRecordSelection")
-            }
-        }
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .tint(NumiColor.accentDeep)
+    private var orderedCategories: [NumiCore.Category] {
+        categoryOrder.categories(categories, type: entry.type, usage: usage, pins: categoryPins, query: "")
     }
 
-    private var categorySearch: some View {
-        HStack(spacing: NumiSpacing.s2) {
-            NumiSymbol(systemName: "magnifyingglass", size: 21)
-                .foregroundStyle(NumiColor.textSecondary)
-            TextField(NumiLocalized.string("record.category.search"), text: $query)
-                .focused($searching)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .accessibilityIdentifier("input.categorySearch")
-            if !query.isEmpty {
-                NumiClearFieldButton(text: $query)
-                    .accessibilityIdentifier("action.clearCategorySearch")
+    // History may still be loading when typing begins. Keep the category the user saw.
+    private func keepCurrentCategory() {
+        guard !isReview, entry.hasContent, entry.type != .transfer, entry.categoryID == nil else { return }
+        entry.categoryID = orderedCategories.first?.id
+    }
+
+    private var selectedCategory: NumiCore.Category? {
+        guard entry.type != .transfer else { return nil }
+        if let id = entry.categoryID {
+            return categories.first { $0.id == id && !$0.isHidden && $0.kind == (entry.type == .income ? .income : .expense) }
+        }
+        return isReview ? nil : orderedCategories.first
+    }
+
+    private var header: some View {
+        ZStack {
+            HStack {
+                Button(NumiLocalized.string("common.cancel")) {
+                    isNoteFocused = false
+                    showingModes = false
+                    if entry.hasContent { discarding = true } else { dismiss() }
+                }
+                .font(NumiFont.body).frame(minHeight: 44).contentShape(Rectangle())
+                .accessibilityIdentifier("action.closeAddRecordSelection")
+                Spacer()
+                if !isReview && (entry.type != .transfer || onAIQuickRecord != nil) {
+                    categoryOptions.disabled(showingModes)
+                }
+            }
+            if isReview {
+                Text(NumiLocalized.string("record." + entry.type.rawValue)).font(NumiFont.bodyStrong)
+            } else {
+                Button {
+                    isNoteFocused = false
+                    withAnimation(NumiMotion.tab(reduce: reduceMotion)) { showingModes.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(NumiLocalized.string("entry.manual")).font(NumiFont.rounded(size: 19, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                        if scanning {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            PicnicIcon(name: "next", size: 13)
+                                .rotationEffect(.degrees(showingModes ? -90 : 90))
+                                .frame(width: 23, height: 23)
+                                .background(NumiPaper(fill: NumiColor.tabMark, radius: 8))
+                        }
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }.padding(.horizontal, 64).accessibilityIdentifier("entry.modes")
             }
         }
-        .padding(.horizontal, NumiSpacing.s3)
-        .frame(minHeight: 44)
-        .numiField(active: searching)
+        .buttonStyle(NumiPressStyle()).padding(.leading, 18).padding(.trailing, 10)
+        .padding(.top, 8).frame(height: 56)
+    }
+
+    private var modeOverlay: some View {
+        ZStack(alignment: .top) {
+            NumiColor.modalScrim.opacity(0.55).ignoresSafeArea(edges: .bottom)
+                .onTapGesture { chooseMode(.manual) }
+            RecordModePicker(receipt: entry.type == .expense && receiptLedger != nil,
+                             ai: onAIQuickRecord != nil && showAI, choose: chooseMode)
+                .padding(.top, 3)
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.93, anchor: .top).combined(with: .opacity))
+        }
+    }
+
+    private func chooseMode(_ mode: RecordModePicker.Mode) {
+        withAnimation(NumiMotion.tab(reduce: reduceMotion)) { showingModes = false }
+        if entry.hasContent && (mode == .ai || mode == .receipt) {
+            pendingMode = mode
+            discarding = true
+        } else {
+            openMode(mode)
+        }
+    }
+
+    private func openMode(_ mode: RecordModePicker.Mode) {
+        switch mode {
+        case .manual: break
+        case .templates: showingTemplates = true
+        case .receipt: choosingPhoto = true
+        case .ai: isAIQuickRecordComposerPresented = true
+        }
+    }
+
+    private func applyTemplate() {
+        guard let replacement else { return }
+        entry = RecordEntryState(replacement, currency: entry.input.currencyCode)
+        self.replacement = nil
+        ensureAccounts()
+    }
+
+    private func form(height: CGFloat) -> some View {
+        let compact = height < 680 || isReview
+        return ScrollView {
+            VStack(spacing: 0) {
+                if let reviewMessage {
+                    Label(reviewMessage, picnicSymbol: "sparkles")
+                        .font(NumiFont.bodySmall).foregroundStyle(NumiColor.accentDeep)
+                        .accessibilityIdentifier("aiRecord.reviewNotice")
+                } else {
+                    NumiTabs(selection: $entry.type, values: [.expense, .income, .transfer], prefix: "transactionType.") {
+                        NumiLocalized.string("record." + $0.rawValue)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("picker.transactionType")
+                }
+                amountHeader.frame(minHeight: compact ? 54 : 74)
+                if entry.type == .transfer {
+                    transfers
+                } else {
+                    quickCategories
+                }
+                Spacer(minLength: compact ? 6 : 12)
+                NumiInsetDivider(leadingInset: 0, trailingInset: 0)
+                metaBar
+                if !isNoteFocused {
+                    keypad(height: compact ? 44 : 50)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: height, alignment: .top)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("sheet.addRecordEditor")
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder private var quickCategories: some View {
+        let ordered = orderedCategories
+        let selection = entry.categoryID ?? (isReview ? nil : ordered.first?.id)
+        HStack {
+            Text(NumiLocalized.string("entry.common")).font(NumiFont.bodySmall.weight(.bold))
+            if categoryOrder != .standard && loadedRevision != historyRevision {
+                if historyFailed {
+                    NumiSymbol(systemName: "exclamationmark.circle", size: 18)
+                        .accessibilityLabel(NumiLocalized.string("search.load.failed"))
+                } else { ProgressView().controlSize(.small) }
+            }
+            Spacer(minLength: 4)
+            Button {
+                isNoteFocused = false
+                editingPins = false
+                showingCategories = true
+            } label: {
+                HStack(spacing: 4) {
+                    Text(NumiLocalized.string("entry.all"))
+                    NumiSymbol(systemName: "chevron.right", size: 14)
+                }
+                .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("entry.all")
+        }
+        if ordered.isEmpty {
+            Text(NumiLocalized.string("empty.no.category")).font(NumiFont.bodySmall)
+                .foregroundStyle(NumiColor.textSecondary)
+        } else {
+            NumiCategoryGrid(categories: RecordEntryState.visibleCategories(ordered, selected: selection),
+                             selectedID: selection, compact: true) { category in
+                isNoteFocused = false
+                withAnimation(NumiMotion.press(reduce: reduceMotion)) { entry.categoryID = category.id }
+            }
+            .sensoryFeedback(.selection, trigger: selection) { _, _ in !reduceMotion }
+        }
+    }
+
+    private var amountHeader: some View {
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(currencyOptions) { option in
+                    Button {
+                        entry.input.updateCurrencyCode(option.code)
+                    } label: {
+                        Label("\(option.symbol) \(option.code)", picnicSymbol: entry.input.currencyCode == option.code ? "checkmark.circle.fill" : "circle")
+                    }.accessibilityIdentifier("currency.\(option.code)")
+                }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(isReview ? entry.input.currencyCode : currencySymbol)
+                        .font(NumiFont.rounded(size: 24, weight: .semibold))
+                    Text(entry.input.expression).font(NumiFont.rounded(size: 42, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.38)
+                    NumiSymbol(systemName: "chevron.up.chevron.down", size: 14)
+                        .foregroundStyle(NumiColor.textTertiary)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("picker.inlineRecordCurrency")
+            Spacer(minLength: 0)
+            if canSplit {
+                Button {
+                    isNoteFocused = false
+                    splitDraft = TransactionDraft(type: .expense, categoryID: selectedCategory?.id, amount: entry.amount,
+                                                  accountID: entry.accountID, occurredAt: entry.date, note: entry.note)
+                } label: {
+                    HStack(spacing: 4) {
+                        PicnicIcon(name: "cut", size: 21)
+                        Text(NumiLocalized.string("split.open")).font(NumiFont.rounded(size: 14, weight: .bold))
+                        NumiSymbol(systemName: "chevron.right", size: 13)
+                    }
+                    .foregroundStyle(NumiColor.accentDeep).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(NumiPressStyle()).accessibilityIdentifier("split.open")
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+            }
+        }
+        .animation(NumiMotion.press(reduce: reduceMotion), value: canSplit)
+    }
+
+    private var canSplit: Bool {
+        onSplit != nil && entry.canSplit(in: receiptLedger) && selectedCategory != nil && selectedAccount != nil
+    }
+
+    private var currencySymbol: String {
+        currencyOptions.first { $0.code == entry.input.currencyCode }?.symbol ?? entry.input.currencyCode
+    }
+
+    private var visibleAccounts: [Account] {
+        TransactionAccountCurrencyPolicy.compatibleAccounts(accounts, currencyCode: entry.input.currencyCode)
+            .filter { !$0.isHidden }
+    }
+
+    private var selectedAccount: Account? { visibleAccounts.first { $0.id == entry.accountID } }
+    private var targetAccounts: [Account] { visibleAccounts.filter { $0.id != entry.accountID } }
+    private var selectedTarget: Account? {
+        guard entry.type == .transfer else { return nil }
+        return targetAccounts.first { $0.id == entry.targetID }
+    }
+
+    private func ensureAccounts() {
+        if selectedAccount == nil { entry.accountID = isReview ? nil : visibleAccounts.first?.id }
+        if entry.type == .transfer && selectedTarget == nil {
+            entry.targetID = isReview ? nil : targetAccounts.first?.id
+        }
+    }
+
+    private var transfers: some View {
+        VStack(spacing: 10) {
+            accountMenu(target: false)
+            NumiSymbol(systemName: "arrow.left.arrow.right", size: 26)
+            accountMenu(target: true)
+        }
+        .padding(14).numiCard()
+    }
+
+    private func accountMenu(target: Bool) -> some View {
+        let transfer = entry.type == .transfer
+        let account = target ? selectedTarget : selectedAccount
+        let title = NumiLocalized.string(transfer ? (target ? "record.transfer.to" : "record.transfer.from") : "record.account")
+        let name = account?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection")
+        return Menu {
+            ForEach(target ? targetAccounts : visibleAccounts) { choice in
+                Button {
+                    if target { entry.targetID = choice.id } else { entry.accountID = choice.id }
+                } label: {
+                    Label(choice.localizedDisplayName, picnicSymbol: choice.type.picnicSymbol)
+                }.accessibilityIdentifier("account.\(choice.id.uuidString)")
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if transfer {
+                    Text(title).foregroundStyle(NumiColor.textSecondary)
+                    Spacer(minLength: 6)
+                }
+                NumiSymbol(systemName: (account?.type ?? .other).picnicSymbol, size: 21)
+                Text(name).lineLimit(1).minimumScaleFactor(0.8)
+                NumiSymbol(systemName: "chevron.down", size: 13)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(NumiPressStyle()).font(NumiFont.rounded(size: 14, weight: .bold))
+        .accessibilityLabel(title).accessibilityValue(name)
+        .accessibilityIdentifier(transfer ? (target ? "picker.transferTargetAccount" : "picker.transferSourceAccount") : "picker.inlineRecordAccount")
+    }
+
+    @ViewBuilder private var metaBar: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    accountAndDate
+                    noteField
+                }
+            } else if isReview {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 12) { accountAndDate }
+                    noteField
+                }
+            } else {
+                HStack(spacing: 12) {
+                    accountAndDate
+                    noteField
+                }
+            }
+        }
+        .padding(.vertical, 3)
+        if visibleAccounts.isEmpty || (entry.type == .transfer && targetAccounts.isEmpty) {
+            Label(NumiLocalized.string("record.account.currency.unavailable"), picnicSymbol: "exclamationmark.circle.fill")
+                .font(NumiFont.footnote).foregroundStyle(NumiColor.negativeText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("record.accountCurrencyUnavailable")
+        }
+    }
+
+    @ViewBuilder private var accountAndDate: some View {
+        if entry.type != .transfer { accountMenu(target: false) }
+        Button {
+            isNoteFocused = false
+            pendingDate = entry.date
+            isDatePickerPresented = true
+        } label: {
+            HStack(spacing: 4) {
+                PicnicIcon(name: "sticker30", size: 21)
+                Text(dateTitle).lineLimit(1).minimumScaleFactor(0.75)
+                NumiSymbol(systemName: "chevron.down", size: 13)
+            }.font(NumiFont.rounded(size: 14, weight: .bold)).frame(minHeight: 44)
+        }
+        .buttonStyle(NumiPressStyle()).accessibilityLabel(dateTitle)
+        .accessibilityIdentifier("keypad.openDatePicker")
+    }
+
+    private var noteField: some View {
+        HStack(spacing: 2) {
+            TextField(NumiLocalized.string("entry.addNote"), text: $entry.note,
+                      prompt: Text(NumiLocalized.string("entry.addNote")).foregroundColor(NumiColor.textSecondary))
+                .focused($isNoteFocused).autocorrectionDisabled().submitLabel(.done)
+                .multilineTextAlignment(isReview ? .leading : .trailing).font(NumiFont.bodySmall)
+                .frame(minWidth: 64, minHeight: 44)
+                .accessibilityIdentifier("input.inlineRecordNote")
+            if !entry.note.isEmpty {
+                NumiClearFieldButton(text: $entry.note).accessibilityIdentifier("action.clearInlineRecordNote")
+            }
+        }
+    }
+
+    private var dateTitle: String { NumiDatePickerRow.displayText(for: entry.date, includesTime: false) }
+
+    private func keypad(height: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            NumiAmountKeypad(state: $entry.input, inlineHeight: height)
+            HStack(spacing: 10) {
+                if !isReview {
+                    Button(NumiLocalized.string("addRecordFlow.action.saveAndAddAnother")) { save(another: true) }
+                        .buttonStyle(NumiActionStyle(primary: false))
+                        .disabled(!canSubmit)
+                        .accessibilityIdentifier("action.saveAndAddAnother")
+                }
+                Button(saveTitle) { save(another: false) }
+                    .buttonStyle(NumiActionStyle(icon: "flower"))
+                    .disabled(!canSubmit)
+                    .accessibilityIdentifier("action.submitRecord")
+            }
+        }
+        .padding(.top, 12).padding(.bottom, 8)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 23, topTrailingRadius: 23)
+                .fill(NumiColor.iconBackground)
+                .padding(.horizontal, -16).ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    private var noteToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Button(NumiLocalized.string("common.collapse")) { isNoteFocused = false }
+            Spacer()
+            if !isReview {
+                Button(NumiLocalized.string("addRecordFlow.action.saveAndAddAnother")) { save(another: true) }
+                    .disabled(!canSubmit)
+            }
+            Button(saveTitle) { save(another: false) }
+                .disabled(!canSubmit).accessibilityIdentifier("action.keyboardSubmitRecord")
+        }
+    }
+
+    private var saveTitle: String {
+        NumiLocalized.string(entry.type == .transfer ? "addRecordFlow.action.saveTransfer" : "common.save")
+    }
+
+    private var canSubmit: Bool {
+        guard entry.amount != nil, selectedAccount != nil else { return false }
+        if entry.type == .transfer { return selectedTarget != nil }
+        return selectedCategory != nil || (isReview && entry.categoryID == nil)
+    }
+
+    private func save(another: Bool) {
+        guard canSubmit, let amount = entry.amount else { return }
+        isNoteFocused = false
+        guard onSave(entry.type, amount, selectedCategory, selectedAccount, selectedTarget, entry.date,
+                     entry.note.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        if another {
+            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { entry.resetAfterSave() }
+        } else {
+            dismiss()
+        }
     }
 
     private var categoryOptions: some View {
         Menu {
-            if selectedType != .transfer {
+            if entry.type != .transfer {
                 Picker(NumiLocalized.string("record.category.order"), selection: $categoryOrder) {
                     ForEach(RecordCategoryOrder.allCases, id: \.self) { order in
                         Text(NumiLocalized.string("record.category.order." + order.rawValue)).tag(order)
@@ -359,7 +646,8 @@ public struct AddRecordFlowView: View {
                 .pickerStyle(.inline)
                 Button {
                     editingPins = true
-                    searching = false
+                    isNoteFocused = false
+                    showingCategories = true
                 } label: {
                     Label(NumiLocalized.string("record.category.pins"), picnicSymbol: "pin")
                 }
@@ -380,69 +668,25 @@ public struct AddRecordFlowView: View {
         .accessibilityIdentifier("menu.categoryOptions")
     }
 
-    private var transferCard: some View {
-        Button {
-            withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                selectedDraft = TransactionDraft(type: .transfer, categoryID: nil)
+    private var datePickerSheet: some View {
+        NumiBottomSheet(
+            title: NumiLocalized.string( "addRecordFlow.datePicker.title"),
+            contentMode: .fit,
+            accessibilityPrefix: "sheet.datePicker",
+            dismissAccessibilitySuffix: "cancel",
+            confirmAccessibilitySuffix: "confirm",
+            dismissTitle: NumiLocalized.string( "common.cancel"),
+            confirmTitle: NumiLocalized.string( "common.done"),
+            onDismiss: {
+                isDatePickerPresented = false
+            },
+            onConfirm: {
+                entry.date = pendingDate
+                isDatePickerPresented = false
             }
-        } label: {
-            VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-                HStack(spacing: NumiSpacing.s3) {
-                    NumiSymbol(systemName: "arrow.left.arrow.right.circle.fill", size: 30)
-                        .foregroundStyle(NumiColor.accentDeep)
-                    Text(NumiLocalized.string("record.new.transfer"))
-                        .font(NumiFont.bodyStrong)
-                        .foregroundStyle(NumiColor.textPrimary)
-                }
-                Text(NumiLocalized.string("addRecordFlow.transfer.description"))
-                    .font(NumiFont.bodySmall)
-                    .foregroundStyle(NumiColor.textTertiary)
-                    .multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(NumiSpacing.s5)
-            .numiCard()
+        ) {
+            NumiRecordCalendar(date: $pendingDate)
         }
-        .buttonStyle(NumiPressStyle())
-        .accessibilityIdentifier("category.transfer")
-    }
-
-    private func quickAction(_ title: String, icon: String, color: Color, busy: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            if busy { ProgressView() } else { PicnicIcon(name: icon, size: 22) }
-            Text(NumiLocalized.string(title)).font(NumiFont.bodySmall.weight(.semibold))
-                .minimumScaleFactor(0.85)
-        }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .foregroundStyle(NumiColor.textPrimary)
-        .background(NumiPaper(fill: color, radius: 16))
-        .contentShape(Rectangle())
-    }
-
-    private var shortcuts: some View {
-        HStack(spacing: NumiSpacing.s2) {
-            if onAIQuickRecord != nil && showAI {
-                Button {
-                    searching = false
-                    isAIQuickRecordComposerPresented = true
-                } label: {
-                    quickAction("ai.quickRecord.title", icon: "sticker21", color: NumiColor.sky)
-                }
-                .accessibilityHint(NumiLocalized.string("ai.quickRecord.entry.detail"))
-                .accessibilityIdentifier("action.aiQuickRecord")
-            }
-            Button {
-                searching = false
-                showingTemplates = true
-            } label: {
-                quickAction("record.templates.title", icon: "sticker28", color: NumiColor.controlFill)
-            }
-            .accessibilityIdentifier("action.recordTemplates")
-        }
-        .font(NumiFont.bodySmall.weight(.semibold))
-        .foregroundStyle(NumiColor.textPrimary)
-        .buttonStyle(NumiPressStyle())
     }
 }
 
@@ -551,610 +795,5 @@ private struct AIQuickRecordComposer: View {
             }
             .onAppear { isPromptFocused = true }
         }
-    }
-}
-
-/// 保存上下文，用于"再记一笔"保留日期/账户/币种
-struct SavedRecordContext {
-    let accountID: UUID?
-    let targetAccountID: UUID?
-    let occurredAt: Date
-    let currencyCode: String
-
-    /// 只保留日期部分，时间用当前时间，避免多笔记录时间戳相同导致排序问题
-    func nextDate(now: Date = Date(), calendar: Calendar = .current) -> Date {
-        if calendar.isDate(occurredAt, inSameDayAs: now) { return now }
-        let time = calendar.dateComponents([.hour, .minute, .second], from: now)
-        guard let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
-                                       second: time.second ?? 0, of: occurredAt),
-              calendar.isDate(date, inSameDayAs: occurredAt) else { return occurredAt }
-        return date.addingTimeInterval(now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1))
-    }
-}
-
-public struct TransactionDraft: Hashable, Identifiable {
-    public let type: TransactionType
-    public let categoryID: UUID?
-    public let amount: Money?
-    public let accountID: UUID?
-    public let targetAccountID: UUID?
-    public let occurredAt: Date?
-    public let note: String?
-
-    public var id: String {
-        "\(type.rawValue)-\(categoryID?.uuidString ?? "transfer")"
-    }
-
-    public init(
-        type: TransactionType,
-        categoryID: UUID?,
-        amount: Money? = nil,
-        accountID: UUID? = nil,
-        targetAccountID: UUID? = nil,
-        occurredAt: Date? = nil,
-        note: String? = nil
-    ) {
-        self.type = type
-        self.categoryID = categoryID
-        self.amount = amount
-        self.accountID = accountID
-        self.targetAccountID = targetAccountID
-        self.occurredAt = occurredAt
-        self.note = note
-    }
-}
-
-private struct AddRecordEditorOverlay: View {
-    let draft: TransactionDraft
-    let categories: [NumiCore.Category]
-    let accounts: [Account]
-    let currencyOptions: [NumiCurrencyOption]
-    let reviewMessage: String?
-    let savedContext: SavedRecordContext?
-    let onBack: () -> Void
-    let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool
-    let onDone: () -> Void
-    let onAddAnother: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dragOffset: CGFloat = 0
-
-    var body: some View {
-        GeometryReader { proxy in
-            let bottomInset = proxy.safeAreaInsets.bottom
-            let panel = UnevenRoundedRectangle(topLeadingRadius: NumiRadius.sheet, topTrailingRadius: NumiRadius.sheet)
-
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-
-                ZStack(alignment: .bottom) {
-                    Rectangle()
-                        .fill(NumiColor.surfacePage)
-                        .frame(height: bottomInset + 40)
-
-                    VStack(spacing: 0) {
-                        Capsule()
-                            .fill(NumiColor.textTertiary.opacity(0.28))
-                            .frame(width: 38, height: 5)
-                            .padding(.top, 10)
-                            .padding(.bottom, 8)
-
-                        HStack(spacing: NumiSpacing.s3) {
-                            Button(NumiLocalized.string("common.back"), action: onBack)
-                                .font(NumiFont.body)
-                                .foregroundStyle(NumiColor.textSecondary)
-                                .accessibilityIdentifier("sheet.addRecordEditor.back")
-
-                            Spacer(minLength: NumiSpacing.s2)
-
-                            Text(title)
-                                .font(NumiFont.bodyStrong)
-                                .foregroundStyle(NumiColor.textPrimary)
-                                .accessibilityIdentifier("sheet.addRecordEditor.title")
-
-                            Spacer(minLength: NumiSpacing.s2)
-
-                            Color.clear
-                                .frame(width: 44, height: 28)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, NumiSpacing.s4)
-                        .padding(.bottom, NumiSpacing.s2)
-
-                        AddRecordEntryContent(
-                            draft: draft,
-                            categories: categories,
-                            accounts: accounts,
-                            currencyOptions: currencyOptions,
-                            bottomSafeAreaInset: bottomInset,
-                            reviewMessage: reviewMessage,
-                            savedContext: savedContext,
-                            onSave: onSave,
-                            onDone: onDone,
-                            onAddAnother: onAddAnother
-                        )
-                    }
-                    .background(NumiColor.surfacePage)
-                    .clipShape(panel)
-                    .overlay(panel.strokeBorder(NumiColor.paperStroke, lineWidth: 1).allowsHitTesting(false))
-                }
-                .offset(y: dragOffset)
-                .contentShape(Rectangle())
-                .highPriorityGesture(dismissGesture)
-                .shadow(color: NumiColor.floatingShadow, radius: 18, y: -2)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(edges: .bottom)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sheet.addRecordEditor")
-    }
-
-    private var title: String {
-        switch draft.type {
-        case .expense:
-            return NumiLocalized.string( "record.new.expense")
-        case .income:
-            return NumiLocalized.string( "record.new.income")
-        case .transfer:
-            return NumiLocalized.string( "record.new.transfer")
-        }
-    }
-
-    private var dismissGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .local)
-            .onChanged { value in
-                dragOffset = max(0, value.translation.height)
-            }
-            .onEnded { value in
-                let shouldDismiss = value.translation.height > 120 || value.predictedEndTranslation.height > 180
-                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                    dragOffset = 0
-                }
-                if shouldDismiss {
-                    onBack()
-                }
-            }
-    }
-}
-
-private struct AddRecordEntryContent: View {
-    let draft: TransactionDraft
-    let categories: [NumiCore.Category]
-    let accounts: [Account]
-    let currencyOptions: [NumiCurrencyOption]
-    let bottomSafeAreaInset: CGFloat
-    let reviewMessage: String?
-    private var isReview: Bool { reviewMessage != nil }
-    let savedContext: SavedRecordContext?
-    let onSave: (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool
-    let onDone: () -> Void
-    let onAddAnother: () -> Void
-
-    @State private var selectedAccountID: UUID?
-    @State private var selectedTargetAccountID: UUID?
-    @State private var selectedDate = Date()
-    @State private var inputState: MoneyInputState
-    @State private var note = ""
-    @State private var selectedCurrencyCode: String
-    @State private var isDatePickerPresented = false
-    @State private var pendingDate = Date()
-    @FocusState private var isNoteFocused: Bool
-
-    init(
-        draft: TransactionDraft,
-        categories: [NumiCore.Category],
-        accounts: [Account],
-        currencyOptions: [NumiCurrencyOption],
-        bottomSafeAreaInset: CGFloat = 0,
-        reviewMessage: String? = nil,
-        savedContext: SavedRecordContext? = nil,
-        onSave: @escaping (TransactionType, Money, NumiCore.Category?, Account?, Account?, Date, String) -> Bool,
-        onDone: @escaping () -> Void = {},
-        onAddAnother: @escaping () -> Void = {}
-    ) {
-        self.draft = draft
-        self.categories = categories
-        self.accounts = accounts
-        self.currencyOptions = currencyOptions
-        self.bottomSafeAreaInset = bottomSafeAreaInset
-        self.reviewMessage = reviewMessage
-        self.savedContext = savedContext
-        self.onSave = onSave
-        self.onDone = onDone
-        self.onAddAnother = onAddAnother
-        let initialCurrency = draft.amount?.currencyCode ?? savedContext?.currencyCode ?? currencyOptions.first?.code ?? "CNY"
-        _selectedCurrencyCode = State(initialValue: initialCurrency)
-        _inputState = State(initialValue: draft.amount.map(MoneyInputState.init(money:)) ?? MoneyInputState(currencyCode: initialCurrency))
-        _selectedDate = State(initialValue: draft.occurredAt ?? savedContext?.nextDate() ?? Date())
-        _selectedAccountID = State(initialValue: draft.accountID ?? savedContext?.accountID)
-        _selectedTargetAccountID = State(initialValue: draft.targetAccountID ?? savedContext?.targetAccountID)
-        _note = State(initialValue: draft.note ?? "")
-    }
-
-    var body: some View {
-        VStack(spacing: NumiSpacing.s2) {
-            categorySummaryCard
-            amountCard
-        }
-        .padding(.horizontal, NumiSpacing.s4)
-        .padding(.bottom, max(NumiSpacing.s4, bottomSafeAreaInset + 6))
-        .background(NumiColor.surfacePage)
-        .onAppear(perform: ensureSelectedAccounts)
-        .onChange(of: selectedCurrencyCode) { _, newValue in
-            inputState.updateCurrencyCode(newValue)
-            ensureSelectedAccounts()
-        }
-        .onChange(of: selectedAccountID) { _, _ in
-            ensureSelectedAccounts()
-        }
-        .numiSheet(isPresented: $isDatePickerPresented) {
-            datePickerSheet
-                .presentationDetents([.height(490), .large])
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Button(NumiLocalized.string( "common.collapse")) {
-                    isNoteFocused = false
-                }
-                Spacer()
-                Button(NumiLocalized.string( "addRecordFlow.action.saveAndAddAnother")) {
-                    if save() {
-                        onAddAnother()
-                    }
-                }
-                .disabled(!canSubmit)
-                Button(draft.type == .transfer ? NumiLocalized.string( "addRecordFlow.action.saveTransfer") : NumiLocalized.string( "addRecordFlow.action.saveRecord")) {
-                    if save() {
-                        onDone()
-                    }
-                }
-                .disabled(!canSubmit)
-                .accessibilityIdentifier("action.keyboardSubmitRecord")
-            }
-        }
-    }
-
-    private var categorySummaryCard: some View {
-        HStack(spacing: NumiSpacing.s3) {
-            CategoryIconView(iconName: categoryIconName, size: 38)
-                .foregroundStyle(NumiColor.accentDeep)
-                .numiCard()
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(categoryTitle)
-                    .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.textPrimary)
-                if let reviewMessage {
-                    Label(reviewMessage, picnicSymbol: "sparkles")
-                        .font(NumiFont.footnote)
-                        .foregroundStyle(NumiColor.accentDeep)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("aiRecord.reviewNotice")
-                } else {
-                    Text(summarySubtitle)
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textTertiary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, NumiSpacing.s4)
-        .padding(.vertical, NumiSpacing.s2)
-        .numiCard()
-    }
-
-    private var amountCard: some View {
-        VStack(spacing: NumiSpacing.s2) {
-            amountHeader
-            inlineMetaBar
-            NumiAmountKeypad(
-                state: $inputState,
-                dateShortcutTitle: currentDateShortcutTitle,
-                dateShortcutAccessibilityKey: currentDateShortcutAccessibilityKey,
-                dateAccessorySystemImage: "calendar.badge.clock",
-                onDateShortcut: presentDatePicker
-            )
-            HStack(spacing: NumiSpacing.s2) {
-                Button {
-                    if save() {
-                        onAddAnother()
-                    }
-                } label: {
-                    Text(NumiLocalized.string("addRecordFlow.action.saveAndAddAnother"))
-                }
-                .buttonStyle(NumiActionStyle(primary: false, icon: "again"))
-                .disabled(!canSubmit)
-                .opacity(isNoteFocused ? 0.001 : 1)
-                .allowsHitTesting(!isNoteFocused)
-                .accessibilityIdentifier("action.saveAndAddAnother")
-                .accessibilityValue("style.dateAccent")
-
-                Button {
-                    if save() {
-                        onDone()
-                    }
-                } label: {
-                    Text(NumiLocalized.string(draft.type == .transfer ? "addRecordFlow.action.saveTransfer" : "addRecordFlow.action.saveRecord"))
-                }
-                .buttonStyle(NumiActionStyle(icon: "flower"))
-                .disabled(!canSubmit)
-                .opacity(isNoteFocused ? 0.001 : 1)
-                .allowsHitTesting(!isNoteFocused)
-                .accessibilityIdentifier("action.submitRecord")
-                .accessibilityValue("style.accent")
-            }
-        }
-        .padding(.horizontal, NumiSpacing.s4)
-        .padding(.top, NumiSpacing.s2)
-        .padding(.bottom, NumiSpacing.s3)
-        .numiCard()
-    }
-
-    private var amountHeader: some View {
-        HStack(alignment: .firstTextBaseline, spacing: NumiSpacing.s3) {
-            Text(NumiLocalized.string("record.amount"))
-                .font(NumiFont.bodySmall)
-                .foregroundStyle(NumiColor.textTertiary)
-            Spacer(minLength: NumiSpacing.s2)
-            Menu {
-                ForEach(currencyOptions) { option in
-                    Button {
-                        selectedCurrencyCode = option.code
-                    } label: {
-                        Label("\(option.symbol) \(option.code)", picnicSymbol: selectedCurrencyCode == option.code ? "checkmark.circle.fill" : "circle")
-                    }
-                    .accessibilityIdentifier("currency.\(option.code)")
-                }
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(isReview ? selectedCurrencyCode : selectedCurrencySymbol)
-                        .font(NumiFont.rounded(size: 24, weight: .semibold))
-                        .foregroundStyle(NumiColor.textSecondary)
-                    Text(inputState.expression)
-                        .font(NumiFont.amountLarge)
-                        .foregroundStyle(NumiColor.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(inputState.expression.count > 10 ? 0.38 : 0.58)
-                    NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                        .foregroundStyle(NumiColor.textTertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(NumiPressStyle())
-            .accessibilityIdentifier("picker.inlineRecordCurrency")
-        }
-    }
-
-    private var inlineMetaBar: some View {
-        let layout = isReview
-            ? AnyLayout(VStackLayout(spacing: NumiSpacing.s2))
-            : AnyLayout(HStackLayout(spacing: NumiSpacing.s2))
-        return VStack(spacing: NumiSpacing.s2) {
-            if draft.type == .transfer {
-                layout {
-                    inlineAccountMenu(
-                        title: NumiLocalized.string( "record.transfer.from"),
-                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
-                        accessibilityIdentifier: "picker.transferSourceAccount",
-                        accounts: visibleAccounts,
-                        selectedID: $selectedAccountID
-                    )
-                    inlineAccountMenu(
-                        title: NumiLocalized.string( "record.transfer.to"),
-                        selectedName: selectedTargetAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
-                        accessibilityIdentifier: "picker.transferTargetAccount",
-                        accounts: targetAccounts,
-                        selectedID: $selectedTargetAccountID
-                    )
-                }
-            } else {
-                layout {
-                    inlineAccountMenu(
-                        title: NumiLocalized.string( "record.account"),
-                        selectedName: selectedAccount?.localizedDisplayName ?? NumiLocalized.string(isReview ? "ai.review.choose" : "empty.no.selection"),
-                        accessibilityIdentifier: "picker.inlineRecordAccount",
-                        accounts: visibleAccounts,
-                        selectedID: $selectedAccountID
-                    )
-                    inlineNoteField
-                }
-            }
-
-            if visibleAccounts.isEmpty {
-                Label(NumiLocalized.string("record.account.currency.unavailable"), picnicSymbol: "exclamationmark.circle.fill")
-                    .font(NumiFont.footnote)
-                    .foregroundStyle(NumiColor.negativeText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, NumiSpacing.s2)
-                    .accessibilityIdentifier("record.accountCurrencyUnavailable")
-            }
-        }
-    }
-
-    private var inlineNoteField: some View {
-        HStack(spacing: NumiSpacing.s2) {
-            NumiSymbol(systemName: "note.text", size: 22)
-                .foregroundStyle(NumiColor.textTertiary)
-            TextField(NumiLocalized.string("record.note"), text: $note)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .focused($isNoteFocused)
-                .accessibilityIdentifier("input.inlineRecordNote")
-            if !note.isEmpty {
-                NumiClearFieldButton(text: $note)
-                    .accessibilityIdentifier("action.clearInlineRecordNote")
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .numiField(active: isNoteFocused)
-    }
-
-    private var selectedCategory: NumiCore.Category? {
-        categories.first { $0.id == draft.categoryID }
-    }
-
-    private var visibleAccounts: [Account] {
-        TransactionAccountCurrencyPolicy.compatibleAccounts(accounts, currencyCode: selectedCurrencyCode)
-            .filter { !$0.isHidden }
-    }
-
-    private var targetAccounts: [Account] {
-        visibleAccounts.filter { $0.id != selectedAccountID }
-    }
-
-    private var selectedAccount: Account? {
-        visibleAccounts.first { $0.id == selectedAccountID } ?? (isReview ? nil : visibleAccounts.first)
-    }
-
-    private var selectedTargetAccount: Account? {
-        targetAccounts.first { $0.id == selectedTargetAccountID } ?? (isReview ? nil : targetAccounts.first)
-    }
-
-    private var categoryTitle: String {
-        draft.type == .transfer ? NumiLocalized.string( "record.transfer.title") : (selectedCategory?.localizedDisplayName ?? NumiLocalized.string( "empty.no.category"))
-    }
-
-    private var categoryIconName: String {
-        draft.type == .transfer ? "arrow.left.arrow.right.circle.fill" : (selectedCategory?.icon ?? "tag.fill")
-    }
-
-    private var summarySubtitle: String {
-        draft.type == .transfer ? NumiLocalized.string( "addRecordFlow.transfer.subtitle") : NumiLocalized.string( "addRecordFlow.record.subtitle")
-    }
-
-    private var selectedCurrencySymbol: String {
-        currencyOptions.first { $0.code == selectedCurrencyCode }?.symbol ?? selectedCurrencyCode
-    }
-
-    private var currentDateShortcutTitle: String {
-        NumiDatePickerRow.displayText(for: selectedDate, includesTime: false)
-    }
-
-    private var currentDateShortcutAccessibilityKey: String {
-        if Calendar.current.isDateInToday(selectedDate) {
-            return "today"
-        }
-        if Calendar.current.isDateInYesterday(selectedDate) {
-            return "yesterday"
-        }
-        if let dayBeforeYesterday = Calendar.current.date(byAdding: .day, value: -2, to: Date()),
-           Calendar.current.isDate(selectedDate, inSameDayAs: dayBeforeYesterday) {
-            return "dayBeforeYesterday"
-        }
-        return "custom"
-    }
-
-    private var canSubmit: Bool {
-        guard let money = try? inputState.money(), money.minorUnits > 0 else { return false }
-        if draft.type == .transfer {
-            return selectedAccount?.id != nil && selectedTargetAccount?.id != nil && selectedAccount?.id != selectedTargetAccount?.id
-        }
-        if draft.categoryID != nil {
-            guard let category = selectedCategory, !category.isHidden,
-                  category.kind == (draft.type == .expense ? .expense : .income) else { return false }
-        }
-        return selectedAccount?.id != nil
-    }
-
-    private func ensureSelectedAccounts() {
-        if !visibleAccounts.contains(where: { $0.id == selectedAccountID }) {
-            selectedAccountID = isReview ? nil : visibleAccounts.first?.id
-        }
-        guard draft.type == .transfer else {
-            selectedTargetAccountID = nil
-            return
-        }
-        if !targetAccounts.contains(where: { $0.id == selectedTargetAccountID }) {
-            selectedTargetAccountID = isReview ? nil : targetAccounts.first?.id
-        }
-    }
-
-    @discardableResult
-    private func save() -> Bool {
-        isNoteFocused = false
-        guard let money = try? inputState.money(), canSubmit else { return false }
-        if draft.type == .transfer, selectedAccount?.id == selectedTargetAccount?.id {
-            return false
-        }
-        return onSave(
-            draft.type,
-            money,
-            selectedCategory,
-            selectedAccount,
-            selectedTargetAccount,
-            selectedDate,
-            note.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-    }
-
-    private var datePickerSheet: some View {
-        NumiBottomSheet(
-            title: NumiLocalized.string( "addRecordFlow.datePicker.title"),
-            contentMode: .fit,
-            accessibilityPrefix: "sheet.datePicker",
-            dismissAccessibilitySuffix: "cancel",
-            confirmAccessibilitySuffix: "confirm",
-            dismissTitle: NumiLocalized.string( "common.cancel"),
-            confirmTitle: NumiLocalized.string( "common.done"),
-            onDismiss: {
-                isDatePickerPresented = false
-            },
-            onConfirm: {
-                selectedDate = pendingDate
-                isDatePickerPresented = false
-            }
-        ) {
-            NumiRecordCalendar(date: $pendingDate)
-        }
-    }
-
-    private func presentDatePicker() {
-        isNoteFocused = false
-        pendingDate = selectedDate
-        isDatePickerPresented = true
-    }
-
-    private func inlineAccountMenu(
-        title: String,
-        selectedName: String,
-        accessibilityIdentifier: String,
-        accounts: [Account],
-        selectedID: Binding<UUID?>
-    ) -> some View {
-        Menu {
-            ForEach(accounts) { account in
-                Button {
-                    selectedID.wrappedValue = account.id
-                } label: {
-                    Label(account.localizedDisplayName, picnicSymbol: account.type.picnicSymbol)
-                }
-                .accessibilityIdentifier("account.\(account.id.uuidString)")
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(NumiFont.bodySmall)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .foregroundStyle(NumiColor.textSecondary)
-                Spacer(minLength: 8)
-                Text(selectedName)
-                    .font(NumiFont.bodyStrong)
-                    .foregroundStyle(NumiColor.textPrimary)
-                    .lineLimit(1)
-                NumiSymbol(systemName: "chevron.up.chevron.down", size: 15)
-                    .foregroundStyle(NumiColor.textTertiary)
-            }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 42)
-            .background(NumiPaper())
-        }
-        .buttonStyle(NumiPressStyle())
-        .accessibilityIdentifier(accessibilityIdentifier)
-        .accessibilityValue(isReview ? selectedName : "style.neutral")
     }
 }
