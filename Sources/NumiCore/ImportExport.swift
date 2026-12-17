@@ -37,6 +37,16 @@ extension BookkeepingSnapshot {
         }
         try checkIDs(categories)
         try checkIDs(transactions)
+        let splitRows = transactions.filter { $0.splitID != nil }
+        for group in Dictionary(grouping: splitRows, by: \.splitID).values {
+            guard let first = group.first, group.count >= 2,
+                  group.contains(where: { $0.reimbursementID == nil }),
+                  group.allSatisfy({ $0.ledgerID == first.ledgerID && $0.type == .expense &&
+                      $0.amount.currencyCode == first.amount.currencyCode && $0.amount.minorUnits > 0 &&
+                      ($0.reimbursementID == nil || $0.reimbursementID == $0.id) }),
+                  (try? group.reduce(Money.zero(currencyCode: first.amount.currencyCode)) { try $0.adding($1.amount) }) != nil
+            else { throw SnapshotImportValidationError.invalidBackupPreferences }
+        }
         try checkIDs(budgetSettings)
         try checkIDs(subscriptions)
         if let rules = recurringRules {

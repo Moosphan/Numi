@@ -441,6 +441,15 @@ struct RootShellView: View {
                 currencyOptions: currencyOptions,
                 ledgerID: currentLedger?.id,
                 receiptLedger: currentLedger, sharedReceipt: sharedReceipt,
+                onSplit: { split in
+                    guard let row = split.rows.first, row.ledgerID == currentLedger?.id else {
+                        throw SwiftDataBookkeepingStoreError.ledgerNotFound
+                    }
+                    justSaved = try store.createSplit(split)
+                    savedMoment = .saved
+                    if row.occurredAt < calendar.startOfDay(for: Date()) { growth.send(.backdated) }
+                    alignHomeAnchorDate(to: row.occurredAt)
+                },
                 openTemplates: openTemplates,
                 historyRevision: store.changeRevision,
                 loadHistory: { [ledgerID = currentLedger?.id] in
@@ -732,8 +741,10 @@ struct RootShellView: View {
                         undoableSave = nil
                         try store.softDeleteTransaction(id: transaction.id)
                         lastDeletedTransactionID = transaction.id
+                        return true
                     } catch {
-                        initializationError = error.localizedDescription
+                        showToast(NumiLocalized.string("split.blocked"), isError: true)
+                        return false
                     }
                 },
                 onUndoDelete: {
@@ -2262,7 +2273,7 @@ private struct RecordPanel: View {
             }
         }
         .animation(NumiMotion.panel(reduce: reduceMotion), value: editor)
-        .presentationDetents(editor || typeSize.isAccessibilitySize ? [.large] : [.height(compactHeight), .large])
+        .presentationDetents(editor || typeSize.isAccessibilitySize || record.splitID != nil ? [.large] : [.height(compactHeight), .large])
         .presentationDragIndicator(.visible)
     }
 }

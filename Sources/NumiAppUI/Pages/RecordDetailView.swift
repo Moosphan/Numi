@@ -59,8 +59,12 @@ public struct RecordDetailView: View {
                     if let planReceipt { PlanReceiptLink(receipt: planReceipt) }
                     detailRows
                     if transaction.type == .expense, let onCollection {
+                        if let group = transaction.splitID {
+                            SplitBreakdown(rows: collectionRecords.filter { $0.splitID == group },
+                                           accounts: accounts, categories: categories)
+                        }
                         MerchantEntry(record: transaction, records: collectionRecords, categories: categories)
-                        CollectionCard(record: transaction, records: collectionRecords, update: onCollection)
+                        CollectionCard(record: transaction, records: collectionRecords, accounts: accounts, update: onCollection)
                     }
                 }
                 .numiCard()
@@ -74,16 +78,18 @@ public struct RecordDetailView: View {
                     Button(NumiLocalized.string("common.close"), action: onClose)
                         .accessibilityIdentifier("action.closeRecordDetail")
                 }
-                ToolbarItem {
-                    Button(action: onEdit) {
-                        HStack(spacing: 5) {
-                            NumiSymbol(systemName: "pencil", size: 19)
-                            Text(NumiLocalized.string("common.edit"))
+                if transaction.splitID == nil {
+                    ToolbarItem {
+                        Button(action: onEdit) {
+                            HStack(spacing: 5) {
+                                NumiSymbol(systemName: "pencil", size: 19)
+                                Text(NumiLocalized.string("common.edit"))
+                            }
+                            .font(NumiFont.body)
                         }
-                        .font(NumiFont.body)
+                        .buttonStyle(NumiPressStyle())
+                        .accessibilityIdentifier("action.editRecord")
                     }
-                    .buttonStyle(NumiPressStyle())
-                    .accessibilityIdentifier("action.editRecord")
                 }
             }
             #if os(iOS)
@@ -106,7 +112,7 @@ public struct RecordDetailView: View {
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(NumiColor.textPrimary)
                     if transaction.type != .transfer {
-                        Text(NumiLocalized.string("record." + transaction.type.rawValue))
+                        Text(NumiLocalized.string(transaction.splitID != nil && transaction.reimbursementID != nil ? "split.advance" : "record." + transaction.type.rawValue))
                             .font(NumiFont.footnote)
                             .foregroundStyle(NumiColor.textPrimary)
                             .padding(.horizontal, 8).padding(.vertical, 3)

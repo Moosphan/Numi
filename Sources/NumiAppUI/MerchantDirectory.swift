@@ -47,9 +47,10 @@ struct MerchantReport {
         var net: Money?
         var expenses: [NumiCore.Transaction] = []
         var receipts: [NumiCore.Transaction] = []
+        var purchases: Int { Set(expenses.map { $0.splitID ?? $0.id }).count }
         var average: Money? {
             guard let net, !expenses.isEmpty else { return nil }
-            let n = Int64(expenses.count)
+            let n = Int64(purchases)
             return Money(minorUnits: net.minorUnits / n + (net.minorUnits % n >= (n + 1) / 2 ? 1 : 0),
                          currencyCode: currency)
         }

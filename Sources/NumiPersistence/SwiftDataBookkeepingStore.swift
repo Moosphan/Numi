@@ -74,6 +74,7 @@ final class AccountEntity {
 @Model
 final class TransactionEntity {
     var walletCredit: UUID?
+    var splitID: UUID?
     var walletDebit: UUID?
     var matchedPlan: UUID?
     var planDueDate: Date?
@@ -870,11 +871,20 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         let state = CollectionState(expense: expense.domainModel, records: visibleTransactions(for: expense.ledgerID))
         switch action {
         case .start(let kind):
-            guard state.kind == nil else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+            guard state.kind == nil, expense.splitID == nil || kind == .refund else { throw SwiftDataBookkeepingStoreError.invalidCollection }
             expense.pendingRefund = kind == .refund
             expense.reimbursementID = kind == .reimbursement ? expense.id : nil
+        case .receive(let source, let amount):
+            guard expense.splitID != nil, let key = expense.reimbursementID, amount.minorUnits > 0,
+                  amount.currencyCode == state.remaining.currencyCode, amount.minorUnits <= state.remaining.minorUnits,
+                  let account = fetchAccountEntity(id: source), !account.isHidden else {
+                throw SwiftDataBookkeepingStoreError.invalidCollection
+            }
+            _ = try createTransaction(type: .income, amount: amount, categoryID: nil, accountID: source,
+                                      ledgerID: expense.ledgerID, note: NumiLocalized.string("split.repaid"), reimbursementID: key)
+            return
         case .clear:
-            guard state.linked.isEmpty else { throw SwiftDataBookkeepingStoreError.invalidCollection }
+            guard state.linked.isEmpty, expense.splitID == nil || expense.reimbursementID == nil else { throw SwiftDataBookkeepingStoreError.invalidCollection }
             expense.pendingRefund = nil
             expense.reimbursementID = nil
         case .link(let id):
@@ -1231,6 +1241,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             )
             entity.matchedPlan = tx.matchedPlan
             entity.planDueDate = tx.planDueDate
+            entity.splitID = tx.splitID
             entity.walletDebit = tx.walletDebit
             entity.walletCredit = tx.walletCredit
             entity.pendingRefund = tx.pendingRefund
@@ -1415,6 +1426,73 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return transaction.domainModel
     }
 
+    @discardableResult
+    public func createSplit(_ split: SplitExpense) throws -> Transaction {
+        guard let first = split.rows.first, let group = first.splitID,
+              let ledger = fetchLedgerEntity(id: first.ledgerID), ledger.currencyCode == split.total.currencyCode else {
+            throw SwiftDataBookkeepingStoreError.invalidCollection
+        }
+        let query = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.splitID == group })
+        guard try context.fetchCount(query) == 0 else { throw SwiftDataBookkeepingStoreError.duplicateTransaction }
+        for row in split.rows {
+            guard let categoryID = row.categoryID,
+                  let category = fetchCategoryEntity(id: categoryID), !category.isHidden,
+                  category.kindRawValue == CategoryKind.expense.rawValue else {
+                throw SwiftDataBookkeepingStoreError.invalidCategory
+            }
+        }
+        let balances = try splitBalances(split.rows, reversing: false, requireVisible: true)
+        do {
+            for row in split.rows { insertTransaction(row) }
+            for (account, amount) in balances { account.balanceMinorUnits = amount.minorUnits }
+            try save()
+        } catch { context.rollback(); throw error }
+        changeRevision += 1
+        return first
+    }
+
+    /// Finish all arithmetic before changing any managed object, including repeated debits to one account.
+    private func splitBalances(_ rows: [Transaction], reversing: Bool, requireVisible: Bool = false) throws -> [(AccountEntity, Money)] {
+        var changes = [UUID: (AccountEntity, Money)]()
+        for row in rows {
+            guard row.type == .expense, row.amount.minorUnits > 0, let id = row.accountID else {
+                throw SwiftDataBookkeepingStoreError.invalidCollection
+            }
+            let lookup = FetchDescriptor<AccountEntity>(predicate: #Predicate { $0.id == id })
+            guard let account = try changes[id]?.0 ?? context.fetch(lookup).first else {
+                // Like ordinary undo, leave a permanently removed account absent.
+                if requireVisible { throw SwiftDataBookkeepingStoreError.accountNotFound }
+                continue
+            }
+            if requireVisible && account.isHidden { throw SwiftDataBookkeepingStoreError.accountNotFound }
+            let current = changes[id]?.1 ?? account.domainModel.balance
+            let updated = try reversing ? current.adding(row.amount) : current.subtracting(row.amount)
+            changes[id] = (account, updated)
+        }
+        return Array(changes.values)
+    }
+
+    private func insertTransaction(_ transaction: Transaction) {
+        let entity = TransactionEntity(
+            id: transaction.id,
+            type: transaction.type,
+            amount: transaction.amount,
+            occurredAt: transaction.occurredAt,
+            categoryID: transaction.categoryID,
+            accountID: transaction.accountID,
+            targetAccountID: transaction.targetAccountID,
+            ledgerID: transaction.ledgerID,
+            note: transaction.note,
+            reimbursementID: transaction.reimbursementID,
+            refundOfTransactionID: transaction.refundOfTransactionID,
+            convertedAmountAtRecord: transaction.convertedAmountAtRecord,
+            isSoftDeleted: false
+        )
+        entity.splitID = transaction.splitID
+        entity.refundCategoryID = transaction.refundCategoryID
+        context.insert(entity)
+    }
+
     public func appendTransactions(_ transactions: [Transaction]) throws {
         try applyStatement(StatementBatch(transactions: transactions))
     }
@@ -1473,23 +1551,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             else { original.walletDebit = match.incoming.id }
         }
         for transaction in transactions {
-            let entity = TransactionEntity(
-                id: transaction.id,
-                type: transaction.type,
-                amount: transaction.amount,
-                occurredAt: transaction.occurredAt,
-                categoryID: transaction.categoryID,
-                accountID: transaction.accountID,
-                targetAccountID: transaction.targetAccountID,
-                ledgerID: transaction.ledgerID,
-                note: transaction.note,
-                reimbursementID: transaction.reimbursementID,
-                refundOfTransactionID: transaction.refundOfTransactionID,
-                convertedAmountAtRecord: transaction.convertedAmountAtRecord,
-                isSoftDeleted: false
-            )
-            entity.refundCategoryID = transaction.refundCategoryID
-            context.insert(entity)
+            insertTransaction(transaction)
             if let accountID = transaction.accountID {
                 try applyBalanceEffect(
                     type: transaction.type,
@@ -1534,7 +1596,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         if type != oldDomain.type, try oldDomain.matchedPlan != nil || linkedPeriod(for: id) != nil {
             throw SwiftDataBookkeepingStoreError.invalidCategory
         }
-        if oldDomain.reimbursementID != nil || oldDomain.refundOfTransactionID != nil || oldDomain.pendingRefund == true {
+        if oldDomain.splitID != nil || oldDomain.reimbursementID != nil || oldDomain.refundOfTransactionID != nil || oldDomain.pendingRefund == true {
             guard oldDomain.type == type, oldDomain.amount == amount else { throw SwiftDataBookkeepingStoreError.invalidCollection }
         }
         let updatedDomain = Transaction(
@@ -1711,8 +1773,35 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return try context.fetch(query).first
     }
 
+    private func setSplitDeleted(_ group: UUID, ledger: UUID, deleted: Bool) throws {
+        let request = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.splitID == group })
+        let members = try context.fetch(request)
+        guard members.count >= 2, members.allSatisfy({ $0.ledgerID == ledger && $0.isSoftDeleted != deleted }) else {
+            throw SwiftDataBookkeepingStoreError.invalidCollection
+        }
+        if deleted {
+            let query = FetchDescriptor<TransactionEntity>(predicate: #Predicate {
+                !$0.isSoftDeleted && $0.ledgerID == ledger && ($0.reimbursementID != nil || $0.refundOfTransactionID != nil)
+            })
+            let ids = Set(members.map(\.id))
+            for row in try context.fetch(query) where row.typeRawValue == TransactionType.income.rawValue {
+                if row.reimbursementID.map(ids.contains) == true || row.refundOfTransactionID.map(ids.contains) == true {
+                    throw SwiftDataBookkeepingStoreError.invalidCollection
+                }
+            }
+        }
+        let balances = try splitBalances(members.map(\.domainModel), reversing: deleted)
+        do {
+            for (account, amount) in balances { account.balanceMinorUnits = amount.minorUnits }
+            for member in members { member.isSoftDeleted = deleted }
+            try save()
+        } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
     public func softDeleteTransaction(id: UUID) throws {
         guard let transaction = fetchTransactionEntity(id: id), !transaction.isSoftDeleted else { return }
+        if let group = transaction.splitID { return try setSplitDeleted(group, ledger: transaction.ledgerID, deleted: true) }
         if transaction.domainModel.type == .expense && (transaction.pendingRefund == true || transaction.reimbursementID != nil) {
             let state = CollectionState(expense: transaction.domainModel, records: visibleTransactions(for: transaction.ledgerID))
             guard state.linked.isEmpty else { throw SwiftDataBookkeepingStoreError.invalidCollection }
@@ -1732,6 +1821,15 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     public func restoreTransaction(id: UUID) throws {
         guard let transaction = fetchTransactionEntity(id: id), transaction.isSoftDeleted else { return }
+        if let group = transaction.splitID { return try setSplitDeleted(group, ledger: transaction.ledgerID, deleted: false) }
+        if let originalID = transaction.reimbursementID ?? transaction.refundOfTransactionID,
+           transaction.domainModel.type == .income, let original = fetchTransactionEntity(id: originalID), original.splitID != nil {
+            let state = CollectionState(expense: original.domainModel, records: visibleTransactions(for: original.ledgerID))
+            guard !original.isSoftDeleted, state.remaining.minorUnits >= transaction.amountMinorUnits,
+                  state.kind == (transaction.reimbursementID == nil ? .refund : .reimbursement) else {
+                throw SwiftDataBookkeepingStoreError.invalidCollection
+            }
+        }
         if let periodID = transaction.deletedPeriodID {
             guard let period = fetchInstallmentPeriodEntities().first(where: { $0.id == periodID }),
                   !period.isPaid, !period.isSkipped, period.transactionID == nil else {
@@ -2197,6 +2295,7 @@ private extension TransactionEntity {
         )
         result.matchedPlan = matchedPlan
         result.planDueDate = planDueDate
+        result.splitID = splitID
         result.walletDebit = walletDebit
         result.walletCredit = walletCredit
         result.pendingRefund = pendingRefund

@@ -608,7 +608,7 @@ struct AccountDetailView: View {
     let reconcile: (Money, String) -> Void
 
     private var expenseTotal: Money {
-        let filtered = transactions.filter { $0.type == .expense }
+        let filtered = transactions.filter { $0.type == .expense && $0.reimbursementID == nil }
         guard let first = filtered.first else { return .zero(currencyCode: account.balance.currencyCode) }
         return filtered.dropFirst().reduce(first.amount) { partial, tx in
             (try? partial.adding(tx.amount)) ?? partial
@@ -616,7 +616,7 @@ struct AccountDetailView: View {
     }
 
     private var incomeTotal: Money {
-        let filtered = transactions.filter { $0.type == .income }
+        let filtered = transactions.filter { $0.type == .income && $0.reimbursementID == nil }
         guard let first = filtered.first else { return .zero(currencyCode: account.balance.currencyCode) }
         return filtered.dropFirst().reduce(first.amount) { partial, tx in
             (try? partial.adding(tx.amount)) ?? partial

@@ -553,6 +553,76 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab.insights"].isSelected)
     }
 
+    func testSplitMultiAccountUndo() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
+        tapAddRecord(in: app)
+        let open = app.buttons["split.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        open.tap()
+        let total = app.textFields["split.total"]
+        XCTAssertTrue(total.waitForExistence(timeout: 6))
+        total.tap()
+        total.typeText("60")
+        app.buttons["split.equal"].tap()
+        let other = app.buttons["split.1.account"]
+        if !other.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        other.tap()
+        app.buttons["银行卡"].firstMatch.tap()
+        app.buttons["split.1.category"].tap()
+        app.buttons["交通"].firstMatch.tap()
+        XCTAssertEqual(other.value as? String, "银行卡")
+        XCTAssertEqual(app.buttons["split.1.category"].value as? String, "交通")
+        saveScreenshot(named: "split-accounts")
+        app.buttons["split.save"].tap()
+        let undo = app.buttons["action.undoSave"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥60.00")
+        undo.tap()
+        XCTAssertFalse(recordElement("交通", in: app).waitForExistence(timeout: 2))
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥0.00")
+    }
+
+    func testSplitExpenseAndCollect() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
+        tapAddRecord(in: app)
+        let open = app.buttons["split.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        saveScreenshot(named: "split-entry")
+        open.tap()
+        let total = app.textFields["split.total"]
+        XCTAssertTrue(total.waitForExistence(timeout: 6))
+        total.tap()
+        total.typeText("99.99")
+        app.buttons["split.equal"].tap()
+        let advance = app.buttons["split.1.true"]
+        if !advance.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        advance.tap()
+        let last = app.staticTexts["split.remainder"]
+        XCTAssertTrue(last.waitForExistence(timeout: 6))
+        XCTAssertTrue(last.label.contains("49.99"), last.label)
+        saveScreenshot(named: "split-form")
+        app.buttons["split.save"].tap()
+        XCTAssertTrue(app.buttons["action.undoSave"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥50.00")
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "替人垫付")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let receive = app.buttons["split.receive"]
+        XCTAssertTrue(receive.waitForExistence(timeout: 6))
+        if !receive.isHittable { app.scrollViews["page.recordDetail"].swipeUp() }
+        saveScreenshot(named: "split-detail")
+        receive.tap()
+        let amount = app.textFields["split.receive.amount"]
+        amount.tap()
+        amount.typeText("20")
+        app.buttons["split.receive.confirm"].tap()
+        let balance = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "29.99")).firstMatch
+        XCTAssertTrue(balance.waitForExistence(timeout: 6))
+        saveScreenshot(named: "split-collected")
+        app.buttons["action.closeRecordDetail"].tap()
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥50.00")
+    }
+
     func testRepeatAndUndoQuickExpense() {
         let app = launchApp()
         addFoodExpense(in: app)

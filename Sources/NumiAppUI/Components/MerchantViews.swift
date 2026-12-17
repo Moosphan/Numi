@@ -128,7 +128,7 @@ struct MerchantLibrary: View {
                             PlanSymbolBadge(iconName: "tag.fill", logo: MerchantStorage.logo(item.name, rule: item.rule))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.name).font(NumiFont.bodyStrong).lineLimit(2)
-                                Text(NumiLocalized.string("flow.items", item.expenses.count) + " · " + item.currency)
+                                Text(NumiLocalized.string("flow.items", item.purchases) + " · " + item.currency)
                                     .font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
                             }
                             Spacer()
@@ -165,7 +165,7 @@ private struct MerchantDetail: View {
                 NumiFormGroup {
                     NumiValueRow(title: NumiLocalized.string("merchant.net")) { Text(item.net.map { privacy.display($0) } ?? "—") }
                     NumiValueRow(title: NumiLocalized.string("merchant.average")) { Text(item.average.map { privacy.display($0) } ?? "—") }
-                    NumiValueRow(title: NumiLocalized.string("merchant.times")) { Text(String(item.expenses.count)) }
+                    NumiValueRow(title: NumiLocalized.string("merchant.times")) { Text(String(item.purchases)) }
                 }
                 ForEach((item.expenses + item.receipts).sorted { $0.occurredAt > $1.occurredAt }) { tx in
                     NumiRecordRow(transaction: tx, categoryName: NumiLocalized.string(tx.isRefundReceipt ? "merchant.return" : "record.expense"),

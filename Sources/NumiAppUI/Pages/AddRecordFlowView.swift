@@ -13,6 +13,9 @@ public struct AddRecordFlowView: View {
     private let ledgerID: UUID?
     private let receiptLedger: Ledger?
     private let sharedReceipt: ReceiptCapture?
+    private let onSplit: ((SplitExpense) throws -> Void)?
+    @State private var splitting = false
+    @State private var splitSaved = false
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
     @State private var scanFailed = false
@@ -53,6 +56,7 @@ public struct AddRecordFlowView: View {
         ledgerID: UUID? = nil,
         receiptLedger: Ledger? = nil,
         sharedReceipt: ReceiptCapture? = nil,
+        onSplit: ((SplitExpense) throws -> Void)? = nil,
         openTemplates: Bool = false,
         historyRevision: Int = 0,
         loadHistory: (() async throws -> [NumiCore.Transaction])? = nil,
@@ -71,6 +75,7 @@ public struct AddRecordFlowView: View {
         self.ledgerID = ledgerID
         self.receiptLedger = receiptLedger
         self.sharedReceipt = sharedReceipt
+        self.onSplit = onSplit
         self.historyRevision = historyRevision
         self.reviewMessage = reviewMessage
         self.onAIQuickRecord = onAIQuickRecord
@@ -139,6 +144,15 @@ public struct AddRecordFlowView: View {
             .animation(NumiMotion.feedback(reduce: reduceMotion), value: selectedDraft != nil)
         }
         .interactiveDismissDisabled(selectedDraft != nil)
+        .numiSheet(isPresented: $splitting, onDismiss: { if splitSaved { dismiss() } }) {
+            if let onSplit, let ledger = receiptLedger {
+                SplitExpenseView(ledger: ledger, categories: categories.filter { !$0.isHidden && $0.kind == .expense },
+                                 accounts: accounts.filter { !$0.isHidden && $0.balance.currencyCode == ledger.currencyCode }) {
+                    try onSplit($0)
+                    splitSaved = true
+                }
+            }
+        }
         #if os(iOS)
         .task(id: photo) {
             guard let photo else { return }
@@ -229,17 +243,21 @@ public struct AddRecordFlowView: View {
                     shortcuts
                     #if os(iOS)
                     if selectedType == .expense && receiptLedger != nil {
-                        PhotosPicker(selection: $photo, matching: .images) {
-                            HStack(spacing: 8) {
-                                if scanning { ProgressView() } else { PicnicIcon(name: "receipt", size: 26) }
-                                Text(NumiLocalized.string(scanning ? "scan.working" : "scan.photo")).font(NumiFont.bodyStrong)
-                                Spacer()
-                                NumiSymbol(systemName: "chevron.right", size: 15)
+                        HStack(spacing: NumiSpacing.s2) {
+                            PhotosPicker(selection: $photo, matching: .images) {
+                                quickAction(scanning ? "scan.working" : "split.scan", icon: "receipt",
+                                            color: NumiColor.iconBackground, busy: scanning)
                             }
-                            .padding(.horizontal, 14).frame(minHeight: 48)
-                            .background(NumiPaper(fill: NumiColor.iconBackground, radius: 16))
+                            .accessibilityLabel(NumiLocalized.string("scan.photo"))
+                            .accessibilityIdentifier("scan.photo")
+                            if onSplit != nil {
+                                Button { searching = false; splitting = true } label: {
+                                    quickAction("split.open", icon: "card", color: NumiColor.iconBackground)
+                                }.accessibilityIdentifier("split.open")
+                            }
                         }
-                        .buttonStyle(NumiPressStyle()).disabled(scanning).accessibilityIdentifier("scan.photo")
+                        .disabled(scanning)
+                        .buttonStyle(NumiPressStyle())
                     }
                     #endif
                 }
@@ -389,6 +407,19 @@ public struct AddRecordFlowView: View {
         .accessibilityIdentifier("category.transfer")
     }
 
+    private func quickAction(_ title: String, icon: String, color: Color, busy: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if busy { ProgressView() } else { PicnicIcon(name: icon, size: 22) }
+            Text(NumiLocalized.string(title)).font(NumiFont.bodySmall.weight(.semibold))
+                .minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .foregroundStyle(NumiColor.textPrimary)
+        .background(NumiPaper(fill: color, radius: 16))
+        .contentShape(Rectangle())
+    }
+
     private var shortcuts: some View {
         HStack(spacing: NumiSpacing.s2) {
             if onAIQuickRecord != nil && showAI {
@@ -396,10 +427,7 @@ public struct AddRecordFlowView: View {
                     searching = false
                     isAIQuickRecordComposerPresented = true
                 } label: {
-                    HStack { PicnicIcon(name: "sticker21", size: 22); Text(NumiLocalized.string("ai.quickRecord.title")) }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(NumiPaper(fill: NumiColor.sky, radius: 16))
-                        .contentShape(Rectangle())
+                    quickAction("ai.quickRecord.title", icon: "sticker21", color: NumiColor.sky)
                 }
                 .accessibilityHint(NumiLocalized.string("ai.quickRecord.entry.detail"))
                 .accessibilityIdentifier("action.aiQuickRecord")
@@ -408,10 +436,7 @@ public struct AddRecordFlowView: View {
                 searching = false
                 showingTemplates = true
             } label: {
-                HStack { PicnicIcon(name: "sticker28", size: 22); Text(NumiLocalized.string("record.templates.title")) }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(NumiPaper(fill: NumiColor.controlFill, radius: 16))
-                    .contentShape(Rectangle())
+                quickAction("record.templates.title", icon: "sticker28", color: NumiColor.controlFill)
             }
             .accessibilityIdentifier("action.recordTemplates")
         }

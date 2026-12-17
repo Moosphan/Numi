@@ -43,7 +43,8 @@ public struct NumiRecordRow: View {
         let amount = amountText
         let hasNote = style == .batch && !transaction.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let title = hasNote ? transaction.note : categoryName
-        let secondaryText = self.secondaryText
+        let marker = transaction.splitID == nil ? nil : NumiLocalized.string(transaction.reimbursementID == nil ? "split.short" : "split.advance")
+        let secondaryText: String? = [marker, self.secondaryText].compactMap { $0 }.joined(separator: " · ")
         let stacked = typeSize.isAccessibilitySize || amount.count > 16
         let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))

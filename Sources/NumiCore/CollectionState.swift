@@ -4,6 +4,7 @@ public enum CollectionKind: Sendable { case reimbursement, refund }
 public enum CollectionAction: Sendable {
     case start(CollectionKind)
     case clear
+    case receive(account: UUID, amount: Money)
     case link(UUID)
     case unlink(UUID)
 }

@@ -103,7 +103,7 @@ public struct TransactionsHomeView: View {
     private let onSelectPeriod: (HomePeriod) -> Void
     private let onSelect: (NumiCore.Transaction) -> Void
     private let onPrimaryAction: () -> Void
-    private let onDelete: (NumiCore.Transaction) -> Void
+    private let onDelete: (NumiCore.Transaction) -> Bool
     private let onUndoDelete: () -> Void
     private let onSearch: () -> Void
     private let onEdit: (NumiCore.Transaction) -> Void
@@ -149,7 +149,7 @@ public struct TransactionsHomeView: View {
         onPrimaryAction: @escaping () -> Void = {},
         onEdit: @escaping (NumiCore.Transaction) -> Void = { _ in },
         onShare: @escaping (NumiCore.Transaction) -> Void = { _ in },
-        onDelete: @escaping (NumiCore.Transaction) -> Void = { _ in },
+        onDelete: @escaping (NumiCore.Transaction) -> Bool = { _ in true },
         onUndoDelete: @escaping () -> Void = {},
         onSelectLedger: @escaping (Ledger) -> Void = { _ in },
         onBatchPresentation: @escaping (Bool) -> Void = { _ in },
@@ -211,13 +211,13 @@ public struct TransactionsHomeView: View {
                 .numiPrompt(
                     NumiLocalized.string("record.delete.confirm"),
                     isPresented: deleteConfirmationBinding,
-                    message: NumiLocalized.string("record.deleted.msg"),
+                    message: NumiLocalized.string(pendingDelete?.splitID == nil ? "record.deleted.msg" : "split.delete"),
                     confirm: NumiLocalized.string("common.delete"),
                     destructive: true, identifier: "action.confirmDeleteRecord",
                     action: { [pendingDelete] in
                         guard let transaction = pendingDelete else { return }
                         withAnimation(NumiMotion.feedback(reduce: reduceMotion)) {
-                            onDelete(transaction)
+                            guard onDelete(transaction) else { return }
                             undoID = transaction.id
                             showsUndo = true
                         }
@@ -801,12 +801,14 @@ public struct TransactionsHomeView: View {
             recordRowContent(row)
         }
         .contextMenu {
-            Button {
-                onEdit(row.transaction)
-            } label: {
-                Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
+            if row.transaction.splitID == nil {
+                Button {
+                    onEdit(row.transaction)
+                } label: {
+                    Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
+                }
+                .accessibilityIdentifier("action.context.editRecord")
             }
-            .accessibilityIdentifier("action.context.editRecord")
 
             Button {
                 pendingDelete = row.transaction

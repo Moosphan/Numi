@@ -7,6 +7,20 @@ final class MerchantTests: XCTestCase {
     let account = UUID()
     var rule: MerchantRule { MerchantRule(ledgerID: ledger.id, name: "Starbucks", aliases: ["Coffee Shop", "星巴克"]) }
 
+    func testSplitPaymentCountsAsOnePurchaseExcludingAdvances() throws {
+        let amount = Money(minorUnits: 100, currencyCode: "CNY")
+        let split = try XCTUnwrap(SplitExpense(ledgerID: ledger.id,
+            total: Money(minorUnits: 300, currencyCode: "CNY"), date: Date(), note: "Starbucks", parts: [
+                .init(accountID: account, categoryID: UUID(), amount: amount),
+                .init(accountID: UUID(), categoryID: UUID(), amount: amount),
+                .init(accountID: account, categoryID: UUID(), amount: nil, collect: true)
+            ]))
+        let result = MerchantReport(ledger: ledger.id, records: split.rows, rules: [rule])
+        XCTAssertEqual(result.rows.first?.purchases, 1)
+        XCTAssertEqual(result.rows.first?.net?.minorUnits, 200)
+        XCTAssertEqual(result.rows.first?.average?.minorUnits, 200)
+    }
+
     func testLedgerScopedNamesOverridesAndConflicts() throws {
         var choice = rule
         let other = MerchantRule(ledgerID: UUID(), name: "星巴克")
