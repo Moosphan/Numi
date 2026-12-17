@@ -39,7 +39,7 @@ public struct SubscriptionReview: Sendable {
             .values.filter { $0.count > 1 }.sorted { $0[0].name < $1[0].name }
         let known = Set(plans.map { Self.key($0.name) })
         let candidates = local.filter {
-            $0.type == .expense && $0.matchedPlan == nil && $0.reimbursementID == nil &&
+            $0.type == .expense && $0.matchedPlan == nil && $0.reportingType == .expense &&
             $0.amount.minorUnits > 0 && $0.accountID != nil && $0.categoryID != nil && !Self.key($0.note).isEmpty
         }
         let groups = Dictionary(grouping: candidates) { Key(name: Self.key($0.note), account: $0.accountID, amount: $0.amount) }

@@ -7,6 +7,12 @@ enum RuntimeLocalizedDisplay {
         categories: [NumiCore.Category],
         fallbackCategoryName: String? = nil
     ) -> String {
+        if let loan = transaction.loanID {
+            let incoming = transaction.type == .income
+            return NumiLocalized.string(loan == transaction.id
+                ? (incoming ? "settle.borrowed" : "settle.lent")
+                : (incoming ? "loan.collected" : "loan.paid"))
+        }
         if transaction.type == .transfer {
             return NumiLocalized.string("other.transfer")
         }
@@ -37,7 +43,7 @@ enum RuntimeLocalizedDisplay {
         categories: [NumiCore.Category],
         fallbackCategoryIcon: String? = nil
     ) -> String {
-        if transaction.type == .transfer {
+        if transaction.loanID != nil || transaction.type == .transfer {
             return "arrow.left.arrow.right.circle"
         }
 

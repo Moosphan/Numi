@@ -309,6 +309,7 @@ struct RootShellView: View {
             return
         }
         if let dates = try? store.creditReminders() { CreditReminders.refresh(dates) }
+        if let loans = try? store.loanReminders() { CreditReminders.refreshLoans(loans) }
         PlanReminderCenter.shared.refresh(subscriptions: data.subscriptions, plans: data.plans, periods: data.periods,
                                           ledgers: store.ledgers, locked: isLockEnabled,
                                           hideAmounts: isAmountDisplayHidden, force: force)
@@ -909,6 +910,10 @@ struct RootShellView: View {
         return NavigationStack {
             PlansView(
                 budgets: cards, openUpcoming: $openUpcoming, reminderTarget: $planTarget,
+                settlements: SettlementActions(load: { try store.settlements(for: $0) }, post: { ledger, action, account, amount in
+                    guard currentLedger?.id == ledger else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
+                    try store.recordLoan(action, ledger: ledger, account: account, amount: amount)
+                }),
                 calendarActions: FinancialActions(rules: store.recurringRules, create: { rule in
                     try store.addRecurringRule(rule)
                 }, settle: { rule, amount in
@@ -929,7 +934,7 @@ struct RootShellView: View {
                     recordRoute = RecordRoute(transaction: tx)
                 },
                 allowance: allowance(for: cards),
-                expenses: expenses.filter { $0.type == .expense && $0.reimbursementID == nil && $0.occurredAt <= Date() },
+                expenses: expenses.filter { $0.type == .expense && $0.reportingType == .expense && $0.occurredAt <= Date() },
                 link: { item, id in
                     do { try store.matchPlan(item, expenseID: id) }
                     catch { showToast(NumiLocalized.string("nm.unavailable"), isError: true) }
@@ -2239,10 +2244,13 @@ private struct RecordPanel: View {
 
     var body: some View {
         let editor = route.editImmediately || editingRecord != nil
-        let record = route.transaction
+        let rows = editor ? [] : store.visibleTransactions(for: route.transaction.ledgerID)
+        let record = rows.first { $0.id == route.id } ?? route.transaction
+        let expanded = editor || typeSize.isAccessibilitySize || record.splitID != nil ||
+            record.pendingRefund == true || record.reimbursementID != nil
         let currency = store.ledgers.first { $0.id == record.ledgerID }?.currencyCode
         let foreign = currency != nil && currency != record.amount.currencyCode && record.type != .transfer
-        let compactHeight: CGFloat = (foreign ? 490 : (record.type == .transfer ? 416 : 384)) + (record.type == .expense ? 48 : 0)
+        let compactHeight: CGFloat = (foreign ? 490 : (record.type == .transfer ? 416 : 384)) + (record.type == .expense && record.loanID == nil ? 116 : 0)
         let transition: AnyTransition = reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12))
         Group {
             if editor {
@@ -2256,24 +2264,22 @@ private struct RecordPanel: View {
                 })
                 .transition(transition)
             } else {
-                let rows = store.visibleTransactions(for: record.ledgerID)
-                let current = rows.first { $0.id == record.id } ?? record
-                RecordDetailView(transaction: current, categories: store.categories, accounts: store.accounts,
+                RecordDetailView(transaction: record, categories: store.categories, accounts: store.accounts,
                                  ledgerCurrency: currency, history: history,
                                  onConversion: { expected, code, amount in
                                      try store.setLedgerConversion(amount, for: expected, ledgerCurrency: code)
                                      didSave()
                                  },
                                  collectionRecords: rows, onCollection: { try store.updateCollection(expenseID: record.id, action: $0) },
-                                 planReceipt: PlanReceipt(record: current, subscriptions: store.subscriptions,
+                                 planReceipt: PlanReceipt(record: record, subscriptions: store.subscriptions,
                                     plans: store.installmentPlans, periods: store.installmentPeriods,
                                     ledgers: store.ledgers, records: rows),
-                                 onClose: { dismiss() }, onEdit: { editingRecord = current })
+                                 onClose: { dismiss() }, onEdit: { editingRecord = record })
                     .transition(transition)
             }
         }
         .animation(NumiMotion.panel(reduce: reduceMotion), value: editor)
-        .presentationDetents(editor || typeSize.isAccessibilitySize || record.splitID != nil ? [.large] : [.height(compactHeight), .large])
+        .presentationDetents(expanded ? [.large] : [.height(compactHeight), .large])
         .presentationDragIndicator(.visible)
     }
 }

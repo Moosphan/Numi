@@ -607,23 +607,8 @@ struct AccountDetailView: View {
 
     let reconcile: (Money, String) -> Void
 
-    private var expenseTotal: Money {
-        let filtered = transactions.filter { $0.type == .expense && $0.reimbursementID == nil }
-        guard let first = filtered.first else { return .zero(currencyCode: account.balance.currencyCode) }
-        return filtered.dropFirst().reduce(first.amount) { partial, tx in
-            (try? partial.adding(tx.amount)) ?? partial
-        }
-    }
-
-    private var incomeTotal: Money {
-        let filtered = transactions.filter { $0.type == .income && $0.reimbursementID == nil }
-        guard let first = filtered.first else { return .zero(currencyCode: account.balance.currencyCode) }
-        return filtered.dropFirst().reduce(first.amount) { partial, tx in
-            (try? partial.adding(tx.amount)) ?? partial
-        }
-    }
-
     var body: some View {
+        let summary = try? TransactionSummary.monthly(transactions: transactions, currencyCode: account.balance.currencyCode)
         let history = try? AccountHistory(accountID: account.id, current: account.balance, newestFirst: transactions, checks: account.checks ?? [])
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s5) {
@@ -660,8 +645,8 @@ struct AccountDetailView: View {
                               alignment: .leading, spacing: NumiSpacing.s3) {
                         metric("account.initial.amount", history.map { privacyAmountDisplayPolicy.display($0.initial) } ?? "—")
                         metric("account.transaction.count", String(transactions.count))
-                        metric("account.total.expense", privacyAmountDisplayPolicy.display(expenseTotal), color: NumiColor.expenseText)
-                        metric("account.total.income", privacyAmountDisplayPolicy.display(incomeTotal), color: NumiColor.incomeText)
+                        metric("account.total.expense", summary.map { privacyAmountDisplayPolicy.display($0.expense) } ?? "—", color: NumiColor.expenseText)
+                        metric("account.total.income", summary.map { privacyAmountDisplayPolicy.display($0.income) } ?? "—", color: NumiColor.incomeText)
                     }
                 }
                 .padding(NumiSpacing.s5)

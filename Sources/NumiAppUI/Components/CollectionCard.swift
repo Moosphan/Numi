@@ -34,15 +34,13 @@ struct CollectionCard: View {
                     }
                 }
                 if collection.remaining.minorUnits > 0 {
-                    if advance {
-                        Button(NumiLocalized.string("split.receive")) { receiving = true }
-                            .buttonStyle(NumiActionStyle()).accessibilityIdentifier("split.receive")
-                            .numiSheet(isPresented: $receiving) {
-                                SplitReceipt(remaining: collection.remaining, accounts: accounts.filter {
-                                    !$0.isHidden && $0.balance.currencyCode == record.amount.currencyCode
-                                }, update: update)
-                            }
-                    }
+                    Button(NumiLocalized.string(advance ? "split.receive" : "settle.receive")) { receiving = true }
+                        .buttonStyle(NumiActionStyle()).accessibilityIdentifier("split.receive")
+                        .numiSheet(isPresented: $receiving) {
+                            CollectionReceipt(advance: advance, remaining: collection.remaining, accounts: accounts.filter {
+                                !$0.isHidden && $0.balance.currencyCode == record.amount.currencyCode
+                            }, update: update)
+                        }
                     if !advance || !collection.candidates.isEmpty {
                         Menu {
                             ForEach(collection.candidates) { tx in
@@ -61,9 +59,11 @@ struct CollectionCard: View {
                 HStack {
                     if record.splitID == nil {
                         Button(NumiLocalized.string("nm.reimburse")) { perform(.start(.reimbursement)) }
+                            .accessibilityIdentifier("settle.start.reimbursement")
                     }
                     Spacer()
                     Button(NumiLocalized.string("nm.refund")) { perform(.start(.refund)) }
+                        .accessibilityIdentifier("settle.start.refund")
                 }
             }
             if failed { Text(NumiLocalized.string("nm.conflictLink")).foregroundStyle(NumiColor.expenseText) }
@@ -76,7 +76,8 @@ struct CollectionCard: View {
     }
 }
 
-private struct SplitReceipt: View {
+private struct CollectionReceipt: View {
+    let advance: Bool
     let remaining: Money
     let accounts: [Account]
     let update: (CollectionAction) throws -> Void
@@ -92,7 +93,7 @@ private struct SplitReceipt: View {
         NavigationStack {
             NumiEditorContent {
                 NumiFormGroup {
-                    NumiValueRow(title: NumiLocalized.string("split.owed")) { Text(privacy.display(remaining)) }
+                    NumiValueRow(title: NumiLocalized.string(advance ? "split.owed" : "settle.pending")) { Text(privacy.display(remaining)) }
                     Divider()
                     PlanAccountField(accounts: accounts, selection: $account, id: "split.receive.account")
                     Divider()
@@ -100,7 +101,7 @@ private struct SplitReceipt: View {
                                  id: "split.receive.amount", currency: remaining.currencyCode)
                 }
                 if failed { Text(NumiLocalized.string("nm.conflictLink")).foregroundStyle(NumiColor.negativeText) }
-                Button(NumiLocalized.string("split.receive")) {
+                Button(NumiLocalized.string(advance ? "split.receive" : "settle.receive")) {
                     guard let value, let account, !saved else { return }
                     do {
                         try update(.receive(account: account, amount: value))
@@ -110,7 +111,7 @@ private struct SplitReceipt: View {
                 }.buttonStyle(NumiActionStyle()).accessibilityIdentifier("split.receive.confirm")
                     .disabled(saved || account == nil || (value?.minorUnits ?? 0) <= 0 || (value?.minorUnits ?? 0) > remaining.minorUnits)
             }
-            .navigationTitle(NumiLocalized.string("split.receive"))
+            .navigationTitle(NumiLocalized.string(advance ? "split.receive" : "settle.receive"))
             .toolbar { ToolbarItem(placement: .cancellationAction) {
                 Button(NumiLocalized.string("common.cancel")) { dismiss() }
             } }

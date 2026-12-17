@@ -801,7 +801,7 @@ public struct TransactionsHomeView: View {
             recordRowContent(row)
         }
         .contextMenu {
-            if row.transaction.splitID == nil {
+            if row.transaction.loanID == nil, row.transaction.splitID == nil {
                 Button {
                     onEdit(row.transaction)
                 } label: {
@@ -824,35 +824,37 @@ public struct TransactionsHomeView: View {
             }
             .accessibilityIdentifier("action.context.shareRecord")
 
-            Button {
-                onReuse(row.transaction, false)
-            } label: {
-                Label(NumiLocalized.string("record.shortcut.again"), picnicSymbol: "record.again")
-            }
-            .accessibilityIdentifier("action.context.again")
-
-            Button {
-                onReuse(row.transaction, true)
-            } label: {
-                Label(NumiLocalized.string("record.shortcut.copy"), picnicSymbol: "doc.on.doc")
-            }
-            .accessibilityIdentifier("action.context.copy")
-
-            if !templates.values.contains(where: { $0.id == row.id }) {
+            if row.transaction.loanID == nil {
                 Button {
-                    templates.save(row.transaction, name: row.transaction.note.isEmpty ? row.fallbackCategoryName : row.transaction.note)
+                    onReuse(row.transaction, false)
                 } label: {
-                    Label(NumiLocalized.string("nm.template"), picnicSymbol: "bookmark")
+                    Label(NumiLocalized.string("record.shortcut.again"), picnicSymbol: "record.again")
                 }
-            }
+                .accessibilityIdentifier("action.context.again")
 
-            Button {
-                openBatchEditing(row.transaction)
-            } label: {
-                Label(NumiLocalized.string("batch.edit"), picnicSymbol: "checklist")
+                Button {
+                    onReuse(row.transaction, true)
+                } label: {
+                    Label(NumiLocalized.string("record.shortcut.copy"), picnicSymbol: "doc.on.doc")
+                }
+                .accessibilityIdentifier("action.context.copy")
+
+                if !templates.values.contains(where: { $0.id == row.id }) {
+                    Button {
+                        templates.save(row.transaction, name: row.transaction.note.isEmpty ? row.fallbackCategoryName : row.transaction.note)
+                    } label: {
+                        Label(NumiLocalized.string("nm.template"), picnicSymbol: "bookmark")
+                    }
+                }
+
+                Button {
+                    openBatchEditing(row.transaction)
+                } label: {
+                    Label(NumiLocalized.string("batch.edit"), picnicSymbol: "checklist")
+                }
+                .disabled(row.transaction.type == .transfer)
+                .accessibilityIdentifier("action.context.batchEdit")
             }
-            .disabled(row.transaction.type == .transfer)
-            .accessibilityIdentifier("action.context.batchEdit")
         }
     }
 

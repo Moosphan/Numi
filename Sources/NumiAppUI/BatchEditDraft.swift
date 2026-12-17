@@ -24,7 +24,7 @@ struct BatchEditDraft: Identifiable {
         guard source.type != .transfer, source.ledgerID == ledger.id else { return nil }
         let days: [Day] = sections.compactMap { section in
             let rows = section.rows.filter {
-                $0.transaction.ledgerID == ledger.id && $0.transaction.type == source.type
+                $0.transaction.loanID == nil && $0.transaction.ledgerID == ledger.id && $0.transaction.type == source.type
             }
             return rows.isEmpty ? nil : Day(id: section.id, title: section.title, rows: rows)
         }

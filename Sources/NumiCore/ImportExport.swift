@@ -37,6 +37,13 @@ extension BookkeepingSnapshot {
         }
         try checkIDs(categories)
         try checkIDs(transactions)
+        let loanRows = transactions.filter { $0.loanID != nil }
+        let accountIDs = Set(accounts.map(\.id)), ledgerIDs = Set(ledgers.map(\.id))
+        for group in Dictionary(grouping: loanRows, by: \.loanID).values {
+            guard let loan = Settlement.loan(group), ledgerIDs.contains(loan.original.ledgerID),
+                  group.allSatisfy({ $0.accountID.map(accountIDs.contains) == true })
+            else { throw SnapshotImportValidationError.invalidBackupPreferences }
+        }
         let splitRows = transactions.filter { $0.splitID != nil }
         for group in Dictionary(grouping: splitRows, by: \.splitID).values {
             guard let first = group.first, group.count >= 2,
@@ -104,9 +111,10 @@ extension BookkeepingSnapshot {
 
 public enum NumiCSVExporter {
     public static func exportTransactions(_ transactions: [Transaction]) -> String {
-        let header = "id,type,amount,currency,occurredAt,categoryID,accountID,targetAccountID,note,reimbursementID,refundOfTransactionID,convertedAmountAtRecord,convertedCurrencyAtRecord"
+        let hasLoans = transactions.contains { $0.loanID != nil }
+        let header = "id,type,amount,currency,occurredAt,categoryID,accountID,targetAccountID,note,reimbursementID,refundOfTransactionID,convertedAmountAtRecord,convertedCurrencyAtRecord" + (hasLoans ? ",loanID,loanDue" : "")
         let rows = transactions.map { transaction in
-            [
+            var fields = [
                 transaction.id.uuidString,
                 transaction.type.rawValue,
                 decimalString(for: transaction.amount),
@@ -120,7 +128,12 @@ public enum NumiCSVExporter {
                 transaction.refundOfTransactionID?.uuidString ?? "",
                 transaction.convertedAmountAtRecord.map(decimalString(for:)) ?? "",
                 transaction.convertedAmountAtRecord?.currencyCode ?? ""
-            ].joined(separator: ",")
+            ]
+            if hasLoans {
+                fields.append(transaction.loanID?.uuidString ?? "")
+                fields.append(transaction.loanDue.map { ISO8601DateFormatter().string(from: $0) } ?? "")
+            }
+            return fields.joined(separator: ",")
         }
         return ([header] + rows).joined(separator: "\n")
     }
@@ -236,6 +249,7 @@ public enum CSVImportField: String, CaseIterable, Codable, Identifiable, Sendabl
     case account
     case targetAccount
     case note
+    case loanID, loanDue
     case reimbursementID
     case refundOfTransactionID
     case convertedAmountAtRecord
@@ -287,6 +301,8 @@ public struct CSVImportMapping: Codable, Equatable, Sendable {
         case "accountid", "account", "wallet", "账户": return .account
         case "targetaccountid", "targetaccount", "destinationaccount", "目标账户": return .targetAccount
         case "note", "memo", "备注": return .note
+        case "loanid": return .loanID
+        case "loandue": return .loanDue
         case "reimbursementid", "报销标识": return .reimbursementID
         case "refundoftransactionid", "退款原交易标识": return .refundOfTransactionID
         case "convertedamountatrecord", "convertedamount", "折算金额": return .convertedAmountAtRecord
@@ -552,7 +568,7 @@ public enum NumiCSVImporter {
                     convertedAmountAtRecord,
                     ledgerCurrencyCode: context.ledger.currencyCode
                 )
-                let transaction = Transaction(
+                var transaction = Transaction(
                     id: transactionID,
                     type: type,
                     amount: money,
@@ -566,13 +582,17 @@ public enum NumiCSVImporter {
                     refundOfTransactionID: refundOfTransactionID,
                     convertedAmountAtRecord: convertedAmountAtRecord
                 )
+                transaction.loanID = try resolvedOptionalUUID(from: value(for: .loanID, in: values, mapping: mapping), fieldName: "loanID")
+                if let due = value(for: .loanDue, in: values, mapping: mapping), !due.isEmpty {
+                    transaction.loanDue = try date(from: due, iso: iso, day: day)
+                }
                 let key = CSVFingerprint(transaction)
                 if let original = seen[transaction.id] {
                     let linked = original.walletDebit == transactionID || original.walletCredit == transactionID
                     let same = linked ? (original.amount == money && original.ledgerID == context.ledger.id) :
                         CSVFingerprint(original) == key && original.categoryID == categoryID &&
                         original.convertedAmountAtRecord == convertedAmountAtRecord &&
-                        original.reimbursementID == reimbursementID && original.refundOfTransactionID == refundOfTransactionID
+                        original.loanID == transaction.loanID && original.reimbursementID == reimbursementID && original.refundOfTransactionID == refundOfTransactionID
                     matches.append(.init(line: row.lineNumber, transaction: transaction, kind: same ? .duplicate : .conflict))
                     continue
                 }

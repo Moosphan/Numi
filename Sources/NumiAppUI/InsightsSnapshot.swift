@@ -131,7 +131,7 @@ enum InsightsTrendMode: CaseIterable {
     func transactions(on day: Date, from rows: [NumiCore.Transaction], calendar: Calendar) -> [NumiCore.Transaction] {
         rows.filter {
             calendar.isDate($0.occurredAt, inSameDayAs: day)
-                && (($0.type == .income && self != .expense) || ($0.type == .expense && self != .income))
+                && (($0.reportingType == .income && self != .expense) || ($0.reportingType == .expense && self != .income))
         }.sorted { $0.occurredAt > $1.occurredAt }
     }
 }

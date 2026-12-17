@@ -71,6 +71,7 @@ public struct PlansView: View {
     @State private var editingDraft: BudgetDraft?
     @State private var statusFilter: Subscription.Status?
     @State private var proposal: Subscription?
+    private let settlements: SettlementActions?
     private let calendarActions: FinancialActions?
     private let calendarRecords: (DateInterval) -> [NumiCore.Transaction]
     private let historyRevision: Int
@@ -121,6 +122,7 @@ public struct PlansView: View {
         budgets: [BudgetCardModel],
         openUpcoming: Binding<Bool> = .constant(false),
         reminderTarget: Binding<PlanReminderID?> = .constant(nil),
+        settlements: SettlementActions? = nil,
         calendarActions: FinancialActions? = nil,
         calendarRecords: @escaping (DateInterval) -> [NumiCore.Transaction] = { _ in [] },
         historyRevision: Int = 0,
@@ -155,6 +157,7 @@ public struct PlansView: View {
         _openUpcoming = openUpcoming
         _reminderTarget = reminderTarget
         self.budgets = budgets
+        self.settlements = settlements
         self.calendarActions = calendarActions
         self.calendarRecords = calendarRecords
         self.historyRevision = historyRevision
@@ -232,7 +235,18 @@ public struct PlansView: View {
                     }
                 }
                 if let ledger, let calendarActions {
-                    calendarLink(ledger, calendarActions)
+                    VStack(spacing: 0) {
+                        calendarLink(ledger, calendarActions)
+                        if let settlements {
+                            NumiInsetDivider(leadingInset: 58, trailingInset: 14)
+                            NavigationLink {
+                                SettlementsView(ledger: ledger, accounts: accounts, categories: categories,
+                                                revision: historyRevision, actions: settlements, open: openCharge).id(ledger.id)
+                            } label: {
+                                planLink("settle", icon: "arrow.left.arrow.right")
+                            }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("settle.entry")
+                        }
+                    }.numiCard()
                 }
                 budgetOverviewSection
                 cashflowForecastSection
@@ -602,16 +616,20 @@ public struct PlansView: View {
                 }
             }.id(ledger.id)
         } label: {
-            HStack {
-                PlanSymbolBadge(iconName: "calendar.badge.clock")
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(NumiLocalized.string("flow.title")).font(NumiFont.bodyStrong)
-                    Text(NumiLocalized.string("flow.subtitle")).font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
-                }
-                Spacer()
-                NumiSymbol(systemName: "chevron.right", size: 16)
-            }.foregroundStyle(NumiColor.textPrimary).padding(14).numiCard()
+            planLink("flow", icon: "calendar.badge.clock")
         }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("flow.open")
+    }
+
+    private func planLink(_ key: String, icon: String) -> some View {
+        HStack {
+            PlanSymbolBadge(iconName: icon)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(NumiLocalized.string(key + ".title")).font(NumiFont.bodyStrong)
+                Text(NumiLocalized.string(key + ".subtitle")).font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+            }
+            Spacer()
+            NumiSymbol(systemName: "chevron.right", size: 16)
+        }.foregroundStyle(NumiColor.textPrimary).padding(14).contentShape(Rectangle())
     }
 
     private var subscriptionsSection: some View {

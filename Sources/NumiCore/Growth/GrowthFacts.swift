@@ -36,7 +36,7 @@ public struct GrowthFacts: Sendable {
             entries.insert(day)
             dates[.entries, default: []].append(day)
             let key = GrowthDay.key(day, calendar: calendar)
-            if row.type == .expense { expenses.insert(key) }
+            if row.type == .expense && row.loanID == nil { expenses.insert(key) }
             if row.isRefundReceipt { dates[.refund, default: []].append(day) }
             if let match = row.matchedPlan, subscriptions.contains(match) {
                 dates[.subscription, default: []].append(day)

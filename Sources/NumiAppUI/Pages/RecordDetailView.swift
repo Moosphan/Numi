@@ -58,7 +58,7 @@ public struct RecordDetailView: View {
                     NumiInsetDivider(leadingInset: NumiSpacing.s4, trailingInset: NumiSpacing.s4)
                     if let planReceipt { PlanReceiptLink(receipt: planReceipt) }
                     detailRows
-                    if transaction.type == .expense, let onCollection {
+                    if transaction.loanID == nil, transaction.type == .expense, let onCollection {
                         if let group = transaction.splitID {
                             SplitBreakdown(rows: collectionRecords.filter { $0.splitID == group },
                                            accounts: accounts, categories: categories)
@@ -78,7 +78,7 @@ public struct RecordDetailView: View {
                     Button(NumiLocalized.string("common.close"), action: onClose)
                         .accessibilityIdentifier("action.closeRecordDetail")
                 }
-                if transaction.splitID == nil {
+                if transaction.loanID == nil, transaction.splitID == nil {
                     ToolbarItem {
                         Button(action: onEdit) {
                             HStack(spacing: 5) {
@@ -111,7 +111,7 @@ public struct RecordDetailView: View {
                     Text(resolvedCategoryName)
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(NumiColor.textPrimary)
-                    if transaction.type != .transfer {
+                    if transaction.loanID == nil && transaction.type != .transfer {
                         Text(NumiLocalized.string(transaction.splitID != nil && transaction.reimbursementID != nil ? "split.advance" : "record." + transaction.type.rawValue))
                             .font(NumiFont.footnote)
                             .foregroundStyle(NumiColor.textPrimary)

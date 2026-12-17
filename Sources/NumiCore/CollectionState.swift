@@ -17,7 +17,7 @@ public struct CollectionState {
 
     public init(expense: Transaction, records: [Transaction]) {
         let incoming = records.filter {
-            $0.type == .income && $0.ledgerID == expense.ledgerID && $0.amount.currencyCode == expense.amount.currencyCode
+            $0.loanID == nil && $0.type == .income && $0.ledgerID == expense.ledgerID && $0.amount.currencyCode == expense.amount.currencyCode
         }
         let payments = incoming.filter {
             $0.refundOfTransactionID == expense.id ||
@@ -38,7 +38,7 @@ public struct CollectionState {
 public extension Transaction {
     /// Account balances still follow the actual cash flow. Spending reports net refunds on receipt.
     var reportingType: TransactionType? {
-        if reimbursementID != nil { return nil }
+        if loanID != nil || reimbursementID != nil { return nil }
         return isRefundReceipt ? .expense : type
     }
     var isRefundReceipt: Bool { type == .income && refundOfTransactionID != nil }

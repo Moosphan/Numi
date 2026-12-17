@@ -33,7 +33,7 @@ struct MerchantIcon: View {
     @Environment(\.merchantBooks) private var books
     @AppStorage("merchant.icons") private var icons = true
     var body: some View {
-        if icons, record.type == .expense,
+        if icons, record.loanID == nil, record.type == .expense,
            let logo = MerchantStorage.logo(record.note, rule: books[record.ledgerID]?.rule(record.note, id: record.id)) {
             PlanSymbolBadge(iconName: fallback, logo: logo, size: size)
         } else { CategoryIconView(iconName: fallback, size: size) }
@@ -280,7 +280,7 @@ private struct MerchantPreview: View {
             guard !Task.isCancelled else { return }
             let result = await Task.detached {
                 records.compactMap { row in
-                    row.type == .expense && row.ledgerID == rule.ledgerID &&
+                    row.loanID == nil && row.type == .expense && row.ledgerID == rule.ledgerID &&
                     (rule.recordIDs.contains(row.id) || keys.contains(MerchantRule.key(row.note))) ? row.note : nil
                 }
             }.value

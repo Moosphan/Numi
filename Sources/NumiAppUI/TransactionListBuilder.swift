@@ -22,6 +22,9 @@ public struct TransactionListBuilder: Sendable {
         let fallback = NumiLocalized.string("other.fallback")
         let noSelection = NumiLocalized.string("empty.no.selection")
         return { record in
+            if record.loanID != nil {
+                return (RuntimeLocalizedDisplay.categoryName(for: record, categories: []), "arrow.left.arrow.right.circle", nil)
+            }
             if record.type == .transfer {
                 let source = record.accountID.flatMap { accountNames[$0] } ?? noSelection
                 let target = record.targetAccountID.flatMap { accountNames[$0] } ?? noSelection

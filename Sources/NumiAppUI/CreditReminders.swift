@@ -4,20 +4,27 @@ import UserNotifications
 
 @MainActor
 public enum CreditReminders {
-    private static var job: Task<Void, Never>?
+    private static var jobs: [String: Task<Void, Never>] = [:]
+
+    public static func refreshLoans(_ dates: [UUID: [Date]]) {
+        schedule(dates, prefix: "numi.loan.", title: "settle.title", body: "loan.today")
+    }
 
     /// Serialize replacement so a delayed add cannot resurrect a fully repaid bill.
     public static func refresh(_ dates: [UUID: [Date]]) {
+        schedule(dates, prefix: "numi.credit.", title: "credit.title", body: "credit.today")
+    }
+
+    private static func schedule(_ dates: [UUID: [Date]], prefix: String, title: String, body: String) {
         #if DEBUG
         guard ProcessInfo.processInfo.environment["NUMI_UI_TEST_STORE_ID"] == nil else { return }
         #endif
-        let previous = job
+        let previous = jobs[prefix]
         previous?.cancel()
-        job = Task {
+        jobs[prefix] = Task {
             await previous?.value
             guard !Task.isCancelled else { return }
             let center = UNUserNotificationCenter.current()
-            let prefix = "numi.credit."
             let requests = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
             guard !Task.isCancelled else { return }
             let desired = dates.flatMap { id, fires in
@@ -28,8 +35,8 @@ public enum CreditReminders {
             center.removePendingNotificationRequests(withIdentifiers: Array(old.subtracting(ids)))
             guard !ids.isEmpty, await ReminderClients.shared.access() == .allowed else { return }
             let content = UNMutableNotificationContent()
-            content.title = NumiLocalized.string("credit.title")
-            content.body = NumiLocalized.string("credit.today")
+            content.title = NumiLocalized.string(title)
+            content.body = NumiLocalized.string(body)
             content.sound = .default
             for (key, date) in desired {
                 guard !Task.isCancelled else { return }

@@ -553,6 +553,110 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab.insights"].isSelected)
     }
 
+    private func openSettlements(_ app: XCUIApplication) {
+        app.buttons["tab.plans"].tap()
+        let entry = app.buttons["settle.entry"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 7))
+        if !entry.isHittable { app.scrollViews["scroll.plansHome"].swipeUp() }
+        saveScreenshot(named: "settlements-plan")
+        entry.tap()
+        XCTAssertTrue(app.buttons["loan.new"].waitForExistence(timeout: 6))
+    }
+
+    private func loanAmount(_ text: String, in app: XCUIApplication) {
+        let amount = app.textFields["loan.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 6))
+        amount.tap()
+        amount.typeText(text)
+        let save = app.buttons["loan.save"]
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+    }
+
+    func testLoanPartialAndComplete() {
+        let app = launchApp(mode: "light", arguments: ["-app.privacy.hideAmounts", "NO"])
+        openSettlements(app)
+        saveScreenshot(named: "settlements-empty")
+        app.buttons["loan.new"].tap()
+        let name = app.textFields["loan.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        app.switches["loan.hasDue"].tap()
+        name.tap()
+        name.typeText("Jo")
+        saveScreenshot(named: "settlements-loan")
+        loanAmount("200", in: app)
+        let pending = app.staticTexts["settle.amount.pending"]
+        XCTAssertTrue(pending.waitForExistence(timeout: 6))
+        XCTAssertTrue(pending.label.contains("200.00"), pending.label)
+        app.buttons["loan.pay"].tap()
+        loanAmount("60", in: app)
+        let partial = app.staticTexts["settle.amount.partial"]
+        XCTAssertTrue(partial.waitForExistence(timeout: 6))
+        XCTAssertTrue(partial.label.contains("140.00"), partial.label)
+        saveScreenshot(named: "settlements-partial")
+        app.buttons["loan.pay"].tap()
+        loanAmount("140", in: app)
+        XCTAssertTrue(app.staticTexts["settle.amount.settled"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["loan.pay"].exists)
+        saveScreenshot(named: "settlements-done")
+        let payment = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settle.payment.'")).firstMatch
+        XCTAssertTrue(payment.waitForExistence(timeout: 6))
+        payment.tap()
+        XCTAssertTrue(app.buttons["action.closeRecordDetail"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["action.editRecord"].exists)
+    }
+
+    func testLoanBorrowingHiddenEnglish() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark", arguments: ["-app.privacy.hideAmounts", "YES"])
+        openSettlements(app)
+        app.buttons["loan.new"].tap()
+        let name = app.textFields["loan.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        app.buttons["loan.borrow.true"].tap()
+        name.tap()
+        name.typeText("Alex")
+        loanAmount("375", in: app)
+        let pending = app.staticTexts["settle.amount.pending"]
+        XCTAssertTrue(pending.waitForExistence(timeout: 6))
+        XCTAssertEqual(pending.label, "••••")
+        XCTAssertTrue(app.buttons["loan.pay"].label.contains("repayment"))
+        saveScreenshot(named: "settlements-hidden")
+    }
+
+    func testRefundCenterLinksOriginal() {
+        let app = launchApp(mode: "light", arguments: ["-app.privacy.hideAmounts", "NO"])
+        addFoodExpense(in: app)
+        let food = recordElement("餐饮", in: app)
+        XCTAssertTrue(food.waitForExistence(timeout: 6))
+        food.tap()
+        let start = app.buttons["settle.start.refund"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        if !start.isHittable { app.scrollViews["page.recordDetail"].swipeUp() }
+        start.tap()
+        let receive = app.buttons["split.receive"]
+        XCTAssertTrue(receive.waitForExistence(timeout: 6))
+        if !receive.isHittable { app.scrollViews["page.recordDetail"].swipeUp() }
+        receive.tap()
+        let amount = app.textFields["split.receive.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 6))
+        amount.tap()
+        amount.typeText("5")
+        app.buttons["split.receive.confirm"].tap()
+        let close = app.buttons["action.closeRecordDetail"]
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        close.tap()
+        XCTAssertTrue(app.buttons["tab.plans"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["summary.home.expense.value"].label, "¥7.00")
+        openSettlements(app)
+        let remaining = app.staticTexts["settle.amount.partial"]
+        XCTAssertTrue(remaining.waitForExistence(timeout: 6))
+        XCTAssertTrue(remaining.label.contains("7.00"))
+        app.buttons["settle.history"].tap()
+        saveScreenshot(named: "settlements-refund")
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settle.original.'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["split.receive"].waitForExistence(timeout: 6))
+    }
+
     func testSplitMultiAccountUndo() {
         let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
         tapAddRecord(in: app)

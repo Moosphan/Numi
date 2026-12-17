@@ -93,12 +93,12 @@ public enum BudgetSpendingCalculator {
             switch transaction.type {
             case .expense:
                 guard matchesScope(transaction) else { continue }
-                guard transaction.reimbursementID == nil else { continue }
+                guard transaction.reportingType == .expense else { continue }
                 result = try result.adding(normalizedAmount(transaction))
             case .income:
                 guard let originalID = transaction.refundOfTransactionID else { continue }
                 if let original = expensesByID[originalID] {
-                    guard original.type == .expense, original.reimbursementID == nil, matchesScope(original) else { continue }
+                    guard original.type == .expense, original.reportingType == .expense, matchesScope(original) else { continue }
                 } else {
                     guard categoryID == nil || categoryID == transaction.refundCategoryID,
                           accountID == nil || accountID == transaction.accountID else { continue }

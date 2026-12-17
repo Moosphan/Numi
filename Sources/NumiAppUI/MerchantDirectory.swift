@@ -60,7 +60,7 @@ struct MerchantReport {
         let directory = MerchantIndex(rules, ledger: ledger)
         var groups: [String: Summary] = [:]
         var originals: [UUID: String] = [:]
-        let local = records.filter { $0.ledgerID == ledger && $0.reimbursementID == nil }
+        let local = records.filter { $0.ledgerID == ledger && $0.reportingType != nil }
         for tx in local where tx.type == .expense {
             let rule = directory.rule(tx.note, id: tx.id)
             let brand = MerchantStorage.brand(tx.note)

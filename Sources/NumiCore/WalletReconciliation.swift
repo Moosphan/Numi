@@ -33,7 +33,7 @@ public struct WalletResolution: Equatable, Sendable {
                 (credit ? existing.walletCredit : existing.walletDebit) == nil
         case .refund:
             return credit && existing.type == .expense && existing.accountID == account &&
-                existing.reimbursementID == nil && incoming.occurredAt >= existing.occurredAt &&
+                existing.reportingType == .expense && incoming.occurredAt >= existing.occurredAt &&
                 incoming.amount.minorUnits <= existing.amount.minorUnits
         }
     }

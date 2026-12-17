@@ -84,7 +84,7 @@ public struct ReceiptCapture: Codable, Sendable, Identifiable, Equatable {
 
     public func isDuplicate(of row: Transaction, ledger: UUID, amount: Money, at day: Date,
                             calendar: Calendar = .current) -> Bool {
-        row.ledgerID == ledger && row.type == .expense && row.amount == amount &&
+        row.ledgerID == ledger && row.loanID == nil && row.type == .expense && row.amount == amount &&
             (calendar.isDate(day, inSameDayAs: row.occurredAt) || abs(day.timeIntervalSince(row.occurredAt)) <= 300)
     }
 }
