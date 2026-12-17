@@ -73,6 +73,9 @@ final class AccountEntity {
 @Model
 final class TransactionEntity {
     var matchedPlan: UUID?
+    var planDueDate: Date?
+    // Local undo marker only. Periods own their live transaction link.
+    var deletedPeriodID: UUID?
     var pendingRefund: Bool?
     var refundCategoryID: UUID?
     @Attribute(.unique) var id: UUID
@@ -170,6 +173,7 @@ final class SubscriptionEntity {
     var customIntervalValue: Int?
     var customIntervalUnitRawValue: String?
     var originalBillingDay: Int?
+    var confirmationOverride: Bool?
     var categoryID: UUID?
     var accountID: UUID?
     var nextBillingDate: Date
@@ -493,6 +497,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         )
         entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = sub.ledgerID
+        entity.confirmationOverride = sub.confirmationOverride
         entity.originalBillingDay = sub.originalBillingDay
         context.insert(entity)
         try save()
@@ -512,6 +517,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         entity.customIntervalUnitRawValue = sub.customInterval?.unit.rawValue
         entity.categoryID = sub.categoryID
         entity.accountID = sub.accountID
+        entity.confirmationOverride = sub.confirmationOverride
         entity.setBillingDate(from: sub)
         entity.isEnabled = sub.isEnabled
         entity.note = sub.note
@@ -520,10 +526,22 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         objectWillChange.send()
     }
 
+    public func subscriptionCharges(id: UUID, ledgerID: UUID) throws -> [Transaction] {
+        let request = FetchDescriptor<TransactionEntity>(predicate: #Predicate {
+            !$0.isSoftDeleted && $0.ledgerID == ledgerID && $0.matchedPlan == id
+        }, sortBy: [SortDescriptor(\.occurredAt, order: .reverse)])
+        return try context.fetch(request).map(\.domainModel).filter { $0.type == .expense }
+    }
+
     public func deleteSubscription(id: UUID) throws {
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == id }) else { return }
+        let linked = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.matchedPlan == id })
+        for tx in try context.fetch(linked) {
+            tx.matchedPlan = nil
+            tx.planDueDate = nil
+        }
         context.delete(entity)
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
     }
@@ -549,9 +567,11 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     public func recordNextSubscriptionBilling(
         id: UUID,
         asOf date: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        expected: Subscription? = nil
     ) throws -> Transaction? {
         guard let subscription = subscriptions.first(where: { $0.id == id }),
+              expected == nil || expected == subscription,
               let ledger = owner(subscription.ledgerID),
               subscription.isEnabled,
               subscription.nextBillingDate <= date,
@@ -568,7 +588,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             type: .expense, amount: subscription.amount, categoryID: subscription.categoryID,
             accountID: accountID, ledgerID: ledger.id,
             note: subscription.note.isEmpty ? subscription.name : subscription.note,
-            occurredAt: subscription.nextBillingDate, matchedPlan: id
+            occurredAt: subscription.nextBillingDate, matchedPlan: id, planDueDate: subscription.nextBillingDate
         ) { _ in
             entity.ledgerID = ledger.id
             entity.setBillingDate(from: next)
@@ -578,9 +598,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     @discardableResult
-    public func processDueSubscriptions(asOf date: Date = Date(), calendar: Calendar = .current) throws -> Int {
+    public func processDueSubscriptions(asOf date: Date = Date(), calendar: Calendar = .current,
+                                        globalConfirmation: Bool = false) throws -> Int {
         var processed = 0
-        for sub in subscriptions where sub.isEnabled {
+        for sub in subscriptions where sub.isEnabled && !sub.requiresConfirmation(global: globalConfirmation) {
             for due in sub.dueDates(through: date, calendar: calendar) {
                 guard try recordNextSubscriptionBilling(id: sub.id, asOf: due, calendar: calendar) != nil else { break }
                 processed += 1
@@ -704,14 +725,17 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     public func deleteInstallmentPlan(id: UUID) throws {
         // 删除关联的期次
         let periods = fetchInstallmentPeriodEntities().filter { $0.planID == id }
-        for period in periods {
-            context.delete(period)
+        let linked = try batchTransactions(Set(periods.compactMap(\.transactionID)))
+        for tx in linked {
+            tx.matchedPlan = nil
+            tx.planDueDate = nil
         }
+        for period in periods { context.delete(period) }
         // 删除计划
         if let entity = fetchInstallmentPlanEntities().first(where: { $0.id == id }) {
             context.delete(entity)
         }
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
     }
@@ -722,6 +746,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
            let transactionID = period.transactionID ?? entity.transactionID {
             if let tx = fetchTransactionEntity(id: transactionID), tx.matchedPlan != nil {
                 tx.matchedPlan = nil
+                tx.planDueDate = nil
             } else { try softDeleteTransaction(id: transactionID) }
             entity.transactionID = nil
         } else {
@@ -809,6 +834,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             period.transactionID = expenseID
         }
         tx.matchedPlan = source
+        tx.planDueDate = item.dueDate
         do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
@@ -821,6 +847,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         if let transactionID = entity.transactionID {
             if let tx = fetchTransactionEntity(id: transactionID), tx.matchedPlan != nil {
                 tx.matchedPlan = nil
+                tx.planDueDate = nil
             } else { try softDeleteTransaction(id: transactionID) }
         }
         entity.isRecorded = true
@@ -854,7 +881,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         guard let accountID = plan.accountID ?? fetchAccountEntities().first?.id else {
             throw SwiftDataBookkeepingStoreError.accountNotFound
         }
-        guard let categoryID = plan.categoryID ?? fetchCategoryEntities().first(where: { $0.kindRawValue == CategoryKind.expense.rawValue })?.id else {
+        let fallback = "category.default.expense.shopping"
+        guard let categoryID = plan.categoryID ?? fetchCategoryEntities().first(where: {
+            $0.builtInKey == fallback && !$0.isHidden && $0.kindRawValue == CategoryKind.expense.rawValue
+        })?.id else {
             throw SwiftDataBookkeepingStoreError.categoryNotFound
         }
         guard plan.periodCount > 0 else {
@@ -882,7 +912,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             accountID: accountID,
             ledgerID: ledgerID,
             note: plan.name,
-            occurredAt: occurredAt ?? period.dueDate
+            occurredAt: occurredAt ?? period.dueDate, planDueDate: period.dueDate
         ) { id in
             plan.ledgerID = ledger.id
             period.isRecorded = true
@@ -1104,6 +1134,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 isSoftDeleted: false
             )
             entity.matchedPlan = tx.matchedPlan
+            entity.planDueDate = tx.planDueDate
             entity.pendingRefund = tx.pendingRefund
             entity.refundCategoryID = tx.refundCategoryID
             context.insert(entity)
@@ -1139,6 +1170,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             )
             entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
             entity.ledgerID = sub.ledgerID
+            entity.confirmationOverride = sub.confirmationOverride
             entity.originalBillingDay = sub.originalBillingDay
             context.insert(entity)
         }
@@ -1238,6 +1270,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         refundOfTransactionID: UUID? = nil,
         convertedAmountAtRecord: Money? = nil,
         matchedPlan: UUID? = nil,
+        planDueDate: Date? = nil,
         purchaseID: UUID? = nil,
         beforeSave: ((UUID) -> Void)? = nil
     ) throws -> Transaction {
@@ -1268,6 +1301,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             isSoftDeleted: false
         )
         transaction.matchedPlan = matchedPlan
+        transaction.planDueDate = planDueDate
         context.insert(transaction)
         do {
             try applyBalanceEffect(type: type, amount: amount, accountID: accountID, targetAccountID: targetAccountID)
@@ -1351,6 +1385,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         )
 
         let oldDomain = transaction.domainModel
+        if type != .expense, try oldDomain.matchedPlan != nil || linkedPeriod(for: id) != nil {
+            throw SwiftDataBookkeepingStoreError.invalidCategory
+        }
         if oldDomain.reimbursementID != nil || oldDomain.refundOfTransactionID != nil || oldDomain.pendingRefund == true {
             guard oldDomain.type == type, oldDomain.amount == amount else { throw SwiftDataBookkeepingStoreError.invalidCollection }
         }
@@ -1522,23 +1559,48 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return rows
     }
 
+    private func linkedPeriod(for id: UUID) throws -> InstallmentPeriodEntity? {
+        var query = FetchDescriptor<InstallmentPeriodEntity>(predicate: #Predicate { $0.transactionID == id })
+        query.fetchLimit = 1
+        return try context.fetch(query).first
+    }
+
     public func softDeleteTransaction(id: UUID) throws {
         guard let transaction = fetchTransactionEntity(id: id), !transaction.isSoftDeleted else { return }
         if transaction.domainModel.type == .expense && (transaction.pendingRefund == true || transaction.reimbursementID != nil) {
             let state = CollectionState(expense: transaction.domainModel, records: visibleTransactions(for: transaction.ledgerID))
             guard state.linked.isEmpty else { throw SwiftDataBookkeepingStoreError.invalidCollection }
         }
+        let period = try linkedPeriod(for: id)
         try updateBalances(reversing: transaction.domainModel, applying: nil)
+        if let period {
+            transaction.deletedPeriodID = period.id
+            period.transactionID = nil
+            period.isRecorded = false
+            period.isPaid = false
+        }
         transaction.isSoftDeleted = true
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
     }
 
     public func restoreTransaction(id: UUID) throws {
         guard let transaction = fetchTransactionEntity(id: id), transaction.isSoftDeleted else { return }
-        try updateBalances(reversing: nil, applying: transaction.domainModel)
+        if let periodID = transaction.deletedPeriodID {
+            guard let period = fetchInstallmentPeriodEntities().first(where: { $0.id == periodID }),
+                  !period.isPaid, !period.isSkipped, period.transactionID == nil else {
+                throw SwiftDataBookkeepingStoreError.duplicateTransaction
+            }
+            try updateBalances(reversing: nil, applying: transaction.domainModel)
+            period.transactionID = id
+            period.isPaid = true
+            period.isRecorded = true
+            transaction.deletedPeriodID = nil
+        } else {
+            try updateBalances(reversing: nil, applying: transaction.domainModel)
+        }
         transaction.isSoftDeleted = false
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
     }
 
@@ -1948,6 +2010,7 @@ private extension TransactionEntity {
             }()
         )
         result.matchedPlan = matchedPlan
+        result.planDueDate = planDueDate
         result.pendingRefund = pendingRefund
         result.refundCategoryID = refundCategoryID
         return result
@@ -1996,6 +2059,7 @@ private extension SubscriptionEntity {
         )
         result.logo = logoData.flatMap { try? PropertyListDecoder().decode(PlanLogo.self, from: $0) }
         result.originalBillingDay = originalBillingDay
+        result.confirmationOverride = confirmationOverride
         return result
     }
 }

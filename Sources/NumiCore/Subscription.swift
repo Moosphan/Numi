@@ -71,6 +71,12 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
     /// Only needed while the next occurrence is clipped by a short month.
     /// A missing value (including older backups) uses the known next date.
     public var originalBillingDay: Int?
+    /// Nil inherits the app preference, including subscriptions from older backups.
+    public var confirmationOverride: Bool?
+
+    public func requiresConfirmation(global: Bool) -> Bool {
+        confirmationOverride ?? global
+    }
     public var isEnabled: Bool
     public var note: String
 

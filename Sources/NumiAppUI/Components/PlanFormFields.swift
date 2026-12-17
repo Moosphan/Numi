@@ -73,3 +73,46 @@ struct InstallmentPreview: View {
         .animation(NumiMotion.press(reduce: reduce), value: payment.repayment)
     }
 }
+
+struct PlanCategoryField: View {
+    let categories: [NumiCore.Category]
+    let suggestion: UUID?
+    @Binding var selection: UUID?
+    let id: String
+
+    var body: some View {
+        let selected = selection ?? suggestion
+        let choices = categories.filter { !$0.isHidden && $0.kind == .expense }
+        NumiMenuRow(title: NumiLocalized.string("record.category"), icon: "square.grid.2x2",
+                    selection: $selection, values: (suggestion == nil ? [] : [nil]) + choices.map { Optional($0.id) },
+                    id: id) { value in
+            guard let category = choices.first(where: { $0.id == (value ?? suggestion) }) else {
+                return NumiLocalized.string("goal.relink")
+            }
+            return value == nil ? NumiLocalized.string("plan.suggested", category.localizedDisplayName)
+                                : category.localizedDisplayName
+        }
+        if !choices.contains(where: { $0.id == selected }) {
+            Text(NumiLocalized.string("plan.category")).font(NumiFont.footnote)
+                .foregroundStyle(NumiColor.negativeText)
+        }
+    }
+}
+
+enum BillingPreference: CaseIterable, Hashable {
+    case inherited, automatic, confirmation
+    init(_ value: Bool?) {
+        self = value.map { $0 ? .confirmation : .automatic } ?? .inherited
+    }
+    var overrideValue: Bool? {
+        switch self {
+        case .inherited: nil
+        case .automatic: false
+        case .confirmation: true
+        }
+    }
+    func label(global: Bool) -> String {
+        let mode = NumiLocalized.string((overrideValue ?? global) ? "plan.confirm" : "plan.auto")
+        return self == .inherited ? NumiLocalized.string("plan.inherit", mode) : mode
+    }
+}

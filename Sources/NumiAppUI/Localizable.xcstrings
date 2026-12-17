@@ -1,6 +1,19 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "plan.dueNow": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "待确认"}}, "en": {"stringUnit": {"state": "translated", "value": "Due now"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "待確認"}}, "ja": {"stringUnit": {"state": "translated", "value": "確認待ち"}}}},
+    "plan.moreCharges": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "查看全部 %lld 笔"}}, "en": {"stringUnit": {"state": "translated", "value": "View all %lld payments"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "查看全部 %lld 筆"}}, "ja": {"stringUnit": {"state": "translated", "value": "全%lld件を表示"}}}},
+    "plan.recordView": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "查看流水"}}, "en": {"stringUnit": {"state": "translated", "value": "View entry"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "查看帳目"}}, "ja": {"stringUnit": {"state": "translated", "value": "明細を表示"}}}},
+    "plan.linked": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关联计划"}}, "en": {"stringUnit": {"state": "translated", "value": "Linked plan"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關聯計畫"}}, "ja": {"stringUnit": {"state": "translated", "value": "関連プラン"}}}},
+    "plan.actualDate": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "记账于 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Recorded %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "記帳於 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "記録日 %@"}}}},
+    "plan.chargeDate": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "原定扣费日"}}, "en": {"stringUnit": {"state": "translated", "value": "Scheduled date"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原定扣費日"}}, "ja": {"stringUnit": {"state": "translated", "value": "支払い予定日"}}}},
+    "plan.emptyCharges": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "记账后，可在这里查看每期明细。"}}, "en": {"stringUnit": {"state": "translated", "value": "Recorded payments will appear here."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "記帳後，可在這裡查看每期明細。"}}, "ja": {"stringUnit": {"state": "translated", "value": "記録した支払いがここに表示されます。"}}}},
+    "plan.charges": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "扣费记录"}}, "en": {"stringUnit": {"state": "translated", "value": "Payment history"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "扣費記錄"}}, "ja": {"stringUnit": {"state": "translated", "value": "支払い履歴"}}}},
+    "plan.auto": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "自动记账"}}, "en": {"stringUnit": {"state": "translated", "value": "Automatic"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "自動記帳"}}, "ja": {"stringUnit": {"state": "translated", "value": "自動記録"}}}},
+    "plan.confirm": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "逐次确认"}}, "en": {"stringUnit": {"state": "translated", "value": "Ask first"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "逐次確認"}}, "ja": {"stringUnit": {"state": "translated", "value": "毎回確認"}}}},
+    "plan.inherit": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "跟随设置 · %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Default · %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "跟隨設定 · %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "設定に従う · %@"}}}},
+    "plan.mode": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "到期记账"}}, "en": {"stringUnit": {"state": "translated", "value": "Recording"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "到期記帳"}}, "ja": {"stringUnit": {"state": "translated", "value": "期日の記録"}}}},
+    "plan.suggested": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "推荐 · %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Suggested · %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "推薦 · %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "おすすめ · %@"}}}},
     "story.post": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "打开一笔至少一年前的账单。"}}, "en": {"stringUnit": {"state": "translated", "value": "Open an entry at least a year old."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "打開一筆至少一年前的帳單。"}}, "ja": {"stringUnit": {"state": "translated", "value": "一年前より古い記録を開こう。"}}}},
     "badge.post": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "来自过去的信"}}, "en": {"stringUnit": {"state": "translated", "value": "Postcard"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "來自過去的信"}}, "ja": {"stringUnit": {"state": "translated", "value": "昔の手紙"}}}},
     "story.reunion": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "隔了三十天空白，再见面也很开心。"}}, "en": {"stringUnit": {"state": "translated", "value": "Welcome back after 30 quiet days."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "隔了三十天空白，再見面也很開心。"}}, "ja": {"stringUnit": {"state": "translated", "value": "30日空いても、また会えてうれしい。"}}}},
@@ -6839,10 +6852,10 @@
     "subscription.confirmation.mode.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开启后，到期订阅不会自动记账，需要手动确认。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "When enabled, due subscriptions wait for your confirmation before recording." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開啟後，到期訂閱不會自動記帳，需要手動確認。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "有効にすると、期限のサブスクは確認するまで自動記録されません。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开启后，跟随设置的订阅需逐次确认。单独设置的订阅不受影响。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Ask before recording subscriptions that follow this setting. Individual overrides still apply." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開啟後，跟隨設定的訂閱需逐次確認。個別設定的訂閱不受影響。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "この設定に従うサブスクは記録前に毎回確認します。個別の設定が優先されます。" } }
       }
     },
     "subscription.delete.title": {

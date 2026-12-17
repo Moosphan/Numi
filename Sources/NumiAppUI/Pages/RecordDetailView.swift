@@ -16,6 +16,7 @@ public struct RecordDetailView: View {
     private let accounts: [Account]
     private let fallbackCategoryName: String?
     private let fallbackIconName: String?
+    private let planReceipt: PlanReceipt?
     private let onEdit: () -> Void
     private let onClose: () -> Void
 
@@ -28,6 +29,7 @@ public struct RecordDetailView: View {
         onConversion: ConversionAction? = nil,
         collectionRecords: [NumiCore.Transaction] = [],
         onCollection: ((CollectionAction) throws -> Void)? = nil,
+        planReceipt: PlanReceipt? = nil,
         fallbackCategoryName: String? = nil,
         fallbackIconName: String? = nil,
         onClose: @escaping () -> Void = {},
@@ -38,6 +40,7 @@ public struct RecordDetailView: View {
         self.onConversion = onConversion
         self.collectionRecords = collectionRecords
         self.onCollection = onCollection
+        self.planReceipt = planReceipt
         self.transaction = transaction
         self.categories = categories
         self.accounts = accounts
@@ -53,6 +56,7 @@ public struct RecordDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     amountHeader
                     NumiInsetDivider(leadingInset: NumiSpacing.s4, trailingInset: NumiSpacing.s4)
+                    if let planReceipt { PlanReceiptLink(receipt: planReceipt) }
                     detailRows
                     if transaction.type == .expense, let onCollection {
                         CollectionCard(record: transaction, records: collectionRecords, update: onCollection)

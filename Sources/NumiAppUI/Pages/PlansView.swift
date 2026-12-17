@@ -80,6 +80,9 @@ public struct PlansView: View {
     @State private var pendingDeleteInstallment: InstallmentPlan?
     @State private var membershipPaywallContext: MembershipPaywallContext?
 
+    private let charges: (UUID) -> [NumiCore.Transaction]?
+    private let openCharge: (UUID) -> Void
+    @AppStorage("app.subscription.requiresConfirmation") private var globalConfirmation = false
     private let allowance: MonthlyAllowance?
     private let expenses: [NumiCore.Transaction]
     private let link: (UpcomingPlanCashflowItem, UUID) -> Void
@@ -99,7 +102,7 @@ public struct PlansView: View {
     private let onUpdateSubscription: (Subscription) -> Void
     private let onDeleteSubscription: (UUID) -> Void
     private let onSkipSubscriptionBilling: (UUID) -> Void
-    private let onRecordSubscriptionBilling: (UUID) -> Void
+    private let onRecordSubscriptionBilling: (Subscription) -> Void
     private let onAddInstallmentPlan: (InstallmentPlan) -> Void
     private let onUpdateInstallmentPlan: (InstallmentPlan) -> Void
     private let onDeleteInstallmentPlan: (UUID) -> Void
@@ -112,6 +115,8 @@ public struct PlansView: View {
         budgets: [BudgetCardModel],
         openUpcoming: Binding<Bool> = .constant(false),
         reminderTarget: Binding<PlanReminderID?> = .constant(nil),
+        charges: @escaping (UUID) -> [NumiCore.Transaction]? = { _ in [] },
+        openCharge: @escaping (UUID) -> Void = { _ in },
         allowance: MonthlyAllowance? = nil,
         expenses: [NumiCore.Transaction] = [],
         link: @escaping (UpcomingPlanCashflowItem, UUID) -> Void = { _, _ in },
@@ -128,7 +133,7 @@ public struct PlansView: View {
         onUpdateSubscription: @escaping (Subscription) -> Void = { _ in },
         onDeleteSubscription: @escaping (UUID) -> Void = { _ in },
         onSkipSubscriptionBilling: @escaping (UUID) -> Void = { _ in },
-        onRecordSubscriptionBilling: @escaping (UUID) -> Void = { _ in },
+        onRecordSubscriptionBilling: @escaping (Subscription) -> Void = { _ in },
         onAddInstallmentPlan: @escaping (InstallmentPlan) -> Void = { _ in },
         onUpdateInstallmentPlan: @escaping (InstallmentPlan) -> Void = { _ in },
         onDeleteInstallmentPlan: @escaping (UUID) -> Void = { _ in },
@@ -140,6 +145,8 @@ public struct PlansView: View {
         _openUpcoming = openUpcoming
         _reminderTarget = reminderTarget
         self.budgets = budgets
+        self.charges = charges
+        self.openCharge = openCharge
         self.allowance = allowance
         self.expenses = expenses
         self.link = link
@@ -251,9 +258,13 @@ public struct PlansView: View {
                 selectedInstallmentPlan = installmentPlans.first { $0.id == planID }
             }
         }
-        .navigationDestination(item: $selectedSubscription) { sub in
+        .navigationDestination(item: $selectedSubscription) { selected in
+            let sub = subscriptions.first { $0.id == selected.id } ?? selected
             SubscriptionDetailView(
                 subscription: sub,
+                charges: charges(sub.id),
+                openCharge: openCharge,
+                recordDue: { onRecordSubscriptionBilling(sub) },
                 categories: categories,
                 accounts: accounts,
                 onEdit: {
@@ -273,6 +284,7 @@ public struct PlansView: View {
             InstallmentDetailView(
                 plan: plan,
                 periods: periods,
+                openCharge: openCharge,
                 categories: categories,
                 accounts: accounts,
                 onUpdatePeriod: onUpdateInstallmentPeriod,
@@ -612,7 +624,8 @@ public struct PlansView: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(NumiLocalized.string("subscription.next.billing"))
+                    let awaiting = sub.isEnabled && sub.nextBillingDate <= Date() && sub.requiresConfirmation(global: globalConfirmation)
+                    Text(NumiLocalized.string(awaiting ? "plan.dueNow" : "subscription.next.billing"))
                         .font(NumiFont.caption)
                         .foregroundStyle(NumiColor.textTertiary)
                     Text(sub.nextBillingDate.numiFormatted(.dateTime.month().day()))
@@ -652,7 +665,7 @@ public struct PlansView: View {
             if sub.isEnabled {
                 if sub.nextBillingDate <= Date() {
                     Button {
-                        onRecordSubscriptionBilling(sub.id)
+                        onRecordSubscriptionBilling(sub)
                     } label: {
                         Label(NumiLocalized.string("subscription.record.billing"), picnicSymbol: "checkmark.circle")
                     }
@@ -1527,6 +1540,11 @@ private struct SubscriptionFormView: View {
     @State private var customIntervalValueText = "1"
     @State private var customIntervalUnit: SubscriptionIntervalUnit = .month
     @State private var categoryID: UUID?
+    @State private var preference = BillingPreference.inherited
+
+    private var suggestion: UUID? {
+        PlanCategorySuggestion.resolve(name: name, logo: logo, installment: false, categories: categories)
+    }
     @State private var accountID: UUID?
     @State private var nextBillingDate = Date()
 
@@ -1554,6 +1572,7 @@ private struct SubscriptionFormView: View {
             _customIntervalValueText = State(initialValue: sub.customInterval.map { String($0.value) } ?? "1")
             _customIntervalUnit = State(initialValue: sub.customInterval?.unit ?? .month)
             _categoryID = State(initialValue: sub.categoryID)
+            _preference = State(initialValue: BillingPreference(sub.confirmationOverride))
             _accountID = State(initialValue: sub.accountID)
             _nextBillingDate = State(initialValue: sub.nextBillingDate)
             _note = State(initialValue: sub.note)
@@ -1570,6 +1589,7 @@ private struct SubscriptionFormView: View {
         let hasValidInterval = cycle != .custom || (draft.customInterval != nil && draft.advanced() != nil)
         let validAmount = (amount?.minorUnits ?? 0) > 0
         let canSave = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && categories.contains { $0.id == draft.categoryID && !$0.isHidden && $0.kind == .expense }
             && validAmount && hasValidInterval && compatibleAccounts.contains { $0.id == accountID }
         NavigationStack {
             NumiEditorContent {
@@ -1596,6 +1616,14 @@ private struct SubscriptionFormView: View {
                     Divider()
                     PlanAccountField(accounts: compatibleAccounts, selection: $accountID, id: "picker.subscriptionAccount")
                     Divider()
+                    PlanCategoryField(categories: categories, suggestion: suggestion, selection: $categoryID,
+                                      id: "picker.subscriptionCategory")
+                    Divider()
+                    NumiMenuRow(title: NumiLocalized.string("plan.mode"), icon: "checkmark.circle",
+                                selection: $preference, values: BillingPreference.allCases, id: "picker.billingMode") {
+                        $0.label(global: needsConfirmation)
+                    }
+                    Divider()
                     NumiDayRow(title: NumiLocalized.string("billing.start"), date: $nextBillingDate)
                         .accessibilityIdentifier("picker.subscriptionNextDate")
                 }
@@ -1605,7 +1633,7 @@ private struct SubscriptionFormView: View {
                         .foregroundStyle(NumiColor.negativeText)
                 } else if draft.isEnabled {
                     SubscriptionSchedulePreview(subscription: draft)
-                    Text(NumiLocalized.string(needsConfirmation ? "billing.manual" : "billing.automatic"))
+                    Text(NumiLocalized.string(draft.requiresConfirmation(global: needsConfirmation) ? "billing.manual" : "billing.automatic"))
                         .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
                 }
             }
@@ -1646,7 +1674,8 @@ private struct SubscriptionFormView: View {
                             nextBillingDate: Subscription.firstBillingDate(onOrAfter: nextBillingDate, cycle: cycle))
         sub.name = name
         sub.amount = amount
-        sub.categoryID = categoryID
+        sub.categoryID = categoryID ?? suggestion
+        sub.confirmationOverride = preference.overrideValue
         sub.accountID = accountID
         sub.note = note
         sub.logo = logo
@@ -1713,10 +1742,11 @@ private struct InstallmentFormView: View {
             _accountID = State(initialValue: PlanFormCurrencyResolver.compatibleAccounts(
                 accounts, currencyCode: defaultCurrencyCode
             ).first?.id)
-            let expenses = categories.filter { $0.kind == .expense && !$0.isHidden }
-            _categoryID = State(initialValue: (expenses.first { $0.builtInKey == "category.default.expense.shopping" }
-                                               ?? expenses.first)?.id)
         }
+    }
+
+    private var suggestion: UUID? {
+        PlanCategorySuggestion.resolve(name: name, logo: logo, installment: true, categories: categories)
     }
 
     private var expenses: [NumiCore.Category] {
@@ -1727,7 +1757,7 @@ private struct InstallmentFormView: View {
         var plan = InstallmentPlan(id: existing?.id ?? draftID, ledgerID: existing?.ledgerID,
                                    name: name, totalAmount: payment.total, feePerPeriod: payment.fee,
                                    periodCount: payment.count, firstPaymentDate: firstPaymentDate,
-                                   accountID: accountID, categoryID: categoryID, note: note)
+                                   accountID: accountID, categoryID: categoryID ?? suggestion, note: note)
         plan.logo = logo
         return plan
     }
@@ -1738,7 +1768,7 @@ private struct InstallmentFormView: View {
         let payment = try? result.get()
         let belowMinimum = payment.map { $0.count < minimumCount } ?? false
         let plan = belowMinimum ? nil : payment.map(makePlan)
-        let hasCategory = expenses.contains { $0.id == categoryID }
+        let hasCategory = expenses.contains { $0.id == (categoryID ?? suggestion) }
         let canSave = plan != nil && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && hasCategory && compatibleAccounts.contains { $0.id == accountID }
         NavigationStack {
@@ -1764,15 +1794,8 @@ private struct InstallmentFormView: View {
                     Divider()
                     PlanAccountField(accounts: compatibleAccounts, selection: $accountID, id: "picker.installmentAccount")
                     Divider()
-                    NumiMenuRow(title: NumiLocalized.string("record.category"), icon: "square.grid.2x2",
-                                selection: $categoryID, values: expenses.map { Optional($0.id) },
-                                id: "picker.installmentCategory") { id in
-                        expenses.first { $0.id == id }?.localizedDisplayName ?? NumiLocalized.string("goal.relink")
-                    }
-                    if !hasCategory {
-                        Text(NumiLocalized.string("plan.category")).font(NumiFont.footnote)
-                            .foregroundStyle(NumiColor.negativeText)
-                    }
+                    PlanCategoryField(categories: expenses, suggestion: suggestion, selection: $categoryID,
+                                      id: "picker.installmentCategory")
                     Divider()
                     NumiDayRow(title: NumiLocalized.string("installment.first.date"), date: $firstPaymentDate)
                         .accessibilityIdentifier("picker.installmentFirstDate")
@@ -1823,6 +1846,10 @@ private struct InstallmentFormView: View {
 private struct SubscriptionDetailView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     let subscription: Subscription
+    let charges: [NumiCore.Transaction]?
+    let openCharge: (UUID) -> Void
+    let recordDue: () -> Void
+    @AppStorage("app.subscription.requiresConfirmation") private var globalConfirmation = false
     let categories: [NumiCore.Category]
     let accounts: [Account]
     let onEdit: () -> Void
@@ -1858,6 +1885,8 @@ private struct SubscriptionDetailView: View {
 
                     detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(subscription.amount))
                     detailRow(NumiLocalized.string( "subscription.cycle"), value: subscription.billingCycleLabel)
+                    detailRow(NumiLocalized.string("plan.mode"),
+                              value: BillingPreference(subscription.confirmationOverride).label(global: globalConfirmation))
                     if !subscription.isEnabled {
                         detailRow(NumiLocalized.string("subscription.next.billing"), value: subscription.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
                     }
@@ -1874,6 +1903,13 @@ private struct SubscriptionDetailView: View {
                 }
                 .padding(NumiSpacing.s5)
                 .numiCard()
+
+                if subscription.isEnabled && subscription.nextBillingDate <= Date() {
+                    Button(NumiLocalized.string("subscription.record.billing"), action: recordDue)
+                        .buttonStyle(NumiActionStyle())
+                        .accessibilityIdentifier("plan.confirmDue")
+                }
+                PlanChargeHistory(records: charges) { openCharge($0.id) }
 
                 if subscription.isEnabled {
                     SubscriptionSchedulePreview(subscription: subscription)
@@ -1970,6 +2006,7 @@ private struct InstallmentDetailView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     let plan: InstallmentPlan
     let periods: [InstallmentPeriod]
+    let openCharge: (UUID) -> Void
     let categories: [NumiCore.Category]
     let accounts: [Account]
     let onUpdatePeriod: (InstallmentPeriod) -> Void
@@ -2047,6 +2084,12 @@ private struct InstallmentDetailView: View {
         let pending = !period.isPaid && !period.isSkipped && period.transactionID == nil
         let id = "installment.period.\(period.periodIndex)"
         return HStack(spacing: 4) {
+            if let transactionID = period.transactionID {
+                Button(NumiLocalized.string("plan.recordView")) { openCharge(transactionID) }
+                    .buttonStyle(NumiPressStyle()).font(NumiFont.bodySmall.weight(.bold))
+                    .foregroundStyle(NumiColor.accentDeep).frame(minHeight: 44)
+                    .accessibilityIdentifier(id + ".entry")
+            }
             if pending, paymentAccount != nil {
                 Button { recordingPeriod = period } label: {
                     Text(NumiLocalized.string("plan.record"))

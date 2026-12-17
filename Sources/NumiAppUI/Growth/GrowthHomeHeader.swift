@@ -67,7 +67,7 @@ struct GrowthHomeHeader: View {
                 .frame(width: 32, height: 24)
                 .overlay(alignment: .topTrailing) {
                     if diary.unread > 0 {
-                        Circle().fill(Color.red).frame(width: 10, height: 10)
+                        Circle().fill(NumiColor.negativeText).frame(width: 10, height: 10)
                             .overlay(Circle().stroke(NumiColor.surfacePage, lineWidth: 1.5))
                             .offset(x: 3, y: -4).transition(.scale)
                     }

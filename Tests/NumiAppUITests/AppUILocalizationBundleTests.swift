@@ -929,10 +929,10 @@ final class AppUILocalizationBundleTests: XCTestCase {
 
     func testSubscriptionConfirmationModeCopyIsLocalized() {
         let expectedValues = [
-            "zh-Hans": (title: "扣费需确认", detail: "开启后，到期订阅不会自动记账，需要手动确认。"),
-            "en": (title: "Confirm Billing Manually", detail: "When enabled, due subscriptions wait for your confirmation before recording."),
-            "zh-Hant": (title: "扣款需確認", detail: "開啟後，到期訂閱不會自動記帳，需要手動確認。"),
-            "ja": (title: "請求を手動確認", detail: "有効にすると、期限のサブスクは確認するまで自動記録されません。")
+            "zh-Hans": (title: "扣费需确认", detail: "开启后，跟随设置的订阅需逐次确认。单独设置的订阅不受影响。"),
+            "en": (title: "Confirm Billing Manually", detail: "Ask before recording subscriptions that follow this setting. Individual overrides still apply."),
+            "zh-Hant": (title: "扣款需確認", detail: "開啟後，跟隨設定的訂閱需逐次確認。個別設定的訂閱不受影響。"),
+            "ja": (title: "請求を手動確認", detail: "この設定に従うサブスクは記録前に毎回確認します。個別の設定が優先されます。")
         ]
 
         for (language, expected) in expectedValues {

@@ -286,12 +286,10 @@ struct RootShellView: View {
         .tint(NumiColor.accentDeep)
         .task {
             await membership.start()
-            if !requiresSubscriptionConfirmation {
-                do {
-                    try store.processDueSubscriptions()
-                } catch {
-                    initializationError = error.localizedDescription
-                }
+            do {
+                try store.processDueSubscriptions(globalConfirmation: requiresSubscriptionConfirmation)
+            } catch {
+                initializationError = error.localizedDescription
             }
             checkAutomaticBackup()
             BackupReminderCenter.shared.refresh()
@@ -379,12 +377,10 @@ struct RootShellView: View {
             lockTimer = nil
             store.refreshFromExternalChanges()
 
-            if !requiresSubscriptionConfirmation {
-                do {
-                    try store.processDueSubscriptions()
-                } catch {
-                    initializationError = error.localizedDescription
-                }
+            do {
+                try store.processDueSubscriptions(globalConfirmation: requiresSubscriptionConfirmation)
+            } catch {
+                initializationError = error.localizedDescription
             }
 
             refreshPlanReminders(force: true)
@@ -884,6 +880,17 @@ struct RootShellView: View {
         return NavigationStack {
             PlansView(
                 budgets: cards, openUpcoming: $openUpcoming, reminderTarget: $planTarget,
+                charges: { id in
+                    guard let ledgerID = currentLedger?.id else { return nil }
+                    return try? store.subscriptionCharges(id: id, ledgerID: ledgerID)
+                },
+                openCharge: { id in
+                    guard let tx = store.visibleTransaction(id: id), tx.ledgerID == currentLedger?.id else {
+                        showToast(NumiLocalized.string("nm.unavailable"), isError: true)
+                        return
+                    }
+                    recordRoute = RecordRoute(transaction: tx)
+                },
                 allowance: allowance(for: cards),
                 expenses: expenses.filter { $0.type == .expense && $0.reimbursementID == nil && $0.occurredAt <= Date() },
                 link: { item, id in
@@ -970,9 +977,9 @@ struct RootShellView: View {
                         initializationError = error.localizedDescription
                     }
                 },
-                onRecordSubscriptionBilling: { id in
+                onRecordSubscriptionBilling: { expected in
                     do {
-                        guard try store.recordNextSubscriptionBilling(id: id) != nil else {
+                        guard try store.recordNextSubscriptionBilling(id: expected.id, expected: expected) != nil else {
                             showToast(NumiLocalized.string("nm.unavailable"), isError: true)
                             return
                         }
@@ -2214,6 +2221,9 @@ private struct RecordPanel: View {
                                      didSave()
                                  },
                                  collectionRecords: rows, onCollection: { try store.updateCollection(expenseID: record.id, action: $0) },
+                                 planReceipt: PlanReceipt(record: current, subscriptions: store.subscriptions,
+                                    plans: store.installmentPlans, periods: store.installmentPeriods,
+                                    ledgers: store.ledgers, records: rows),
                                  onClose: { dismiss() }, onEdit: { editingRecord = current })
                     .transition(transition)
             }

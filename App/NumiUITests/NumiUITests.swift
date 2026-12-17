@@ -1783,6 +1783,68 @@ final class NumiUITests: XCTestCase {
         return app
     }
 
+    func testPlanBillingOverrideAndLinkedHistory() {
+        let app = newLogoPlan()
+        app.buttons["logo.brand.tencent-video"].tap()
+        app.buttons["logo.apply"].tap()
+        let category = app.buttons["picker.subscriptionCategory"]
+        XCTAssertTrue(category.waitForExistence(timeout: 8))
+        XCTAssertEqual(category.value as? String, "推荐 · 娱乐")
+        category.tap()
+        app.buttons["餐饮"].firstMatch.tap()
+        let mode = app.buttons["picker.billingMode"]
+        XCTAssertEqual(mode.value as? String, "跟随设置 · 逐次确认")
+        mode.tap()
+        app.buttons["自动记账"].firstMatch.tap()
+        XCTAssertEqual(mode.value as? String, "自动记账")
+        saveScreenshot(named: "billing-form")
+        let name = app.textFields["input.subscriptionName"]
+        name.tap()
+        name.typeText("Video")
+        let amount = app.textFields["input.subscriptionAmount"]
+        amount.tap()
+        amount.typeText("38")
+        app.buttons["action.saveSubscription"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.subscription.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        app.buttons["tab.plans"].tap()
+        let scroll = app.scrollViews["scroll.plansHome"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 8))
+        for _ in 0..<3 where !row.isHittable { scroll.swipeUp() }
+        row.tap()
+        let charges = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plan.charge.'"))
+        let charge = charges.firstMatch
+        XCTAssertTrue(charge.waitForExistence(timeout: 8))
+        XCTAssertEqual(charges.count, 1)
+        XCTAssertTrue(charge.label.contains("38.00"), charge.label)
+        XCTAssertTrue(app.staticTexts["餐饮"].exists)
+        saveScreenshot(named: "billing-detail")
+        charge.tap()
+        let link = app.buttons["record.plan"]
+        XCTAssertTrue(link.waitForExistence(timeout: 6))
+        XCTAssertTrue(link.label.contains("Video"))
+        saveScreenshot(named: "billing-entry")
+        link.tap()
+        XCTAssertTrue(app.staticTexts["扣费记录"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "billing-linked")
+    }
+
+    func testPlanManualBillingOnlyAdvancesOnce() {
+        let app = launchApp(arguments: ["-app.subscription.requiresConfirmation", "YES"])
+        let row = createMusicSubscription(in: app)
+        row.tap()
+        let confirm = app.buttons["plan.confirmDue"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let charges = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plan.charge.'"))
+        XCTAssertTrue(charges.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(charges.count, 1)
+        XCTAssertFalse(confirm.exists)
+    }
+
     func testPlanLogoSubscription() {
         let app = newLogoPlan()
         app.buttons["logo.brand.tencent-video"].tap()
@@ -2064,6 +2126,26 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["action.undoSave"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.scrollViews["scroll.plansHome"].waitForExistence(timeout: 5))
+    }
+
+    func testInstallmentOpensPaymentAndShowsSourcePeriod() {
+        let app = reminderApp(4)
+        let detail = app.scrollViews["scroll.installmentDetail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        let record = app.buttons["installment.period.0.record"]
+        if !record.isHittable { detail.swipeUp() }
+        record.tap()
+        let confirm = app.buttons["payment.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let open = app.buttons["installment.period.0.entry"]
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        if !open.isHittable { detail.swipeUp() }
+        open.tap()
+        let link = app.buttons["record.plan"]
+        XCTAssertTrue(link.waitForExistence(timeout: 6))
+        XCTAssertTrue(link.label.contains("第 1 期"), link.label)
+        saveScreenshot(named: "installment-linked")
     }
 
     func testInstallmentCannotRemoveAnAlreadyPaidPeriod() {

@@ -8,6 +8,8 @@ public enum TransactionType: String, Codable, Sendable {
 
 public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public var matchedPlan: UUID?
+    /// The scheduled occurrence is independent of the editable transaction date.
+    public var planDueDate: Date?
     public var pendingRefund: Bool?
     public var refundCategoryID: UUID?
     public let id: UUID
@@ -26,7 +28,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
     public let convertedAmountAtRecord: Money?
 
     private enum CodingKeys: String, CodingKey {
-        case pendingRefund, refundCategoryID, matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
+        case pendingRefund, refundCategoryID, planDueDate, matchedPlan, id, type, amount, occurredAt, categoryID, accountID, targetAccountID, ledgerID, note
         case reimbursementID, refundOfTransactionID, convertedAmountAtRecord
     }
 
@@ -126,6 +128,7 @@ public struct Transaction: Codable, Equatable, Identifiable, Sendable {
         self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
         pendingRefund = try container.decodeIfPresent(Bool.self, forKey: .pendingRefund)
         refundCategoryID = try container.decodeIfPresent(UUID.self, forKey: .refundCategoryID)
+        self.planDueDate = try container.decodeIfPresent(Date.self, forKey: .planDueDate)
         self.matchedPlan = try container.decodeIfPresent(UUID.self, forKey: .matchedPlan)
         self.reimbursementID = try container.decodeIfPresent(UUID.self, forKey: .reimbursementID)
         self.refundOfTransactionID = try container.decodeIfPresent(UUID.self, forKey: .refundOfTransactionID)

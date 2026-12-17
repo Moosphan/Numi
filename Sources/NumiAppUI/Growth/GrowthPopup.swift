@@ -13,7 +13,7 @@ struct GrowthPopup<Content: View>: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.38).ignoresSafeArea()
+            NumiColor.modalScrim.ignoresSafeArea()
                 .onTapGesture(perform: close).accessibilityHidden(true)
             ViewThatFits(in: .vertical) {
                 content().fixedSize(horizontal: false, vertical: true)
