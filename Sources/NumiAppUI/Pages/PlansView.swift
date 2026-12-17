@@ -69,6 +69,10 @@ public struct PlansView: View {
     @Binding private var openUpcoming: Bool
     @Binding private var reminderTarget: PlanReminderID?
     @State private var editingDraft: BudgetDraft?
+    @State private var statusFilter: Subscription.Status?
+    @State private var proposal: Subscription?
+    private let historyRevision: Int
+    private let history: () -> [NumiCore.Transaction]
     @State private var showAddSubscription = false
     @State private var showAddInstallment = false
     @State private var editingSubscription: Subscription?
@@ -115,6 +119,8 @@ public struct PlansView: View {
         budgets: [BudgetCardModel],
         openUpcoming: Binding<Bool> = .constant(false),
         reminderTarget: Binding<PlanReminderID?> = .constant(nil),
+        historyRevision: Int = 0,
+        history: @escaping () -> [NumiCore.Transaction] = { [] },
         charges: @escaping (UUID) -> [NumiCore.Transaction]? = { _ in [] },
         openCharge: @escaping (UUID) -> Void = { _ in },
         allowance: MonthlyAllowance? = nil,
@@ -145,6 +151,8 @@ public struct PlansView: View {
         _openUpcoming = openUpcoming
         _reminderTarget = reminderTarget
         self.budgets = budgets
+        self.historyRevision = historyRevision
+        self.history = history
         self.charges = charges
         self.openCharge = openCharge
         self.allowance = allowance
@@ -364,9 +372,10 @@ public struct PlansView: View {
         }
         .numiSheet(isPresented: $showAddSubscription) {
             SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode,
-                                 creation: subscriptionRequest) { sub in
+                                 proposal: proposal, creation: subscriptionRequest) { sub in
                 var copy = sub
                 copy.ledgerID = ledger?.id
+                statusFilter = nil
                 onAddSubscription(copy)
                 showAddSubscription = false
             }
@@ -579,6 +588,11 @@ public struct PlansView: View {
                 accessibilityIdentifier: "plans.section.subscriptions"
             )
 
+            if let ledger {
+                SubscriptionCenter(plans: subscriptions, ledger: ledger, revision: historyRevision, records: history, filter: $statusFilter) {
+                    startAddingSubscription(proposal: $0)
+                }.id(ledger.id)
+            }
             MembershipLimitNotice(request: subscriptionRequest)
 
             if subscriptions.isEmpty {
@@ -592,7 +606,9 @@ public struct PlansView: View {
                     action: { startAddingSubscription() }
                 )
             } else {
-                ForEach(subscriptions) { sub in
+                let filtered = subscriptions.filter { statusFilter == nil || $0.status() == statusFilter }
+                if filtered.isEmpty { Text(NumiLocalized.string("renew.none")).font(NumiFont.bodySmall) }
+                ForEach(filtered) { sub in
                     subscriptionRow(sub)
                 }
             }
@@ -616,7 +632,8 @@ public struct PlansView: View {
                     Text(sub.name)
                         .font(NumiFont.bodyStrong)
                         .foregroundStyle(sub.isEnabled ? NumiColor.textPrimary : NumiColor.textTertiary)
-                    Text("\(sub.billingCycleLabel) · \(privacyAmountDisplayPolicy.display(sub.amount))")
+                    let priceLabel = sub.terms?.nextPrice == nil ? sub.billingCycleLabel : NumiLocalized.string("renew.next")
+                    Text("\(priceLabel) · \(privacyAmountDisplayPolicy.display(sub.nextPrice))")
                         .font(NumiFont.bodySmall)
                         .foregroundStyle(NumiColor.textSecondary)
                 }
@@ -624,13 +641,16 @@ public struct PlansView: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 2) {
-                    let awaiting = sub.isEnabled && sub.nextBillingDate <= Date() && sub.requiresConfirmation(global: globalConfirmation)
-                    Text(NumiLocalized.string(awaiting ? "plan.dueNow" : "subscription.next.billing"))
+                    let awaiting = sub.scheduled(sub.nextBillingDate) && sub.nextBillingDate <= Date() && sub.requiresConfirmation(global: globalConfirmation)
+                    let state = sub.status()
+                    Text(NumiLocalized.string(state == .active ? (awaiting ? "plan.dueNow" : "subscription.next.billing") : "renew." + state.rawValue))
                         .font(NumiFont.caption)
                         .foregroundStyle(NumiColor.textTertiary)
-                    Text(sub.nextBillingDate.numiFormatted(.dateTime.month().day()))
-                        .font(NumiFont.bodySmall)
-                        .foregroundStyle(NumiColor.textPrimary)
+                    if sub.scheduled(sub.nextBillingDate) {
+                        Text(sub.nextBillingDate.numiFormatted(.dateTime.month().day()))
+                            .font(NumiFont.bodySmall)
+                            .foregroundStyle(NumiColor.textPrimary)
+                    }
                 }
             }
             .padding(NumiSpacing.s4)
@@ -651,18 +671,20 @@ public struct PlansView: View {
                 Label(NumiLocalized.string("common.edit"), picnicSymbol: "square.and.pencil")
             }
 
-            Button {
-                var updated = sub
-                updated.isEnabled.toggle()
-                onUpdateSubscription(updated)
-            } label: {
-                Label(
-                    sub.isEnabled ? "subscription.pause" : "subscription.resume",
-                    picnicSymbol: sub.isEnabled ? "pause.circle" : "play.circle"
-                )
+            if sub.status() != .cancelled && sub.status() != .expired {
+                let pause = sub.status() != .paused
+                Button {
+                    var updated = sub
+                    updated.terms?.resumeOn = nil
+                    if pause { updated.isEnabled = false } else { updated.resume(on: Date()) }
+                    onUpdateSubscription(updated)
+                } label: {
+                    Label(NumiLocalized.string(pause ? "subscription.pause" : "subscription.resume"),
+                          picnicSymbol: pause ? "pause.circle" : "play.circle")
+                }
             }
 
-            if sub.isEnabled {
+            if sub.scheduled(sub.nextBillingDate) {
                 if sub.nextBillingDate <= Date() {
                     Button {
                         onRecordSubscriptionBilling(sub)
@@ -841,7 +863,8 @@ public struct PlansView: View {
     private var subscriptionRequest: MembershipFeatureRequest { .createSubscription(currentCount: subscriptions.count) }
     private var installmentRequest: MembershipFeatureRequest { .createInstallment(currentCount: installmentPlans.count) }
 
-    private func startAddingSubscription() {
+    private func startAddingSubscription(proposal: Subscription? = nil) {
+        self.proposal = proposal
         switch membership.decision(for: subscriptionRequest) {
         case .granted:
             showAddSubscription = true
@@ -873,7 +896,7 @@ public struct PlansView: View {
     private func shareText(_ sub: Subscription) -> String {
         """
         \(NumiLocalized.string( "share.note"))【\(NumiLocalized.string( "subscription.title"))】\(sub.name)
-        \(NumiLocalized.string( "record.amount"))：\(privacyAmountDisplayPolicy.display(sub.amount))
+        \(NumiLocalized.string( "record.amount"))：\(privacyAmountDisplayPolicy.display(sub.nextPrice))
         \(NumiLocalized.string( "subscription.cycle"))：\(sub.billingCycleLabel)
         \(NumiLocalized.string( "subscription.next.billing"))：\(sub.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
         """
@@ -1540,6 +1563,7 @@ private struct SubscriptionFormView: View {
     @State private var customIntervalValueText = "1"
     @State private var customIntervalUnit: SubscriptionIntervalUnit = .month
     @State private var categoryID: UUID?
+    @State private var renewal = RenewalDraft(nil)
     @State private var preference = BillingPreference.inherited
 
     private var suggestion: UUID? {
@@ -1557,7 +1581,7 @@ private struct SubscriptionFormView: View {
     @State private var paywall: MembershipPaywallContext?
 
     init(categories: [NumiCore.Category], accounts: [Account], defaultCurrencyCode: String = "CNY",
-         existing: Subscription? = nil, creation: MembershipFeatureRequest? = nil, onSave: @escaping (Subscription) -> Void) {
+         existing: Subscription? = nil, proposal: Subscription? = nil, creation: MembershipFeatureRequest? = nil, onSave: @escaping (Subscription) -> Void) {
         self.creation = existing == nil ? creation : nil
         self.categories = categories
         self.accounts = accounts
@@ -1565,7 +1589,8 @@ private struct SubscriptionFormView: View {
         self.existing = existing
         _logo = State(initialValue: existing?.logo)
         self.onSave = onSave
-        if let sub = existing {
+        _renewal = State(initialValue: RenewalDraft(existing))
+        if let sub = existing ?? proposal {
             _name = State(initialValue: sub.name)
             _amountText = State(initialValue: AccountDraft.decimalText(for: sub.amount))
             _cycle = State(initialValue: sub.cycle)
@@ -1590,7 +1615,7 @@ private struct SubscriptionFormView: View {
         let validAmount = (amount?.minorUnits ?? 0) > 0
         let canSave = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && categories.contains { $0.id == draft.categoryID && !$0.isHidden && $0.kind == .expense }
-            && validAmount && hasValidInterval && compatibleAccounts.contains { $0.id == accountID }
+            && validAmount && renewal.valid(currency: currencyCode) && hasValidInterval && compatibleAccounts.contains { $0.id == accountID }
         NavigationStack {
             NumiEditorContent {
                 PlanIdentityFields(installment: false, currency: currencyCode, name: $name,
@@ -1619,19 +1644,22 @@ private struct SubscriptionFormView: View {
                     PlanCategoryField(categories: categories, suggestion: suggestion, selection: $categoryID,
                                       id: "picker.subscriptionCategory")
                     Divider()
-                    NumiMenuRow(title: NumiLocalized.string("plan.mode"), icon: "checkmark.circle",
-                                selection: $preference, values: BillingPreference.allCases, id: "picker.billingMode") {
-                        $0.label(global: needsConfirmation)
+                    if renewal.mode != .manual {
+                        NumiMenuRow(title: NumiLocalized.string("plan.mode"), icon: "checkmark.circle",
+                                    selection: $preference, values: BillingPreference.allCases, id: "picker.billingMode") {
+                            $0.label(global: needsConfirmation)
+                        }
+                        Divider()
                     }
-                    Divider()
-                    NumiDayRow(title: NumiLocalized.string("billing.start"), date: $nextBillingDate)
+                    NumiDayRow(title: NumiLocalized.string(renewal.mode == .trial ? "renew.first" : "billing.start"), date: $nextBillingDate)
                         .accessibilityIdentifier("picker.subscriptionNextDate")
                 }
                 .animation(NumiMotion.tab(reduce: reduce), value: cycle)
+                RenewalFields(draft: $renewal, currency: currencyCode)
                 if !hasValidInterval {
                     Text(NumiLocalized.string("billing.invalid")).font(NumiFont.footnote)
                         .foregroundStyle(NumiColor.negativeText)
-                } else if draft.isEnabled {
+                } else if draft.scheduled(draft.nextBillingDate) {
                     SubscriptionSchedulePreview(subscription: draft)
                     Text(NumiLocalized.string(draft.requiresConfirmation(global: needsConfirmation) ? "billing.manual" : "billing.automatic"))
                         .font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
@@ -1679,6 +1707,7 @@ private struct SubscriptionFormView: View {
         sub.accountID = accountID
         sub.note = note
         sub.logo = logo
+        renewal.apply(to: &sub)
         return sub
     }
 
@@ -1875,7 +1904,7 @@ private struct SubscriptionDetailView: View {
                             Text(subscription.name)
                                 .font(NumiFont.title)
                                 .foregroundStyle(NumiColor.textPrimary)
-                            Text(subscription.isEnabled ? NumiLocalized.string( "budget.normal") : NumiLocalized.string( "budget.disabled"))
+                            Text(NumiLocalized.string("renew." + subscription.status().rawValue))
                                 .font(NumiFont.bodySmall)
                                 .foregroundStyle(subscription.isEnabled ? NumiColor.positiveText : NumiColor.textTertiary)
                         }
@@ -1886,9 +1915,9 @@ private struct SubscriptionDetailView: View {
                     detailRow(NumiLocalized.string( "subscription.amount"), value: privacyAmountDisplayPolicy.display(subscription.amount))
                     detailRow(NumiLocalized.string( "subscription.cycle"), value: subscription.billingCycleLabel)
                     detailRow(NumiLocalized.string("plan.mode"),
-                              value: BillingPreference(subscription.confirmationOverride).label(global: globalConfirmation))
-                    if !subscription.isEnabled {
-                        detailRow(NumiLocalized.string("subscription.next.billing"), value: subscription.nextBillingDate.numiFormatted(.dateTime.year().month().day()))
+                              value: BillingPreference(subscription.terms?.manual == true ? true : subscription.confirmationOverride).label(global: globalConfirmation))
+                    if subscription.terms?.nextPrice != nil && subscription.scheduled(subscription.nextBillingDate) {
+                        detailRow(NumiLocalized.string("renew.next"), value: privacyAmountDisplayPolicy.display(subscription.nextPrice))
                     }
 
                     if let cat = categories.first(where: { $0.id == subscription.categoryID }) {
@@ -1904,20 +1933,23 @@ private struct SubscriptionDetailView: View {
                 .padding(NumiSpacing.s5)
                 .numiCard()
 
-                if subscription.isEnabled && subscription.nextBillingDate <= Date() {
+                if subscription.scheduled(subscription.nextBillingDate) && subscription.nextBillingDate <= Date() {
                     Button(NumiLocalized.string("subscription.record.billing"), action: recordDue)
                         .buttonStyle(NumiActionStyle())
                         .accessibilityIdentifier("plan.confirmDue")
                 }
                 PlanChargeHistory(records: charges) { openCharge($0.id) }
 
-                if subscription.isEnabled {
+                if subscription.scheduled(subscription.nextBillingDate) {
                     SubscriptionSchedulePreview(subscription: subscription)
                         .padding(NumiSpacing.s4)
                         .numiCard()
                 }
 
-                PlanReminderRow(id: .subscription(subscription.id))
+                if subscription.scheduled(subscription.nextBillingDate) {
+                    PlanReminderRow(id: .subscription(subscription.id))
+                }
+                RenewalDetails(plan: subscription)
 
                 // Delete button
                 Button {

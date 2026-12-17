@@ -96,10 +96,15 @@ struct PlanReminderSchedule: Equatable {
         for sub in subscriptions {
             let id = PlanReminderID.subscription(sub.id)
             inventory.insert(id)
-            guard sub.isEnabled else { continue }
+            guard sub.scheduled(sub.nextBillingDate, calendar: calendar) else { continue }
             active.insert(id)
-            requests[id] = make(id, due: sub.nextBillingDate, lead: options.subscriptionDays,
-                                name: sub.name, amount: sub.amount)
+            let title = sub.terms?.trial == true ? NumiLocalized.string("renew.trialNotice") :
+                sub.terms?.nextPrice != nil && sub.nextPrice.minorUnits > sub.amount.minorUnits ? NumiLocalized.string("renew.increase") : nil
+            if let request = make(id, due: sub.nextBillingDate, lead: options.subscriptionDays,
+                                name: sub.name, amount: sub.nextPrice) {
+                requests[id] = PlanReminder(id: id, fire: request.fire, title: request.anonymous ? request.title : title ?? request.title,
+                                            body: request.body, anonymous: request.anonymous)
+            }
         }
         let byPlan = Dictionary(grouping: periods.filter { !$0.isPaid && !$0.isSkipped }, by: \.planID)
         for plan in plans {

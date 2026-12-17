@@ -31,7 +31,7 @@ public struct PlanReminderDirectory: Equatable {
             entries[id] = Entry(id: id, name: name, logo: logo, ledger: matches.count == 1 ? matches.first : nil, active: active)
         }
         for sub in subscriptions {
-            insert(.subscription(sub.id), name: sub.name, logo: sub.logo, owner: sub.ledgerID, active: sub.isEnabled)
+            insert(.subscription(sub.id), name: sub.name, logo: sub.logo, owner: sub.ledgerID, active: sub.scheduled(sub.nextBillingDate))
         }
         let pending = Set(periods.lazy.filter { !$0.isPaid && !$0.isSkipped }.map(\.planID))
         for plan in plans {

@@ -59,7 +59,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
                     sourceID: subscription.id, kind: .subscription,
                     title: subscription.name,
                     dueDate: dueDate,
-                    amount: subscription.amount, logo: subscription.logo
+                    amount: dueDate == subscription.nextBillingDate ? subscription.nextPrice : subscription.amount, logo: subscription.logo
                 ))
             }
         }

@@ -880,6 +880,8 @@ struct RootShellView: View {
         return NavigationStack {
             PlansView(
                 budgets: cards, openUpcoming: $openUpcoming, reminderTarget: $planTarget,
+                historyRevision: store.changeRevision,
+                history: { currentLedger.map { store.visibleTransactions(for: $0.id) } ?? [] },
                 charges: { id in
                     guard let ledgerID = currentLedger?.id else { return nil }
                     return try? store.subscriptionCharges(id: id, ledgerID: ledgerID)

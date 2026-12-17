@@ -72,10 +72,11 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
     /// A missing value (including older backups) uses the known next date.
     public var originalBillingDay: Int?
     /// Nil inherits the app preference, including subscriptions from older backups.
+    public var terms: SubscriptionTerms?
     public var confirmationOverride: Bool?
 
     public func requiresConfirmation(global: Bool) -> Bool {
-        confirmationOverride ?? global
+        terms?.manual == true || (confirmationOverride ?? global)
     }
     public var isEnabled: Bool
     public var note: String
@@ -131,6 +132,9 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
         let next = nextBillingDateAfter(nextBillingDate, calendar: calendar)
         guard next > nextBillingDate else { return nil }
         var updated = self
+        updated.terms?.nextPrice = nil
+        updated.terms?.trial = false
+        updated.terms?.resumeOn = nil
         updated.nextBillingDate = next
         updated.originalBillingDay = billingDay(in: calendar).flatMap {
             $0 > calendar.component(.day, from: next) ? $0 : nil
@@ -209,7 +213,7 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
         guard isEnabled else { return [] }
         var dates: [Date] = []
         var nextDate = nextBillingDate
-        while nextDate <= date {
+        while nextDate <= date && scheduled(nextDate, calendar: calendar) {
             dates.append(nextDate)
             let advanced = nextBillingDateAfter(nextDate, calendar: calendar)
             guard advanced > nextDate else { break }
@@ -219,7 +223,7 @@ public struct Subscription: Identifiable, Codable, Equatable, Hashable, Sendable
     }
 
     public func reminderDate(daysBefore: Int = 1, calendar: Calendar = .current) -> Date? {
-        guard isEnabled, daysBefore >= 0 else { return nil }
+        guard scheduled(nextBillingDate, calendar: calendar), daysBefore >= 0 else { return nil }
         return calendar.date(byAdding: .day, value: -daysBefore, to: nextBillingDate)
     }
 }

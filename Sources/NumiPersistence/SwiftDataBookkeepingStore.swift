@@ -176,6 +176,7 @@ final class SubscriptionEntity {
     var customIntervalUnitRawValue: String?
     var originalBillingDay: Int?
     var confirmationOverride: Bool?
+    var termsData: Data?
     var categoryID: UUID?
     var accountID: UUID?
     var nextBillingDate: Date
@@ -500,7 +501,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = sub.ledgerID
         entity.confirmationOverride = sub.confirmationOverride
-        entity.originalBillingDay = sub.originalBillingDay
+        try entity.setBillingDate(from: sub)
         context.insert(entity)
         try save()
         changeRevision += 1
@@ -509,6 +510,13 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     public func updateSubscription(_ sub: Subscription) throws {
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == sub.id }) else { return }
+        var sub = sub
+        let old = entity.domainModel
+        if old.amount != sub.amount {
+            var terms = sub.terms ?? SubscriptionTerms()
+            terms.recordPrice(from: old.amount, to: sub.amount)
+            sub.terms = terms
+        }
         entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
         entity.ledgerID = sub.ledgerID ?? entity.ledgerID
         entity.name = sub.name
@@ -520,7 +528,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         entity.categoryID = sub.categoryID
         entity.accountID = sub.accountID
         entity.confirmationOverride = sub.confirmationOverride
-        entity.setBillingDate(from: sub)
+        try entity.setBillingDate(from: sub)
         entity.isEnabled = sub.isEnabled
         entity.note = sub.note
         try save()
@@ -553,8 +561,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == id }), entity.isEnabled else {
             return false
         }
-        guard let next = entity.domainModel.advanced(calendar: calendar) else { return false }
-        entity.setBillingDate(from: next)
+        guard entity.domainModel.scheduled(entity.nextBillingDate, calendar: calendar),
+              let next = entity.domainModel.advanced(calendar: calendar) else { return false }
+        try entity.setBillingDate(from: next)
         do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
@@ -575,7 +584,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         guard let subscription = subscriptions.first(where: { $0.id == id }),
               expected == nil || expected == subscription,
               let ledger = owner(subscription.ledgerID),
-              subscription.isEnabled,
+              subscription.scheduled(subscription.nextBillingDate, calendar: calendar),
               subscription.nextBillingDate <= date,
               let accountID = subscription.accountID ?? accounts.first?.id,
               let account = accounts.first(where: { $0.id == accountID }),
@@ -586,14 +595,17 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
         guard let entity = fetchSubscriptionEntities().first(where: { $0.id == id }) else { return nil }
         guard let next = subscription.advanced(calendar: calendar) else { return nil }
+        let termsData = try next.terms.map { try PropertyListEncoder().encode($0) }
         let transaction = try createTransaction(
-            type: .expense, amount: subscription.amount, categoryID: subscription.categoryID,
+            type: .expense, amount: subscription.nextPrice, categoryID: subscription.categoryID,
             accountID: accountID, ledgerID: ledger.id,
             note: subscription.note.isEmpty ? subscription.name : subscription.note,
             occurredAt: subscription.nextBillingDate, matchedPlan: id, planDueDate: subscription.nextBillingDate
         ) { _ in
             entity.ledgerID = ledger.id
-            entity.setBillingDate(from: next)
+            entity.nextBillingDate = next.nextBillingDate
+            entity.originalBillingDay = next.originalBillingDay
+            entity.termsData = termsData
         }
         objectWillChange.send()
         return transaction
@@ -819,12 +831,13 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         switch item.kind {
         case .subscription:
             guard let sub = fetchSubscriptionEntities().first(where: { $0.id == source }),
-                  sub.isEnabled, sub.nextBillingDate == item.dueDate, owner(sub.ledgerID)?.id == tx.ledgerID,
+                  sub.domainModel.scheduled(item.dueDate, calendar: calendar), sub.domainModel.nextPrice == item.amount,
+                  sub.nextBillingDate == item.dueDate, owner(sub.ledgerID)?.id == tx.ledgerID,
                   sub.accountID == nil || sub.accountID == tx.accountID else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
             guard let next = sub.domainModel.advanced(calendar: calendar) else {
                 throw SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule
             }
-            sub.setBillingDate(from: next)
+            try sub.setBillingDate(from: next)
         case .installment:
             guard let period = fetchInstallmentPeriodEntities().first(where: { $0.id == source }),
                   !period.isPaid, !period.isSkipped, period.dueDate == item.dueDate,
@@ -1175,7 +1188,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             entity.logoData = try sub.logo.map { try PropertyListEncoder().encode($0) }
             entity.ledgerID = sub.ledgerID
             entity.confirmationOverride = sub.confirmationOverride
-            entity.originalBillingDay = sub.originalBillingDay
+            try entity.setBillingDate(from: sub)
             context.insert(entity)
         }
 
@@ -2085,7 +2098,8 @@ private extension BudgetSettingEntity {
 }
 
 private extension SubscriptionEntity {
-    func setBillingDate(from subscription: Subscription) {
+    func setBillingDate(from subscription: Subscription) throws {
+        termsData = try subscription.terms.map { try PropertyListEncoder().encode($0) }
         nextBillingDate = subscription.nextBillingDate
         originalBillingDay = subscription.originalBillingDay
     }
@@ -2111,6 +2125,10 @@ private extension SubscriptionEntity {
         )
         result.logo = logoData.flatMap { try? PropertyListDecoder().decode(PlanLogo.self, from: $0) }
         result.originalBillingDay = originalBillingDay
+        if let termsData {
+            result.terms = try? PropertyListDecoder().decode(SubscriptionTerms.self, from: termsData)
+            if result.terms == nil { result.isEnabled = false }
+        }
         result.confirmationOverride = confirmationOverride
         return result
     }

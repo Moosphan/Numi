@@ -1783,6 +1783,45 @@ final class NumiUITests: XCTestCase {
         return app
     }
 
+    func testRenewalCenterAndOneTimePrice() {
+        let app = newLogoPlan()
+        app.buttons["logo.brand.tencent-video"].tap()
+        app.buttons["logo.apply"].tap()
+        let name = app.textFields["input.subscriptionName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        name.tap()
+        name.typeText("Video")
+        let price = app.textFields["input.subscriptionAmount"]
+        price.tap()
+        price.typeText("30")
+        let expand = app.buttons["renew.expand"]
+        for _ in 0..<3 where !expand.isHittable { app.swipeUp() }
+        expand.tap()
+        let once = app.textFields["renew.once"]
+        for _ in 0..<3 where !once.isHittable { app.swipeUp() }
+        once.tap()
+        once.typeText("8")
+        app.buttons["renew.mode"].tap()
+        app.buttons["手动续费"].firstMatch.tap()
+        saveScreenshot(named: "renew-form")
+        app.buttons["action.saveSubscription"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plans.subscription.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        XCTAssertTrue(row.label.contains("8.00"), row.label)
+        let scroll = app.scrollViews["scroll.plansHome"]
+        let center = app.buttons["renew.center"]
+        for _ in 0..<4 where !center.isHittable { scroll.swipeUp() }
+        center.tap()
+        let year = app.descendants(matching: .any)["renew.year"].firstMatch
+        XCTAssertTrue(year.waitForExistence(timeout: 6))
+        XCTAssertTrue(year.label.contains("338.00"), year.label)
+        saveScreenshot(named: "renew-summary")
+        app.buttons["renew.filter"].tap()
+        app.buttons["已暂停"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["没有符合此状态的订阅"].waitForExistence(timeout: 5))
+        XCTAssertFalse(row.exists)
+    }
+
     func testPlanBillingOverrideAndLinkedHistory() {
         let app = newLogoPlan()
         app.buttons["logo.brand.tencent-video"].tap()

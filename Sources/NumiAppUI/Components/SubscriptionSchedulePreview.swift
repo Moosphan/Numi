@@ -17,11 +17,11 @@ extension Subscription {
     }
 
     func previewDates(calendar: Calendar = .current) -> [Date] {
-        guard isEnabled else { return [] }
+        guard scheduled(nextBillingDate, calendar: calendar) else { return [] }
         var dates = [nextBillingDate]
         var current = self
         for _ in 1..<3 {
-            guard let next = current.advanced(calendar: calendar) else { break }
+            guard let next = current.advanced(calendar: calendar), next.scheduled(next.nextBillingDate, calendar: calendar) else { break }
             dates.append(next.nextBillingDate)
             current = next
         }
