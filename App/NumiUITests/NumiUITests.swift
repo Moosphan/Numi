@@ -4164,6 +4164,50 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(accountButton("现金", in: app).waitForExistence(timeout: 5))
     }
 
+    func testCreditStatementAndPayment() {
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
+        tabButton("我的", in: app).tap()
+        openDataManagement(in: app)
+        app.buttons["settings.accounts"].tap()
+        app.buttons["action.addAccount"].tap()
+        let name = app.textFields["input.accountName"]
+        name.tap()
+        name.typeText("白条")
+        app.buttons["picker.accountType"].tap()
+        app.buttons["信用卡"].firstMatch.tap()
+        let balance = app.textFields["input.accountBalance"]
+        balance.tap()
+        balance.clearText()
+        balance.typeText("380")
+        app.buttons["credit.debt"].tap()
+        app.buttons["action.saveAccount"].tap()
+        app.staticTexts["白条"].firstMatch.tap()
+        app.buttons["credit.open"].tap()
+        let limit = app.textFields["credit.limit"]
+        limit.tap()
+        limit.typeText("5000")
+        let minimum = app.textFields["credit.minimum"]
+        minimum.tap()
+        minimum.typeText("50")
+        let save = app.buttons["credit.save"]
+        if !save.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        save.tap()
+        let outstanding = app.staticTexts["credit.outstanding"]
+        XCTAssertTrue(outstanding.waitForExistence(timeout: 5))
+        XCTAssertTrue(outstanding.label.contains("380.00"), outstanding.label)
+        saveScreenshot(named: "credit-statement")
+        app.buttons["credit.pay"].tap()
+        let payment = app.textFields["credit.amount"]
+        payment.tap()
+        payment.typeText("80")
+        saveScreenshot(named: "credit-payment")
+        app.buttons["credit.confirm"].tap()
+        XCTAssertTrue(outstanding.waitForExistence(timeout: 5))
+        XCTAssertTrue(outstanding.label.contains("300.00"), outstanding.label)
+        app.buttons["credit.tab.true"].tap()
+        XCTAssertTrue(app.staticTexts["信用还款"].firstMatch.waitForExistence(timeout: 4))
+    }
+
     func testCanCreateAndEditAccountFromAccountManagement() {
         let app = launchApp()
 

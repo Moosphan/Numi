@@ -452,6 +452,17 @@ private struct AccountFormView: View {
                         .monospacedDigit()
                         .accessibilityIdentifier("input.accountBalance")
 
+                    if draft.type.supportsCredit {
+                        Button {
+                            if draft.balanceText.hasPrefix("-") { draft.balanceText.removeFirst() }
+                            else { draft.balanceText = "-" + draft.balanceText }
+                        } label: {
+                            HStack {
+                                NumiCheck(selected: draft.balanceText.hasPrefix("-"))
+                                Text(NumiLocalized.string("credit.debt"))
+                            }
+                        }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("credit.debt")
+                    }
                     if draft.sourceAccount == nil {
                         NumiCurrencyPickerRow(
                             title: NumiLocalized.string("ledger.currency"),
@@ -656,6 +667,7 @@ struct AccountDetailView: View {
                 .padding(NumiSpacing.s5)
                 .numiCard()
 
+                CreditEntry(account: account)
                 ReconcileCard(account: account, transactions: transactions, save: reconcile)
 
                 // 最近交易记录

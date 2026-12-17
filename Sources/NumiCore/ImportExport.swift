@@ -32,6 +32,9 @@ extension BookkeepingSnapshot {
         }
         try checkIDs(ledgers)
         try checkIDs(accounts)
+        guard accounts.allSatisfy({ $0.creditTerms?.valid(for: $0) != false }) else {
+            throw SnapshotImportValidationError.invalidBackupPreferences
+        }
         try checkIDs(categories)
         try checkIDs(transactions)
         try checkIDs(budgetSettings)

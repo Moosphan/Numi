@@ -40,6 +40,7 @@ final class CategoryEntity {
 
 @Model
 final class AccountEntity {
+    var creditData: Data?
     var checkData: Data?
     @Attribute(.unique) var id: UUID
     var name: String
@@ -1210,6 +1211,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 balance: acc.balance, isIncludedInAssets: acc.isIncludedInAssets,
                 isHidden: acc.isHidden
             )
+            entity.creditData = try acc.creditTerms.map { try JSONEncoder().encode($0) }
             entity.checkData = try acc.checks.map { try JSONEncoder().encode($0) }
             context.insert(entity)
         }
@@ -1761,6 +1763,43 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return category.domainModel
     }
 
+    public func creditRecords(_ id: UUID) throws -> [Transaction] {
+        let query = FetchDescriptor<TransactionEntity>(predicate: #Predicate {
+            !$0.isSoftDeleted && ($0.accountID == id || $0.targetAccountID == id)
+        })
+        return try context.fetch(query).map(\.domainModel)
+    }
+
+    public func creditReminders(now: Date = Date()) throws -> [UUID: [Date]] {
+        let cards = try context.fetch(FetchDescriptor<AccountEntity>()).map(\.domainModel)
+        var result = [UUID: [Date]]()
+        for card in cards where !card.isHidden && card.creditTerms?.remind == true {
+            let rows = try creditRecords(card.id)
+            result[card.id] = CreditStatement(account: card, records: rows, now: now)?.reminders(after: now)
+        }
+        return result
+    }
+
+    public func configureCredit(id: UUID, terms: CreditTerms) throws {
+        guard let card = fetchAccountEntity(id: id), !card.isHidden, terms.valid(for: card.domainModel) else {
+            throw SwiftDataBookkeepingStoreError.invalidCredit
+        }
+        card.creditData = try JSONEncoder().encode(terms)
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
+    @discardableResult
+    public func repayCredit(cardID: UUID, from sourceID: UUID, amount: Money, ledgerID: UUID, note: String) throws -> Transaction {
+        guard let card = fetchAccountEntity(id: cardID), !card.isHidden,
+              card.domainModel.creditTerms?.valid(for: card.domainModel) == true,
+              let source = fetchAccountEntity(id: sourceID), !source.isHidden, !source.domainModel.type.supportsCredit,
+              fetchLedgerEntity(id: ledgerID) != nil, amount.minorUnits > 0,
+              card.balanceMinorUnits <= -amount.minorUnits else { throw SwiftDataBookkeepingStoreError.invalidCredit }
+        return try createTransaction(type: .transfer, amount: amount, categoryID: nil, accountID: sourceID,
+                                     targetAccountID: cardID, ledgerID: ledgerID, note: note)
+    }
+
     @discardableResult
     public func updateAccountVisibility(id: UUID, isHidden: Bool) throws -> Account {
         guard let account = fetchAccountEntity(id: id) else {
@@ -1798,6 +1837,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             account.checkData = try JSONEncoder().encode(checks)
         }
         account.name = name
+        if !type.supportsCredit || balance.currencyCode != account.currencyCode { account.creditData = nil }
         account.typeRawValue = type.rawValue
         account.builtInKey = NumiBuiltInCatalog.builtInAccountKey(name: name, type: type)
         account.balanceMinorUnits = balance.minorUnits
@@ -2035,6 +2075,7 @@ public enum SwiftDataBookkeepingStoreError: Error, Equatable {
     case invalidCategory
     case transactionNotFound
     case invalidCollection
+    case invalidCredit
     case invalidConversion
     case duplicateTransaction
     case ledgerNotFound
@@ -2129,6 +2170,7 @@ private extension AccountEntity {
             isIncludedInAssets: isIncludedInAssets,
             isHidden: isHidden
         )
+        result.creditTerms = creditData.flatMap { try? JSONDecoder().decode(CreditTerms.self, from: $0) }
         result.checks = checkData.flatMap { try? JSONDecoder().decode([BalanceCheck].self, from: $0) }
         return result
     }

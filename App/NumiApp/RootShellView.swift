@@ -308,6 +308,7 @@ struct RootShellView: View {
             PlanReminderCenter.shared.plansUnavailable(protectPreviews: isLockEnabled || isAmountDisplayHidden || !reminderDetails)
             return
         }
+        if let dates = try? store.creditReminders() { CreditReminders.refresh(dates) }
         PlanReminderCenter.shared.refresh(subscriptions: data.subscriptions, plans: data.plans, periods: data.periods,
                                           ledgers: store.ledgers, locked: isLockEnabled,
                                           hideAmounts: isAmountDisplayHidden, force: force)
@@ -548,6 +549,14 @@ struct RootShellView: View {
                 openReminder(choice.target, confirmedLedgerID: choice.ledger.id)
             }
             .numiMerchantIcons()
+            .numiCredit(revision: store.changeRevision, load: { id in
+                BookkeepingSnapshot(accounts: store.accounts, transactions: try store.creditRecords(id),
+                                    installmentPlans: store.installmentPlans, installmentPeriods: store.installmentPeriods)
+            }, configure: { try store.configureCredit(id: $0, terms: $1) }, pay: { card, source, amount in
+                guard let ledger = currentLedger else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
+                try store.repayCredit(cardID: card, from: source, amount: amount, ledgerID: ledger.id,
+                                      note: NumiLocalized.string("credit.payment"))
+            })
             .environment(\.numiPrivacyShielded, isBlurred || isLocked)
             .environment(\.numiAppLocked, isLocked)
             .environment(\.privacyAmountDisplayPolicy, PrivacyAmountDisplayPolicy(isHidden: isAmountDisplayHidden))
