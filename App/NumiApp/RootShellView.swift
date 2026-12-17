@@ -289,6 +289,7 @@ struct RootShellView: View {
             await membership.start()
             do {
                 try store.processDueSubscriptions(globalConfirmation: requiresSubscriptionConfirmation)
+                try store.processRecurringRules()
             } catch {
                 initializationError = error.localizedDescription
             }
@@ -382,6 +383,7 @@ struct RootShellView: View {
 
             do {
                 try store.processDueSubscriptions(globalConfirmation: requiresSubscriptionConfirmation)
+                try store.processRecurringRules()
             } catch {
                 initializationError = error.localizedDescription
             }
@@ -886,6 +888,12 @@ struct RootShellView: View {
         return NavigationStack {
             PlansView(
                 budgets: cards, openUpcoming: $openUpcoming, reminderTarget: $planTarget,
+                calendarActions: FinancialActions(rules: store.recurringRules, create: { rule in
+                    try store.addRecurringRule(rule)
+                }, settle: { rule, amount in
+                    _ = try store.settleRecurringRule(rule, amount: amount)
+                }, stop: { rule in try store.stopRecurringRule(rule) }),
+                calendarRecords: { interval in currentLedger.map { store.visibleTransactions(for: $0.id, in: interval) } ?? [] },
                 historyRevision: store.changeRevision,
                 history: { currentLedger.map { store.visibleTransactions(for: $0.id) } ?? [] },
                 charges: { id in

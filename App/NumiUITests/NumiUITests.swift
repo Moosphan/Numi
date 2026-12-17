@@ -1783,6 +1783,62 @@ final class NumiUITests: XCTestCase {
         return app
     }
 
+    func testFinancialCalendarSubscriptionDarkEnglish() {
+        let app = launchApp(languageCode: "en", theme: "ocean", mode: "dark",
+                            arguments: ["-app.subscription.requiresConfirmation", "YES", "-app.privacy.hideAmounts", "YES"])
+        _ = createMusicSubscription(in: app)
+        let open = app.buttons["flow.open"]
+        for _ in 0..<4 where !open.isHittable { app.scrollViews["scroll.plansHome"].swipeDown() }
+        open.tap()
+        let row = app.buttons["flow.entry.flow.wait"]
+        XCTAssertTrue(row.waitForExistence(timeout: 7))
+        XCTAssertTrue(row.label.contains("Music"), row.label)
+        XCTAssertFalse(row.label.contains("38.00"))
+        saveScreenshot(named: "flow-dark")
+        row.tap()
+        XCTAssertTrue(app.scrollViews["scroll.subscriptionDetail"].waitForExistence(timeout: 7))
+        XCTAssertTrue(app.buttons["plan.confirmDue"].exists)
+    }
+
+    func testFinancialCalendarManualPayday() {
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
+        app.buttons["tab.plans"].tap()
+        let open = app.buttons["flow.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 7))
+        open.tap()
+        let add = app.buttons["flow.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 6))
+        add.tap()
+        let name = app.textFields["flow.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        name.tap()
+        name.typeText("Payday")
+        let amount = app.textFields["flow.price"]
+        amount.tap()
+        amount.typeText("1200")
+        saveScreenshot(named: "flow-add")
+        app.buttons["flow.save"].tap()
+        let list = app.buttons["flow.list.true"]
+        XCTAssertTrue(list.waitForExistence(timeout: 6))
+        let wait = app.buttons["flow.entry.flow.wait"]
+        XCTAssertTrue(wait.waitForExistence(timeout: 6))
+        saveScreenshot(named: "flow-month")
+        list.tap()
+        app.buttons["flow.balance"].tap()
+        saveScreenshot(named: "flow-list")
+        if !wait.isHittable { app.scrollViews["flow.scroll"].swipeUp() }
+        wait.tap()
+        XCTAssertTrue(app.buttons["flow.confirm"].waitForExistence(timeout: 5))
+        app.buttons["flow.confirm"].tap()
+        let paid = app.buttons["flow.entry.flow.done"]
+        XCTAssertTrue(paid.waitForExistence(timeout: 6))
+        XCTAssertTrue(paid.label.contains("Payday"), paid.label)
+        XCTAssertFalse(wait.exists)
+        saveScreenshot(named: "flow-paid")
+        paid.tap()
+        XCTAssertTrue(app.buttons["action.closeRecordDetail"].waitForExistence(timeout: 6))
+    }
+
     func testRenewalCenterAndOneTimePrice() {
         let app = newLogoPlan()
         app.buttons["logo.brand.tencent-video"].tap()

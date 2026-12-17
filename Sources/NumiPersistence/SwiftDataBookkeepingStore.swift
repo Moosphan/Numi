@@ -277,6 +277,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             TransactionEntity.self,
             BudgetSettingEntity.self,
             SubscriptionEntity.self,
+            RecurringEntity.self,
             InstallmentPlanEntity.self,
             InstallmentPeriodEntity.self,
             configurations: configuration
@@ -293,6 +294,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             TransactionEntity.self,
             BudgetSettingEntity.self,
             SubscriptionEntity.self,
+            RecurringEntity.self,
             InstallmentPlanEntity.self,
             InstallmentPeriodEntity.self,
             configurations: configuration
@@ -477,6 +479,77 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         let plans = try context.fetch(FetchDescriptor<InstallmentPlanEntity>()).map(\.domainModel)
         let periods = try context.fetch(FetchDescriptor<InstallmentPeriodEntity>()).map(\.domainModel)
         return (subscriptions, plans, periods)
+    }
+
+    public var recurringRules: [RecurringRule] {
+        ((try? context.fetch(FetchDescriptor<RecurringEntity>())) ?? []).compactMap(\.rule)
+    }
+
+    private func validateRule(_ rule: RecurringRule) throws {
+        guard rule.valid, let ledger = ledgers.first(where: { $0.id == rule.ledgerID }),
+              let account = accounts.first(where: { $0.id == rule.accountID && !$0.isHidden }),
+              ledger.currencyCode == account.balance.currencyCode,
+              rule.amount == nil || rule.amount?.currencyCode == ledger.currencyCode,
+              categories.contains(where: {
+                $0.id == rule.categoryID && !$0.isHidden && $0.kind == (rule.income ? .income : .expense)
+              }) else { throw SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule }
+    }
+
+    public func addRecurringRule(_ rule: RecurringRule) throws {
+        try validateRule(rule)
+        guard rule.index == 0, rule.due() != nil, !recurringRules.contains(where: { $0.id == rule.id }) else {
+            throw SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule
+        }
+        context.insert(try RecurringEntity(rule))
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
+    private func currentRule(_ expected: RecurringRule) throws -> RecurringEntity {
+        let id = expected.id
+        let request = FetchDescriptor<RecurringEntity>(predicate: #Predicate { $0.id == id })
+        guard let entity = try context.fetch(request).first, entity.rule == expected else {
+            throw SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule
+        }
+        return entity
+    }
+
+    public func stopRecurringRule(_ expected: RecurringRule) throws {
+        context.delete(try currentRule(expected))
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
+    @discardableResult
+    public func settleRecurringRule(_ expected: RecurringRule, amount: Money?, asOf now: Date = Date(),
+                                    calendar: Calendar = .current) throws -> Transaction {
+        let entity = try currentRule(expected)
+        try validateRule(expected)
+        guard let due = expected.due(calendar: calendar), due <= now,
+              let value = expected.amount ?? amount, value.minorUnits > 0,
+              value.currencyCode == accounts.first(where: { $0.id == expected.accountID })?.balance.currencyCode else {
+            throw SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule
+        }
+        let next = try PropertyListEncoder().encode(expected.advanced())
+        return try createTransaction(type: expected.income ? .income : .expense, amount: value,
+            categoryID: expected.categoryID, accountID: expected.accountID, ledgerID: expected.ledgerID,
+            note: expected.name, occurredAt: due, matchedPlan: expected.id, planDueDate: due) { _ in
+                entity.payload = next
+            }
+    }
+
+    @discardableResult
+    public func processRecurringRules(asOf now: Date = Date(), calendar: Calendar = .current) throws -> Int {
+        var count = 0
+        for var rule in recurringRules where rule.automatic && rule.amount != nil {
+            while let day = rule.due(calendar: calendar), day <= now {
+                do { try settleRecurringRule(rule, amount: nil, asOf: now, calendar: calendar) }
+                catch SwiftDataBookkeepingStoreError.invalidSubscriptionSchedule { break }
+                rule = rule.advanced()
+                count += 1
+            }
+        }
+        return count
     }
 
     public var subscriptions: [Subscription] {
@@ -1005,6 +1078,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     public func deleteLedger(id: UUID) throws {
         guard let entity = fetchLedgerEntity(id: id) else { return }
+        for rule in try context.fetch(FetchDescriptor<RecurringEntity>()) where rule.rule?.ledgerID == id {
+            context.delete(rule)
+        }
         // 级联删除关联交易
         let transactions = fetchTransactionEntities(includeDeleted: true).filter { $0.ledgerID == id }
         for tx in transactions {
@@ -1090,7 +1166,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     // MARK: - Snapshot
 
     public func exportSnapshot() -> BookkeepingSnapshot {
-        BookkeepingSnapshot(
+        var snapshot = BookkeepingSnapshot(
             ledgers: ledgers,
             categories: categories,
             accounts: accounts,
@@ -1100,6 +1176,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             installmentPlans: installmentPlans,
             installmentPeriods: installmentPeriods
         )
+        let rules = recurringRules.sorted { $0.id.uuidString < $1.id.uuidString }
+        snapshot.recurringRules = rules.isEmpty ? nil : rules
+        return snapshot
     }
 
     public func importSnapshot(_ snapshot: BookkeepingSnapshot) throws {
@@ -1171,6 +1250,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         }
 
         // 导入订阅
+        for rule in snapshot.recurringRules ?? [] { context.insert(try RecurringEntity(rule)) }
         for sub in snapshot.subscriptions {
             let entity = SubscriptionEntity(
                 id: sub.id, name: sub.name,
@@ -1236,6 +1316,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             try removeAll(TransactionEntity.self)
             try removeAll(InstallmentPeriodEntity.self)
             try removeAll(InstallmentPlanEntity.self)
+            try removeAll(RecurringEntity.self)
             try removeAll(SubscriptionEntity.self)
             try removeAll(BudgetSettingEntity.self)
             try removeAll(AccountEntity.self)
@@ -1448,7 +1529,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         )
 
         let oldDomain = transaction.domainModel
-        if type != .expense, try oldDomain.matchedPlan != nil || linkedPeriod(for: id) != nil {
+        if type != oldDomain.type, try oldDomain.matchedPlan != nil || linkedPeriod(for: id) != nil {
             throw SwiftDataBookkeepingStoreError.invalidCategory
         }
         if oldDomain.reimbursementID != nil || oldDomain.refundOfTransactionID != nil || oldDomain.pendingRefund == true {

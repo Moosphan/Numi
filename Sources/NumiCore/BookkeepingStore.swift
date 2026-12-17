@@ -93,6 +93,7 @@ public struct BookkeepingSnapshot: Codable, Equatable, Sendable {
     public var accounts: [Account]
     public var transactions: [Transaction]
     public var budgetSettings: [BudgetSetting]
+    public var recurringRules: [RecurringRule]?
     public var subscriptions: [Subscription]
     public var installmentPlans: [InstallmentPlan]
     public var installmentPeriods: [InstallmentPeriod]

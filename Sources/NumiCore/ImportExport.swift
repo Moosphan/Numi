@@ -36,6 +36,13 @@ extension BookkeepingSnapshot {
         try checkIDs(transactions)
         try checkIDs(budgetSettings)
         try checkIDs(subscriptions)
+        if let rules = recurringRules {
+            try checkIDs(rules)
+            let used = Set(subscriptions.map(\.id) + installmentPeriods.map(\.id))
+            guard rules.allSatisfy({ $0.valid && !used.contains($0.id) }) else {
+                throw SnapshotImportValidationError.invalidBackupPreferences
+            }
+        }
         try checkIDs(installmentPlans)
         try checkIDs(installmentPeriods)
         let currencies = Dictionary(uniqueKeysWithValues: ledgers.map { ($0.id, $0.currencyCode) })

@@ -71,6 +71,8 @@ public struct PlansView: View {
     @State private var editingDraft: BudgetDraft?
     @State private var statusFilter: Subscription.Status?
     @State private var proposal: Subscription?
+    private let calendarActions: FinancialActions?
+    private let calendarRecords: (DateInterval) -> [NumiCore.Transaction]
     private let historyRevision: Int
     private let history: () -> [NumiCore.Transaction]
     @State private var showAddSubscription = false
@@ -119,6 +121,8 @@ public struct PlansView: View {
         budgets: [BudgetCardModel],
         openUpcoming: Binding<Bool> = .constant(false),
         reminderTarget: Binding<PlanReminderID?> = .constant(nil),
+        calendarActions: FinancialActions? = nil,
+        calendarRecords: @escaping (DateInterval) -> [NumiCore.Transaction] = { _ in [] },
         historyRevision: Int = 0,
         history: @escaping () -> [NumiCore.Transaction] = { [] },
         charges: @escaping (UUID) -> [NumiCore.Transaction]? = { _ in [] },
@@ -151,6 +155,8 @@ public struct PlansView: View {
         _openUpcoming = openUpcoming
         _reminderTarget = reminderTarget
         self.budgets = budgets
+        self.calendarActions = calendarActions
+        self.calendarRecords = calendarRecords
         self.historyRevision = historyRevision
         self.history = history
         self.charges = charges
@@ -224,6 +230,9 @@ public struct PlansView: View {
                             onUpdateInstallmentPlan(copy)
                         }
                     }
+                }
+                if let ledger, let calendarActions {
+                    calendarLink(ledger, calendarActions)
                 }
                 budgetOverviewSection
                 cashflowForecastSection
@@ -578,6 +587,31 @@ public struct PlansView: View {
 
     private func forecastHorizonTitle(for horizon: PlanForecastHorizon) -> String {
         NumiLocalized.string("plans.forecast.horizon.\(horizon.rawValue)")
+    }
+
+    private func calendarLink(_ ledger: Ledger, _ actions: FinancialActions) -> some View {
+        NavigationLink {
+            FinancialCalendarView(ledger: ledger, actions: actions, subscriptions: subscriptions, plans: installmentPlans,
+                periods: installmentPeriods, accounts: accounts, categories: categories, revision: historyRevision,
+                records: calendarRecords) { target in
+                switch target {
+                case .record(let id): openCharge(id)
+                case .subscription(let id): selectedSubscription = subscriptions.first { $0.id == id }
+                case .installment(let id): selectedInstallmentPlan = installmentPlans.first { $0.id == id }
+                case .recurring: break
+                }
+            }.id(ledger.id)
+        } label: {
+            HStack {
+                PlanSymbolBadge(iconName: "calendar.badge.clock")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(NumiLocalized.string("flow.title")).font(NumiFont.bodyStrong)
+                    Text(NumiLocalized.string("flow.subtitle")).font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)
+                }
+                Spacer()
+                NumiSymbol(systemName: "chevron.right", size: 16)
+            }.foregroundStyle(NumiColor.textPrimary).padding(14).numiCard()
+        }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("flow.open")
     }
 
     private var subscriptionsSection: some View {
