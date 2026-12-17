@@ -41,16 +41,26 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
         from startDate: Date,
         through endDate: Date,
         currencyCode: String,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        rates: ExchangeRateHistory? = nil,
+        asOf: Date? = nil,
+        isSettled: (UUID, Date) -> Bool = { _, _ in false }
     ) -> UpcomingPlanCashflowForecast {
         let normalizedCurrency = currencyCode.uppercased()
         let plansByID = Dictionary(uniqueKeysWithValues: installmentPlans.map { ($0.id, $0) })
         var items: [UpcomingPlanCashflowItem] = []
         var excludedCurrencyItemCount = 0
+        // Keep the original price for linking a manual payment. Only convert the reserved total.
+        func converted(_ amount: Money, due: Date) -> Money? {
+            if amount.currencyCode == normalizedCurrency { return amount }
+            return rates?.convert(amount, to: normalizedCurrency, on: min(asOf ?? due, due))
+        }
 
         for subscription in subscriptions where subscription.isEnabled {
             for dueDate in subscription.dueDates(through: endDate, calendar: calendar) where dueDate >= startDate {
-                guard subscription.amount.currencyCode == normalizedCurrency else {
+                if isSettled(subscription.id, dueDate) { continue }
+                let price = dueDate == subscription.nextBillingDate ? subscription.nextPrice : subscription.amount
+                guard converted(price, due: dueDate) != nil else {
                     excludedCurrencyItemCount += 1
                     continue
                 }
@@ -59,7 +69,7 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
                     sourceID: subscription.id, kind: .subscription,
                     title: subscription.name,
                     dueDate: dueDate,
-                    amount: dueDate == subscription.nextBillingDate ? subscription.nextPrice : subscription.amount, logo: subscription.logo
+                    amount: price, logo: subscription.logo
                 ))
             }
         }
@@ -67,7 +77,8 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
         for period in installmentPeriods where !period.isPaid && !period.isSkipped && period.dueDate >= startDate && period.dueDate <= endDate {
             guard let plan = plansByID[period.planID] else { continue }
             let amount = plan.amount(for: period.periodIndex)
-            guard amount.currencyCode == normalizedCurrency else {
+            if isSettled(period.id, period.dueDate) { continue }
+            guard converted(amount, due: period.dueDate) != nil else {
                 excludedCurrencyItemCount += 1
                 continue
             }
@@ -85,7 +96,8 @@ public struct UpcomingPlanCashflowForecast: Equatable, Sendable {
             return $0.kind.rawValue < $1.kind.rawValue
         }
         let total = try? sortedItems.reduce(Money.zero(currencyCode: normalizedCurrency)) { partial, item in
-            try partial.adding(item.amount)
+            guard let price = converted(item.amount, due: item.dueDate) else { throw CocoaError(.coderInvalidValue) }
+            return try partial.adding(price)
         }
         return UpcomingPlanCashflowForecast(
             items: sortedItems,

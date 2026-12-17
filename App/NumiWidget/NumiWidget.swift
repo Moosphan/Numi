@@ -14,7 +14,7 @@ private struct Entry: TimelineEntry {
     static func example() -> Entry {
         let now = Date()
         return Entry(date: now, locale: .autoupdatingCurrent,
-            metrics: .init(today: "¥38.50", available: "¥1,286.00", weekly: "¥306.50",
+            metrics: .init(today: "¥38.50", available: "¥1,286.00", dailyAllowance: "¥85.73", weekly: "¥306.50",
                            changeDirection: .down, changeAmount: "¥42.80",
                            dailyAmounts: [2400, 6200, 3100, 8800, 1600, 4700, 3850],
                            nextDate: Calendar.current.date(byAdding: .day, value: 2, to: now), nextAmount: "¥18.00"),
@@ -227,11 +227,19 @@ private struct QuickView: View {
                         }
                     }
                 } else if !small {
-                    let destination: WidgetDestination = metrics.available == nil ? .month : .budget
+                    let destination: WidgetDestination = metrics.dailyAllowance == nil ? .month : .budget
                     Link(destination: destination.url) {
-                        metric(metrics.available == nil ? "month" : "budget", metrics.available ?? metrics.monthly, highlighted: false)
+                        metric(metrics.dailyAllowance == nil ? "month" : "daily", metrics.dailyAllowance ?? metrics.monthly, highlighted: false)
                             .contentShape(Rectangle())
                     }
+                }
+            }
+            if small && !historical, let daily = metrics.dailyAllowance {
+                Link(destination: WidgetDestination.budget.url) {
+                    HStack(spacing: 5) {
+                        Text(label("daily")).font(font(11)).foregroundStyle(muted)
+                        Text(daily).font(font(13))
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
             }
         }

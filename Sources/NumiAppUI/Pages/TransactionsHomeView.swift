@@ -382,10 +382,15 @@ public struct TransactionsHomeView: View {
             } else if companionEnabled, let growth, !growth.failed, let diary = growth.diary, !diary.spent {
                 QuietButton(model: growth, diary: diary)
             }
-            if showAllowance, let available = allowance?.available {
-                Text(NumiLocalized.string(available.minorUnits < 0 ? "nm.short" : "nm.left",
-                                          privacyAmountDisplayPolicy.display(available)))
-                    .font(NumiFont.bodyStrong).foregroundStyle(NumiColor.accentDeep)
+            if showAllowance, let daily = allowance?.daily, !privacyAmountDisplayPolicy.isHidden {
+                HStack(spacing: 6) {
+                    PicnicIcon(name: "cash", size: 21)
+                    Text(NumiLocalized.string("cycle.daily")).font(NumiFont.bodySmall)
+                    Text(daily.formatted()).font(NumiFont.bodyStrong.monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .accessibilityIdentifier("home.dailyAllowance")
+                }
+                .foregroundStyle(NumiColor.accentDeep)
             }
         }
     }

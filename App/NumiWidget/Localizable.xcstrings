@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "daily": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "每日可用"}}, "en": {"stringUnit": {"state": "translated", "value": "Daily budget"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "每日可用"}}, "ja": {"stringUnit": {"state": "translated", "value": "1日あたり"}}}},
     "growthOff": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "打开糯米查看足迹"}}, "en": {"stringUnit": {"state": "translated", "value": "Open Numi for your diary"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "打開糯米查看足跡"}}, "ja": {"stringUnit": {"state": "translated", "value": "糯米で日記を見る"}}}},
     "greeting": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "今天过得怎样？"}}, "en": {"stringUnit": {"state": "translated", "value": "How was today?"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "今天過得怎樣？"}}, "ja": {"stringUnit": {"state": "translated", "value": "今日はどんな日？"}}}},
     "recorded": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "今天也留下了足迹"}}, "en": {"stringUnit": {"state": "translated", "value": "Today is marked"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "今天也留下了足跡"}}, "ja": {"stringUnit": {"state": "translated", "value": "今日も記録しました"}}}},

@@ -207,16 +207,17 @@ final class AppUILocalizationBundleTests: XCTestCase {
 
     func testBudgetRolloverCopyCoversAllSupportedRuntimeLanguages() {
         let expectedValues = [
-            "zh-Hans": (title: "结转未用预算", detail: "仅结转上一周期基础预算的未用余额；超支不抵扣下期，结转不跨期累计", carried: "已结转 %@", available: "已用 / 含结转可用额度"),
-            "en": (title: "Roll Over Unused Budget", detail: "Carry over only unused funds from the previous period’s base budget. Overspending is not deducted and carryover does not compound.", carried: "%@ carried over", available: "Used / Available incl. rollover"),
-            "zh-Hant": (title: "結轉未用預算", detail: "僅結轉上一期基礎預算的未用餘額；超支不扣抵下期，結轉不跨期累計", carried: "已結轉 %@", available: "已用 / 含結轉可用額度"),
-            "ja": (title: "未使用予算を繰り越す", detail: "前期の基本予算の未使用額のみを繰り越します。超過分は次期から差し引かれず、繰り越しは累積しません。", carried: "%@ を繰り越し", available: "使用済み / 繰り越しを含む利用可能額")
+            "zh-Hans": (title: "结转上期余额", detail: "按当前额度计算上期结余，只结转一期。开启超支抵扣后，上期超出的金额将减少本期额度。", deduct: "上期超支从本期扣除", carried: "已结转 %@", available: "已用 / 含结转可用额度"),
+            "en": (title: "Carry over balance", detail: "Carry one prior cycle using the current limit. If enabled, past overspending reduces this cycle’s allowance.", deduct: "Deduct prior overspending", carried: "%@ carried over", available: "Used / Available incl. rollover"),
+            "zh-Hant": (title: "結轉上期餘額", detail: "以目前額度計算上期結餘，只結轉一期。開啟超支抵扣後，上期超出的金額會減少本期額度。", deduct: "上期超支從本期扣除", carried: "已結轉 %@", available: "已用 / 含結轉可用額度"),
+            "ja": (title: "前期の残額を繰り越す", detail: "現在の上限で前期分のみ繰り越します。超過分の差し引きを有効にすると今期の予算が減ります。", deduct: "前期の超過分を差し引く", carried: "%@ を繰り越し", available: "使用済み / 繰り越しを含む利用可能額")
         ]
 
         for (language, expected) in expectedValues {
             let locale = Locale(identifier: language)
             XCTAssertEqual(NumiLocalized.lookup("budget.rollover.title", locale: locale), expected.title)
             XCTAssertEqual(NumiLocalized.lookup("budget.rollover.detail", locale: locale), expected.detail)
+            XCTAssertEqual(NumiLocalized.lookup("cycle.overspend", locale: locale), expected.deduct)
             XCTAssertEqual(NumiLocalized.lookup("budget.rollover.carried", locale: locale), expected.carried)
             XCTAssertEqual(NumiLocalized.lookup("budget.used.available", locale: locale), expected.available)
         }

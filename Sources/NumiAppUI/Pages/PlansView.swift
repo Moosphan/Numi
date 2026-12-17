@@ -4,6 +4,8 @@ import NumiCore
 public struct BudgetCardModel: Identifiable, Equatable {
     public let id: UUID
     public let persistedBudgetID: UUID?
+    public let cycle: BudgetCycle
+    public let primary: Bool
     public let period: BudgetPeriod
     public let amount: Money
     public let spent: Money
@@ -31,8 +33,10 @@ public struct BudgetCardModel: Identifiable, Equatable {
         accountID: UUID? = nil,
         scopeName: String? = nil,
         outlook: BudgetOutlook? = nil,
-        unavailable: Bool = false
+        unavailable: Bool = false, cycle: BudgetCycle = .init(), primary: Bool = false
     ) {
+        self.cycle = cycle
+        self.primary = primary
         self.period = period
         self.amount = amount
         self.spent = spent
@@ -51,6 +55,8 @@ public struct BudgetCardModel: Identifiable, Equatable {
 
     public static func defaultID(for period: BudgetPeriod) -> UUID {
         switch period {
+        case .fortnight: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        case .trip, .holiday: UUID()
         case .week: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         case .month: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
         }
@@ -104,7 +110,8 @@ public struct PlansView: View {
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
     private let defaultCurrencyCode: String
-    private let onSaveBudget: (UUID?, BudgetPeriod, Money, Bool, Bool, UUID?, UUID?) -> Void
+    private let onSaveBudget: (BudgetSetting, Bool) throws -> Void
+    private let onDeleteBudget: (UUID) throws -> Void
     private let onAddSubscription: (Subscription) -> Void
     private let onUpdateSubscription: (Subscription) -> Void
     private let onDeleteSubscription: (UUID) -> Void
@@ -140,7 +147,8 @@ public struct PlansView: View {
         categories: [NumiCore.Category] = [],
         accounts: [Account] = [],
         defaultCurrencyCode: String = "CNY",
-        onSaveBudget: @escaping (UUID?, BudgetPeriod, Money, Bool, Bool, UUID?, UUID?) -> Void = { _, _, _, _, _, _, _ in },
+        onSaveBudget: @escaping (BudgetSetting, Bool) throws -> Void = { _, _ in },
+        onDeleteBudget: @escaping (UUID) throws -> Void = { _ in },
         onAddSubscription: @escaping (Subscription) -> Void = { _ in },
         onUpdateSubscription: @escaping (Subscription) -> Void = { _ in },
         onDeleteSubscription: @escaping (UUID) -> Void = { _ in },
@@ -183,6 +191,7 @@ public struct PlansView: View {
         self.accounts = accounts
         self.defaultCurrencyCode = defaultCurrencyCode
         self.onSaveBudget = onSaveBudget
+        self.onDeleteBudget = onDeleteBudget
         self.onUpdateSubscription = onUpdateSubscription
         self.onAddSubscription = onAddSubscription
         self.onDeleteSubscription = onDeleteSubscription
@@ -342,6 +351,7 @@ public struct PlansView: View {
                     } label: {
                         Label(NumiLocalized.string("budget.add.advanced"), picnicSymbol: "chart.bar.doc.horizontal")
                     }
+                    .accessibilityIdentifier("action.addBudget")
                     Button {
                         startAddingSubscription()
                     } label: {
@@ -367,31 +377,18 @@ public struct PlansView: View {
                 draft: draft,
                 categories: categories,
                 accounts: accounts,
-                otherBudgetScopes: budgets
-                    .filter { $0.id != draft.id }
-                    .map {
-                        BudgetScope(
-                            period: $0.period,
-                            categoryID: $0.categoryID,
-                            accountID: $0.accountID
-                        )
-                    }
-            ) { savedDraft in
-                guard let amount = try? Money(decimalString: savedDraft.amountText, currencyCode: savedDraft.currencyCode) else {
-                    return
-                }
-                onSaveBudget(
-                    savedDraft.persistedBudgetID,
-                    savedDraft.period,
-                    amount,
-                    savedDraft.isEnabled,
-                    savedDraft.isRolloverEnabled,
-                    savedDraft.categoryID,
-                    savedDraft.accountID
-                )
-                editingDraft = nil
+                otherBudgets: budgets.filter { $0.id != draft.id },
+                suggestions: draft.requiresScope ? RecordTags.suggestions(history()) : [],
+                onDelete: onDeleteBudget
+            ) { saved in
+                guard let ledger, let amount = try? Money(decimalString: saved.amountText, currencyCode: saved.currencyCode)
+                else { throw CocoaError(.coderInvalidValue) }
+                let value = BudgetSetting(id: saved.persistedBudgetID ?? UUID(), period: saved.period, amount: amount,
+                    isEnabled: saved.isEnabled, isRolloverEnabled: saved.rollover, ledgerID: ledger.id,
+                    categoryID: saved.categoryID, accountID: saved.accountID, cycle: saved.cycle)
+                try onSaveBudget(value, saved.persistedBudgetID == nil)
             }
-            .presentationDetents([.height(510), .large])
+            .presentationDetents([.large])
         }
         .numiSheet(isPresented: $showAddSubscription) {
             SubscriptionFormView(categories: categories, accounts: accounts, defaultCurrencyCode: defaultCurrencyCode,
@@ -972,7 +969,8 @@ public struct PlansView: View {
     }
 
     private var monthlyBudget: BudgetCardModel? {
-        orderedBudgets.first { $0.period == .month && $0.categoryID == nil && $0.accountID == nil }
+        orderedBudgets.first { $0.primary }
+            ?? orderedBudgets.first { $0.period == .month && $0.categoryID == nil && $0.accountID == nil }
             ?? orderedBudgets.first { $0.period == .month }
             ?? orderedBudgets.first
     }
@@ -986,8 +984,9 @@ public struct PlansView: View {
 
     private func periodOrder(_ period: BudgetPeriod) -> Int {
         switch period {
-        case .week: 0
-        case .month: 1
+        case .trip, .holiday: 0
+        case .week, .fortnight: 1
+        case .month: 2
         }
     }
 
@@ -1125,11 +1124,11 @@ private struct BudgetProgressCard: View {
                         .accessibilityIdentifier("budget.\(model.period.rawValue).amount")
                 }
                 Text(NumiLocalized.string(
-                    model.carriedOverAmount.minorUnits > 0 ? "budget.used.available" : "budget.used.budget"
+                    model.carriedOverAmount.minorUnits != 0 ? "budget.used.available" : "budget.used.budget"
                 ))
                     .font(NumiFont.footnote)
                     .foregroundStyle(NumiColor.textTertiary)
-                if model.carriedOverAmount.minorUnits > 0 {
+                if model.carriedOverAmount.minorUnits != 0 && !privacyAmountDisplayPolicy.isHidden {
                     Text(NumiLocalized.string(
                         "budget.rollover.base",
                         privacyAmountDisplayPolicy.display(model.amount)
@@ -1138,7 +1137,7 @@ private struct BudgetProgressCard: View {
                     .foregroundStyle(NumiColor.textTertiary)
                     Label(
                         NumiLocalized.string(
-                            "budget.rollover.carried",
+                            model.carriedOverAmount.minorUnits < 0 ? "cycle.deducted" : "budget.rollover.carried",
                             privacyAmountDisplayPolicy.display(model.carriedOverAmount)
                         ),
                         picnicSymbol: "arrow.turn.down.right"
@@ -1189,29 +1188,27 @@ private struct BudgetProgressCard: View {
         if let scopeName = model.scopeName {
             return scopeName
         }
-        return switch model.period {
-        case .week: NumiLocalized.string( "budget.weekly")
-        case .month: NumiLocalized.string( "budget.monthly")
-        }
+        return model.period.displayTitle
     }
 
     private var subtitle: String {
-        return periodSubtitle
-    }
-
-    private var periodSubtitle: String {
-        switch model.period {
-        case .week: NumiLocalized.string( "budget.this.week.expense")
-        case .month: NumiLocalized.string( "budget.this.month.expense")
-        }
+        var parts = [String]()
+        if model.scopeName != nil || model.period.isProject { parts.append(model.period.displayTitle) }
+        if let dates = model.outlook?.interval { parts.append(dates.budgetDates) }
+        if let tag = model.cycle.tag { parts.append("#" + tag) }
+        return parts.joined(separator: " · ")
     }
 
     private var iconName: String {
-        "wallet.bifold"
+        switch model.period {
+        case .trip: "airplane"
+        case .holiday: "gift-box"
+        default: "wallet.bifold"
+        }
     }
 
     private var progress: CGFloat {
-        guard model.availableAmount.minorUnits > 0 else { return 0 }
+        guard model.availableAmount.minorUnits > 0 else { return model.status.isOverBudget ? 1 : 0 }
         let spent = max(model.spent.minorUnits, 0)
         return min(CGFloat(Double(spent) / Double(model.availableAmount.minorUnits)), 1)
     }
@@ -1257,6 +1254,10 @@ private struct BudgetProgressCard: View {
         if !model.isEnabled {
             return NumiLocalized.string( "budget.disabled")
         }
+        if model.period.isProject, let range = model.outlook?.interval {
+            if Date() < range.start { return NumiLocalized.string("cycle.soon") }
+            if Date() >= range.end { return NumiLocalized.string("cycle.ended") }
+        }
         return model.status.isOverBudget ? NumiLocalized.string( "budget.over") : NumiLocalized.string( "budget.normal")
     }
 
@@ -1276,7 +1277,7 @@ private struct BudgetProgressCard: View {
 
     private var overBudgetAmount: Money {
         Money(
-            minorUnits: max(-model.status.remaining.minorUnits, 0),
+            minorUnits: Int64(clamping: model.status.remaining.minorUnits.magnitude),
             currencyCode: model.status.remaining.currencyCode
         )
     }
@@ -1348,6 +1349,9 @@ private struct BudgetDraft: Identifiable {
     let id: UUID
     let persistedBudgetID: UUID?
     let requiresScope: Bool
+    var schedule = BudgetScheduleDraft()
+    var rollover: Bool { !period.isProject && isRolloverEnabled }
+    var cycle: BudgetCycle { schedule.value(period: period, carry: rollover) }
     var period: BudgetPeriod
     var amountText: String
     var currencyCode: String
@@ -1360,7 +1364,8 @@ private struct BudgetDraft: Identifiable {
     init(model: BudgetCardModel) {
         self.id = model.id
         self.persistedBudgetID = model.persistedBudgetID
-        self.requiresScope = false
+        self.requiresScope = model.period.isProject || model.categoryID != nil || model.accountID != nil
+        self.schedule = BudgetScheduleDraft(model.cycle)
         self.period = model.period
         self.amountText = AccountDraft.decimalText(for: model.amount)
         self.currencyCode = model.amount.currencyCode
@@ -1424,8 +1429,13 @@ private struct BudgetFormView: View {
 
     private let originalCategoryID: UUID?
     private let originalAccountID: UUID?
-    private let otherBudgetScopes: [BudgetScope]
-    private let onSave: (BudgetDraft) -> Void
+    @State private var deleting = false
+    @State private var failed = false
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
+    private let suggestions: [String]
+    private let otherBudgets: [BudgetCardModel]
+    private let onDelete: (UUID) throws -> Void
+    private let onSave: (BudgetDraft) throws -> Void
     private let categories: [NumiCore.Category]
     private let accounts: [Account]
 
@@ -1433,15 +1443,19 @@ private struct BudgetFormView: View {
         draft: BudgetDraft,
         categories: [NumiCore.Category],
         accounts: [Account],
-        otherBudgetScopes: [BudgetScope],
-        onSave: @escaping (BudgetDraft) -> Void
+        otherBudgets: [BudgetCardModel],
+        suggestions: [String],
+        onDelete: @escaping (UUID) throws -> Void,
+        onSave: @escaping (BudgetDraft) throws -> Void
     ) {
         self._draft = State(initialValue: draft)
         self.originalCategoryID = draft.categoryID
         self.originalAccountID = draft.accountID
         self.categories = categories.filter { $0.kind == .expense && !$0.isHidden }
         self.accounts = accounts.filter { !$0.isHidden }
-        self.otherBudgetScopes = otherBudgetScopes
+        self.otherBudgets = otherBudgets
+        self.suggestions = suggestions
+        self.onDelete = onDelete
         self.onSave = onSave
     }
 
@@ -1455,6 +1469,8 @@ private struct BudgetFormView: View {
                     Toggle(NumiLocalized.string("budget.enable"), isOn: $draft.isEnabled)
                         .frame(minHeight: 48).accessibilityIdentifier("toggle.budgetEnabled")
                 }
+                BudgetCycleFields(period: $draft.period, schedule: $draft.schedule,
+                                  advanced: draft.requiresScope, suggestions: suggestions)
                 NumiFormGroup(heading: NumiLocalized.string("budget.scope")) {
                     NumiMenuRow(title: NumiLocalized.string("budget.category"), icon: "square.grid.2x2",
                                 selection: $draft.categoryID, values: [nil] + categories.map { Optional($0.id) },
@@ -1470,25 +1486,10 @@ private struct BudgetFormView: View {
                             ?? NumiLocalized.string(id == nil ? "budget.all.accounts" : "goal.relink")
                     }
                 }
-                NumiFormGroup {
-                    Toggle(isOn: Binding(get: { draft.isRolloverEnabled }, set: setRollover)) {
-                        HStack {
-                            NumiSymbol(systemName: "arrow.turn.down.right", size: 21)
-                            Text(NumiLocalized.string("budget.rollover.title"))
-                            Text("Pro").numiBadge()
-                        }
-                    }
-                    .frame(minHeight: 48)
-                    .disabled(!draft.isEnabled)
-                    .accessibilityIdentifier("toggle.budgetRollover")
-                    Divider()
-                    DisclosureGroup(NumiLocalized.string("plan.rules")) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(NumiLocalized.string("budget.enable.desc"))
-                            Text(NumiLocalized.string("budget.rollover.detail"))
-                            Text(NumiLocalized.string("budget.local.desc"))
-                        }.font(NumiFont.footnote).padding(.vertical, 8)
-                    }.font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary).frame(minHeight: 44)
+                if !draft.period.isProject { rolloverFields }
+                if draft.requiresScope, draft.persistedBudgetID != nil {
+                    Button(NumiLocalized.string("cycle.delete")) { deleting = true }
+                        .buttonStyle(NumiActionStyle(destructive: true)).accessibilityIdentifier("budget.delete")
                 }
             }
             #if os(iOS)
@@ -1523,17 +1524,45 @@ private struct BudgetFormView: View {
         )
         .numiPrompt(
             NumiLocalized.string("budget.rollover.disable.title"), isPresented: $showsRolloverDisableConfirmation,
-            message: NumiLocalized.string("budget.rollover.disable.message", draft.carriedOverAmount.formatted()),
+            message: NumiLocalized.string("budget.rollover.disable.message", privacy.display(draft.carriedOverAmount)),
             confirm: NumiLocalized.string("budget.rollover.disable.confirm"), icon: "alert", destructive: true,
             action: { draft.isRolloverEnabled = false }
         )
+        .numiPrompt(NumiLocalized.string("cycle.deleteTitle"), isPresented: $deleting,
+                    confirm: NumiLocalized.string("common.delete"), destructive: true, action: {
+            guard let id = draft.persistedBudgetID else { return }
+            do { try onDelete(id); dismiss() } catch { failed = true }
+        })
+        .numiPrompt(NumiLocalized.string("nm.unavailable"), isPresented: $failed, icon: "alert")
         .membershipPaywall(context: $membershipPaywallContext)
     }
 
-    private var title: String {
-        switch draft.period {
-        case .week: NumiLocalized.string( "budget.weekly")
-        case .month: NumiLocalized.string( "budget.monthly")
+    private var title: String { draft.period.displayTitle }
+
+    private var rolloverFields: some View {
+        NumiFormGroup {
+            Toggle(isOn: Binding(get: { draft.isRolloverEnabled }, set: setRollover)) {
+                HStack {
+                    NumiSymbol(systemName: "arrow.turn.down.right", size: 21)
+                    Text(NumiLocalized.string("budget.rollover.title"))
+                    Text("Pro").numiBadge()
+                }
+            }
+            .frame(minHeight: 48).disabled(!draft.isEnabled)
+            .accessibilityIdentifier("toggle.budgetRollover")
+            if draft.isRolloverEnabled {
+                Divider()
+                Toggle(NumiLocalized.string("cycle.overspend"), isOn: $draft.schedule.overspend)
+                    .frame(minHeight: 48).disabled(!draft.isEnabled).accessibilityIdentifier("cycle.overspend")
+            }
+            Divider()
+            DisclosureGroup(NumiLocalized.string("plan.rules")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(NumiLocalized.string("budget.enable.desc"))
+                    Text(NumiLocalized.string("budget.rollover.detail"))
+                    Text(NumiLocalized.string("budget.local.desc"))
+                }.font(NumiFont.footnote).padding(.vertical, 8)
+            }.font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary).frame(minHeight: 44)
         }
     }
 
@@ -1541,26 +1570,24 @@ private struct BudgetFormView: View {
         guard let amount = try? Money(decimalString: draft.amountText, currencyCode: draft.currencyCode) else {
             return false
         }
-        return amount.minorUnits >= 0
+        return amount.minorUnits >= 0 && draft.cycle.valid(for: draft.period)
             && (draft.categoryID == nil || categories.contains { $0.id == draft.categoryID })
             && (draft.accountID == nil || accounts.contains { $0.id == draft.accountID })
-            && (!draft.requiresScope || AdvancedBudgetCreationPolicy.hasScope(
+            && (!draft.requiresScope || draft.period.isProject || AdvancedBudgetCreationPolicy.hasScope(
                 categoryID: draft.categoryID,
                 accountID: draft.accountID
             ))
     }
 
     private func save() {
-        guard !BudgetScopeConflictPolicy.hasConflict(
-            existingScopes: otherBudgetScopes,
-            period: draft.period,
-            categoryID: draft.categoryID,
-            accountID: draft.accountID
-        ) else {
+        let scopes = otherBudgets.filter { !draft.period.isProject || $0.cycle == draft.cycle }
+            .map { BudgetScope(period: $0.period, categoryID: $0.categoryID, accountID: $0.accountID) }
+        guard !BudgetScopeConflictPolicy.hasConflict(existingScopes: scopes, period: draft.period,
+                                                      categoryID: draft.categoryID, accountID: draft.accountID) else {
             showsScopeConflict = true
             return
         }
-        onSave(draft)
+        do { try onSave(draft); dismiss() } catch { failed = true }
     }
 
     private func validateScopeSelection() {
@@ -1584,7 +1611,7 @@ private struct BudgetFormView: View {
 
     private func setRollover(_ isEnabled: Bool) {
         guard isEnabled else {
-            if draft.isRolloverEnabled, draft.carriedOverAmount.minorUnits > 0 {
+            if draft.isRolloverEnabled, draft.carriedOverAmount.minorUnits != 0 {
                 showsRolloverDisableConfirmation = true
                 return
             }

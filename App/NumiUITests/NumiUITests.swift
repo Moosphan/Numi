@@ -1349,6 +1349,106 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["scroll.insightsDayDetail"].waitForExistence(timeout: 5))
     }
 
+    func testPaydayCarryAndDailyAllowance() throws {
+        let app = launchApp(mode: "light", arguments: ["-app.privacy.hideAmounts", "NO"])
+        addFoodExpense(in: app)
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.plans"].tap()
+        app.buttons["action.editBudget.month"].tap()
+        let payday = app.buttons["budget.payday"]
+        XCTAssertTrue(payday.waitForExistence(timeout: 6))
+        payday.tap()
+        app.buttons["每月 5 日"].firstMatch.tap()
+        let toggle = app.switches["toggle.budgetRollover"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        toggle.tap()
+        let deduct = app.switches["cycle.overspend"]
+        XCTAssertTrue(deduct.waitForExistence(timeout: 6))
+        deduct.tap()
+        saveScreenshot(named: "cycle-editor")
+        app.buttons["action.saveBudget"].tap()
+        let amount = app.staticTexts["budget.allowance"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 6))
+        saveScreenshot(named: "cycle-plan")
+        app.buttons["tab.transactions"].tap()
+        let daily = app.staticTexts["home.dailyAllowance"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 6))
+        let text = daily.label
+        XCTAssertTrue(text.contains("¥"))
+        saveScreenshot(named: "cycle-home")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(daily.waitForExistence(timeout: 6))
+        XCTAssertEqual(text, daily.label)
+        app.buttons["tab.plans"].tap()
+        app.buttons["action.editBudget.month"].tap()
+        XCTAssertTrue(deduct.waitForExistence(timeout: 6))
+        XCTAssertEqual(deduct.value as? String, "1")
+        XCTAssertEqual(payday.value as? String, "每月 5 日")
+    }
+
+    func testFortnightBudget() {
+        let app = launchApp(mode: "dark", arguments: ["-app.privacy.hideAmounts", "NO"])
+        app.buttons["tab.plans"].tap()
+        let edit = app.buttons["action.editBudget.week"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 6))
+        if !edit.isHittable || edit.frame.maxY > app.frame.maxY - 110 { app.scrollViews["scroll.plansHome"].swipeUp() }
+        edit.tap()
+        XCTAssertTrue(app.buttons["cycle.fortnight"].waitForExistence(timeout: 5))
+        app.buttons["cycle.fortnight"].tap()
+        XCTAssertTrue(app.buttons["cycle.anchor"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "cycle-fortnight")
+        app.buttons["action.saveBudget"].tap()
+        XCTAssertTrue(app.buttons["action.editBudget.fortnight"].waitForExistence(timeout: 6))
+        app.scrollViews["scroll.plansHome"].swipeDown()
+        app.buttons["tab.transactions"].tap()
+        XCTAssertTrue(app.staticTexts["home.dailyAllowance"].waitForExistence(timeout: 6))
+    }
+
+    func testTripBudgetCreationAndDeletion() {
+        let app = launchApp(mode: "light", arguments: ["-app.privacy.hideAmounts", "NO"])
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.plans"].tap()
+        app.buttons["action.addPlan"].tap()
+        app.buttons["新增专项预算"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["budget.period"].waitForExistence(timeout: 5))
+        app.buttons["budget.period"].tap()
+        app.buttons["旅行预算"].firstMatch.tap()
+        let name = app.textFields["budget.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        name.tap()
+        name.typeText("Kyoto")
+        let amount = app.textFields["input.budgetAmount"]
+        amount.tap()
+        amount.typeText("600")
+        let save = app.buttons["action.saveBudget"]
+        let tag = app.textFields["budget.tag"]
+        if !tag.isHittable { app.swipeUp() }
+        tag.tap()
+        tag.typeText("#Trip,X")
+        XCTAssertTrue(app.staticTexts["cycle.invalidTag"].waitForExistence(timeout: 4))
+        XCTAssertFalse(save.isEnabled)
+        tag.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(save.isEnabled)
+        saveScreenshot(named: "cycle-trip-editor")
+        save.tap()
+        let edit = app.buttons["action.editBudget.trip"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 6))
+        if !edit.isHittable || edit.frame.maxY > app.frame.maxY - 110 { app.scrollViews["scroll.plansHome"].swipeUp() }
+        saveScreenshot(named: "cycle-trip")
+        edit.tap()
+        XCTAssertTrue(tag.waitForExistence(timeout: 6))
+        XCTAssertEqual(tag.value as? String, "Trip")
+        let remove = app.buttons["budget.delete"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 6))
+        if !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        app.buttons["prompt.confirm"].tap()
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: edit)], timeout: 6)
+    }
+
     func testBudgetGuidanceAndWeekForecast() {
         let app = launchApp(seedProfile: "screenshot_showcase")
         app.buttons["tab.settings"].tap()

@@ -54,6 +54,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public struct Metrics: Codable, Equatable, Sendable {
         public var today: String?
         public var available: String?
+        public var dailyAllowance: String?
         public var monthly: String?
         public var weekly: String?
         public var changeDirection: Direction?

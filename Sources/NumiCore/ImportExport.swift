@@ -56,6 +56,10 @@ extension BookkeepingSnapshot {
             else { throw SnapshotImportValidationError.invalidBackupPreferences }
         }
         try checkIDs(budgetSettings)
+        guard budgetSettings.allSatisfy({ $0.cycle.valid(for: $0.period) &&
+            (!$0.period.isProject || !$0.isRolloverEnabled) }) else {
+            throw SnapshotImportValidationError.invalidBackupPreferences
+        }
         try checkIDs(subscriptions)
         if let rules = recurringRules {
             try checkIDs(rules)

@@ -7,20 +7,15 @@ public struct MonthlyAllowance: Equatable {
     public let reserved: Money?
 
     public init(outlook: BudgetOutlook, subscriptions: [Subscription], plans: [InstallmentPlan],
-                periods: [InstallmentPeriod], unresolved: Bool, today: Date, calendar: Calendar) {
+                periods: [InstallmentPeriod], unresolved: Bool, today: Date, calendar: Calendar, rates: ExchangeRateHistory? = nil) {
         let remaining = outlook.status.remaining
-        guard let range = calendar.dateInterval(of: .month, for: today) else {
-            items = []
-            available = nil
-            daily = nil
-            reserved = nil
-            return
-        }
+        let range = outlook.interval
         let forecast = UpcomingPlanCashflowForecast.make(subscriptions: subscriptions, installmentPlans: plans,
             installmentPeriods: periods, from: range.start, through: range.end.addingTimeInterval(-0.001),
-            currencyCode: remaining.currencyCode, calendar: calendar)
+            currencyCode: remaining.currencyCode, calendar: calendar, rates: rates, asOf: today,
+            isSettled: { outlook.settled.contains(.init(source: $0, date: calendar.startOfDay(for: $1))) })
         items = forecast.items
-        reserved = forecast.total
+        reserved = unresolved || forecast.excludedCurrencyItemCount != 0 ? nil : forecast.total
         guard !unresolved, forecast.excludedCurrencyItemCount == 0, let total = forecast.total,
               let left = try? remaining.subtracting(total) else {
             available = nil
@@ -28,7 +23,7 @@ public struct MonthlyAllowance: Equatable {
             return
         }
         available = left
-        daily = left.minorUnits >= 0 ? Money(minorUnits: left.minorUnits / Int64(outlook.daysRemaining),
-                                             currencyCode: left.currencyCode) : nil
+        daily = outlook.daysRemaining > 0
+            ? Money(minorUnits: max(0, left.minorUnits) / Int64(outlook.daysRemaining), currencyCode: left.currencyCode) : nil
     }
 }

@@ -3,6 +3,7 @@ import Foundation
 public enum BudgetPeriod: String, Codable, Sendable {
     case week
     case month
+    case fortnight, trip, holiday
 }
 
 public struct BudgetLimit: Equatable, Sendable {
@@ -21,6 +22,7 @@ public struct BudgetLimit: Equatable, Sendable {
 
 public struct BudgetSetting: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
+    public var cycle: BudgetCycle
     public var period: BudgetPeriod
     public var amount: Money
     public var isEnabled: Bool
@@ -39,8 +41,10 @@ public struct BudgetSetting: Codable, Equatable, Identifiable, Sendable {
         isRolloverEnabled: Bool = false,
         ledgerID: UUID = UUID(),
         categoryID: UUID? = nil,
-        accountID: UUID? = nil
+        accountID: UUID? = nil,
+        cycle: BudgetCycle = .init()
     ) {
+        self.cycle = cycle
         self.id = id
         self.period = period
         self.amount = amount
@@ -52,11 +56,12 @@ public struct BudgetSetting: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, period, amount, isEnabled, isRolloverEnabled, ledgerID, categoryID, accountID
+        case cycle, id, period, amount, isEnabled, isRolloverEnabled, ledgerID, categoryID, accountID
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        cycle = try container.decodeIfPresent(BudgetCycle.self, forKey: .cycle) ?? .init()
         id = try container.decode(UUID.self, forKey: .id)
         period = try container.decode(BudgetPeriod.self, forKey: .period)
         amount = try container.decode(Money.self, forKey: .amount)
@@ -74,10 +79,20 @@ public enum BudgetSpendingCalculator {
         categoryID: UUID? = nil,
         accountID: UUID? = nil,
         currencyCode: String,
-        exchangeRateHistory: ExchangeRateHistory? = nil
+        exchangeRateHistory: ExchangeRateHistory? = nil,
+        tag: String? = nil,
+        interval: DateInterval? = nil,
+        through cutoff: Date? = nil
     ) throws -> Money {
-        let expensesByID = Dictionary(uniqueKeysWithValues: transactions.map { ($0.id, $0) })
+        var expensesByID: [UUID: Transaction] = [:]
+        if categoryID != nil || accountID != nil || tag != nil || transactions.contains(where: { $0.isRefundReceipt }) {
+            let originals = Set(transactions.compactMap(\.refundOfTransactionID))
+            if !originals.isEmpty {
+                for row in transactions where originals.contains(row.id) { expensesByID[row.id] = row }
+            }
+        }
         func matchesScope(_ transaction: Transaction) -> Bool {
+            if let tag, transaction.tags?.contains(where: { $0.lowercased() == tag.lowercased() }) != true { return false }
             if let categoryID, transaction.categoryID != categoryID { return false }
             if let accountID, transaction.accountID != accountID { return false }
             return true
@@ -90,17 +105,19 @@ public enum BudgetSpendingCalculator {
         var result = Money.zero(currencyCode: currencyCode)
 
         for transaction in transactions {
+            if let interval, transaction.occurredAt < interval.start || transaction.occurredAt >= interval.end { continue }
+            if let cutoff, transaction.occurredAt > cutoff { continue }
             switch transaction.type {
             case .expense:
                 guard matchesScope(transaction) else { continue }
                 guard transaction.reportingType == .expense else { continue }
                 result = try result.adding(normalizedAmount(transaction))
             case .income:
-                guard let originalID = transaction.refundOfTransactionID else { continue }
+                guard transaction.reportingType == .expense, let originalID = transaction.refundOfTransactionID else { continue }
                 if let original = expensesByID[originalID] {
                     guard original.type == .expense, original.reportingType == .expense, matchesScope(original) else { continue }
                 } else {
-                    guard categoryID == nil || categoryID == transaction.refundCategoryID,
+                    guard tag == nil, categoryID == nil || categoryID == transaction.refundCategoryID,
                           accountID == nil || accountID == transaction.accountID else { continue }
                 }
                 result = try result.subtracting(normalizedAmount(transaction))

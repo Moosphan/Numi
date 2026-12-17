@@ -140,6 +140,7 @@ final class TransactionEntity {
 
 @Model
 final class BudgetSettingEntity {
+    var cycleData: Data?
     @Attribute(.unique) var id: UUID
     var periodRawValue: String
     var amountMinorUnits: Int64
@@ -1383,6 +1384,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
                 categoryID: budget.categoryID,
                 accountID: budget.accountID
             )
+            entity.cycleData = try budget.cycle.encoded()
             context.insert(entity)
         }
 
@@ -2106,6 +2108,14 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return account.domainModel
     }
 
+    public func deleteScopedBudget(id: UUID, ledger: UUID) throws {
+        guard let row = fetchBudgetSettingEntities().first(where: { $0.id == id && $0.ledgerID == ledger }),
+              !row.domainModel.isGeneral else { throw CocoaError(.coderInvalidValue) }
+        context.delete(row)
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
     @discardableResult
     public func upsertBudgetSetting(
         period: BudgetPeriod,
@@ -2114,13 +2124,21 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         isRolloverEnabled: Bool? = nil,
         ledgerID: UUID,
         categoryID: UUID? = nil,
-        accountID: UUID? = nil
+        accountID: UUID? = nil,
+        cycle: BudgetCycle? = nil
     ) throws -> BudgetSetting {
         let setting: BudgetSettingEntity
-        if let existing = fetchBudgetSettingEntities().first(where: {
+        let existing = fetchBudgetSettingEntities().first(where: {
             $0.periodRawValue == period.rawValue && $0.ledgerID == ledgerID
                 && $0.categoryID == categoryID && $0.accountID == accountID
-        }) {
+                && (!period.isProject || $0.domainModel.cycle == cycle)
+        })
+        let schedule = cycle ?? existing?.domainModel.cycle ?? BudgetCycle()
+        guard schedule.valid(for: period), !period.isProject || isRolloverEnabled != true else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        let encoded = try schedule.encoded()
+        if let existing {
             setting = existing
         } else {
             setting = BudgetSettingEntity(
@@ -2131,16 +2149,15 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
             context.insert(setting)
         }
 
+        setting.cycleData = encoded
         setting.periodRawValue = period.rawValue
         setting.amountMinorUnits = amount.minorUnits
         setting.currencyCode = amount.currencyCode
         setting.isEnabled = isEnabled
-        if let isRolloverEnabled {
-            setting.isRolloverEnabled = isRolloverEnabled
-        }
+        if let isRolloverEnabled { setting.isRolloverEnabled = isRolloverEnabled }
         setting.categoryID = categoryID
         setting.accountID = accountID
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
         return setting.domainModel
@@ -2154,12 +2171,18 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         isEnabled: Bool,
         categoryID: UUID?,
         accountID: UUID?,
-        isRolloverEnabled: Bool? = nil
+        isRolloverEnabled: Bool? = nil,
+        cycle: BudgetCycle? = nil
     ) throws -> Bool {
         guard let setting = fetchBudgetSettingEntities().first(where: { $0.id == id }) else {
             return false
         }
 
+        let schedule = cycle ?? (setting.periodRawValue == period.rawValue ? setting.domainModel.cycle : BudgetCycle())
+        guard schedule.valid(for: period), !period.isProject || !(isRolloverEnabled ?? setting.isRolloverEnabled) else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        setting.cycleData = try schedule.encoded()
         setting.periodRawValue = period.rawValue
         setting.amountMinorUnits = amount.minorUnits
         setting.currencyCode = amount.currencyCode
@@ -2169,7 +2192,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         }
         setting.categoryID = categoryID
         setting.accountID = accountID
-        try save()
+        do { try save() } catch { context.rollback(); throw error }
         changeRevision += 1
         objectWillChange.send()
         return true
@@ -2478,6 +2501,12 @@ private extension TransactionEntity {
     }
 }
 
+private extension BudgetCycle {
+    func encoded() throws -> Data? {
+        self == BudgetCycle() ? nil : try PropertyListEncoder().encode(self)
+    }
+}
+
 private extension BudgetSettingEntity {
     var domainModel: BudgetSetting {
         BudgetSetting(
@@ -2488,7 +2517,8 @@ private extension BudgetSettingEntity {
             isRolloverEnabled: isRolloverEnabled,
             ledgerID: ledgerID,
             categoryID: categoryID,
-            accountID: accountID
+            accountID: accountID,
+            cycle: cycleData.flatMap { try? PropertyListDecoder().decode(BudgetCycle.self, from: $0) } ?? BudgetCycle()
         )
     }
 }

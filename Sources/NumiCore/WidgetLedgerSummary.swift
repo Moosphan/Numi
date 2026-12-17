@@ -42,12 +42,12 @@ extension WidgetSnapshot {
         let unresolved = (active.map(\.ledgerID) + plans.map(\.ledgerID)).contains { owner($0).map(ledgerIDs.contains) != true }
         if let month = calendar.dateInterval(of: .month, for: now) {
             metrics.monthly = total(expenses.filter { $0.occurredAt >= month.start }).map(display)
-            if let budget, budget.ledgerID == ledger.id, budget.isEnabled, budget.period == .month,
-               budget.accountID == nil, budget.categoryID == nil, budget.amount.currencyCode == code,
-               let outlook = try? BudgetOutlook(period: .month, amount: budget.amount, records: expenses,
+            if let budget, budget.ledgerID == ledger.id, budget.isEnabled, budget.isGeneral, budget.amount.currencyCode == code,
+               let outlook = try? BudgetOutlook(period: budget.period, amount: budget.amount, records: expenses,
                                                setting: budget, rates: rates, today: now, calendar: calendar) {
                 let allowance = MonthlyAllowance(outlook: outlook, subscriptions: mine, plans: installments, periods: periods,
-                                                 unresolved: unresolved, today: now, calendar: calendar)
+                                                 unresolved: unresolved, today: now, calendar: calendar, rates: rates)
+                metrics.dailyAllowance = allowance.daily.map(display)
                 metrics.available = allowance.available.map(display)
             }
         }

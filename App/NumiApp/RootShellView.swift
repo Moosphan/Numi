@@ -886,15 +886,19 @@ struct RootShellView: View {
     }
 
     private var homeAllowance: MonthlyAllowance? {
-        guard let ledgerID = currentLedger?.id, selectedHomePeriod == .month, calendar.isDate(homeAnchorDate, equalTo: Date(), toGranularity: .month),
-              store.budgetSettings.contains(where: { $0.ledgerID == ledgerID && $0.period == .month && $0.isEnabled }) else { return nil }
-        return allowance(for: budgetCards(calendar: calendar))
+        let now = Date()
+        let visible = dateInterval(for: selectedHomePeriod, anchorDate: homeAnchorDate)
+        guard let ledger = currentLedger, now >= visible.start, now < visible.end,
+              let budget = BudgetSetting.primary(in: store.budgetSettings, ledger: ledger),
+              let window = try? budget.cycle.window(for: budget.period, at: now, calendar: calendar) else { return nil }
+        let start = budget.isRolloverEnabled ? window.previous?.start ?? window.current.start : window.current.start
+        let rows = store.visibleTransactions(for: ledger.id, in: DateInterval(start: start, end: window.current.end))
+        guard let outlook = try? BudgetOutlook(period: budget.period, amount: budget.amount, records: rows,
+            setting: budget, rates: rateService.history, today: now, calendar: calendar) else { return nil }
+        return allowance(for: outlook, ledger: ledger, now: now)
     }
 
-    private func allowance(for cards: [BudgetCardModel]) -> MonthlyAllowance? {
-        guard let ledger = currentLedger, let outlook = cards.first(where: {
-            $0.period == .month && $0.persistedBudgetID != nil && $0.categoryID == nil && $0.accountID == nil && $0.isEnabled
-        })?.outlook else { return nil }
+    private func allowance(for outlook: BudgetOutlook, ledger: Ledger, now: Date) -> MonthlyAllowance {
         let ids = Set(store.ledgers.map(\.id))
         func owner(_ id: UUID?) -> UUID? { id ?? (ids.count == 1 ? ledger.id : nil) }
         let subs = store.subscriptions.filter(\.isEnabled)
@@ -902,12 +906,15 @@ struct RootShellView: View {
         let unclear = (subs.map(\.ledgerID) + plans.map(\.ledgerID)).contains { owner($0).map(ids.contains) != true }
         return MonthlyAllowance(outlook: outlook, subscriptions: subs.filter { owner($0.ledgerID) == ledger.id },
             plans: plans.filter { owner($0.ledgerID) == ledger.id }, periods: store.installmentPeriods,
-            unresolved: unclear, today: Date(), calendar: calendar)
+            unresolved: unclear, today: now, calendar: calendar, rates: rateService.history)
     }
 
     private var plansRoot: some View {
-        let cards = budgetCards(calendar: calendar)
-        let expenses = currentLedger.map { store.visibleTransactions(for: $0.id, in: calendar.dateInterval(of: .month, for: Date())) } ?? []
+        let now = Date()
+        let cards = budgetCards(today: now, calendar: calendar)
+        let primary = cards.first { $0.primary }?.outlook
+        let flexible = currentLedger.flatMap { ledger in primary.map { allowance(for: $0, ledger: ledger, now: now) } }
+        let expenses = currentLedger.flatMap { ledger in primary.map { store.visibleTransactions(for: ledger.id, in: $0.interval) } } ?? []
         return NavigationStack {
             PlansView(
                 budgets: cards, openUpcoming: $openUpcoming, reminderTarget: $planTarget,
@@ -934,7 +941,7 @@ struct RootShellView: View {
                     }
                     recordRoute = RecordRoute(transaction: tx)
                 },
-                allowance: allowance(for: cards),
+                allowance: flexible,
                 expenses: expenses.filter { $0.type == .expense && $0.reportingType == .expense && $0.occurredAt <= Date() },
                 link: { item, id in
                     do { try store.matchPlan(item, expenseID: id) }
@@ -961,33 +968,23 @@ struct RootShellView: View {
                 categories: store.categories,
                 accounts: store.accounts,
                 defaultCurrencyCode: activeCurrencyCode,
-                onSaveBudget: { existingID, period, amount, isEnabled, isRolloverEnabled, categoryID, accountID in
-                    do {
-                        if let existingID {
-                            _ = try store.updateBudgetSetting(
-                                id: existingID,
-                                period: period,
-                                amount: amount,
-                                isEnabled: isEnabled,
-                                categoryID: categoryID,
-                                accountID: accountID,
-                                isRolloverEnabled: isRolloverEnabled
-                            )
-                        } else {
-                            guard let ledgerID = currentLedger?.id else { return }
-                            try store.upsertBudgetSetting(
-                                period: period,
-                                amount: amount,
-                                isEnabled: isEnabled,
-                                isRolloverEnabled: isRolloverEnabled,
-                                ledgerID: ledgerID,
-                                categoryID: categoryID,
-                                accountID: accountID
-                            )
+                onSaveBudget: { value, creating in
+                    guard value.ledgerID == currentLedger?.id else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
+                    if creating {
+                        try store.upsertBudgetSetting(period: value.period, amount: value.amount, isEnabled: value.isEnabled,
+                            isRolloverEnabled: value.isRolloverEnabled, ledgerID: value.ledgerID,
+                            categoryID: value.categoryID, accountID: value.accountID, cycle: value.cycle)
+                    } else {
+                        guard try store.updateBudgetSetting(id: value.id, period: value.period, amount: value.amount,
+                            isEnabled: value.isEnabled, categoryID: value.categoryID, accountID: value.accountID,
+                            isRolloverEnabled: value.isRolloverEnabled, cycle: value.cycle) else {
+                            throw CocoaError(.coderInvalidValue)
                         }
-                    } catch {
-                        initializationError = error.localizedDescription
                     }
+                },
+                onDeleteBudget: { id in
+                    guard let ledger = currentLedger else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
+                    try store.deleteScopedBudget(id: id, ledger: ledger.id)
                 },
                 onAddSubscription: { sub in
                     do {
@@ -1325,6 +1322,7 @@ struct RootShellView: View {
     private func budgetCards(today: Date = Date(), calendar: Calendar) -> [BudgetCardModel] {
         guard let ledger = currentLedger else { return [] }
         let settings = store.budgetSettings.filter { $0.ledgerID == ledger.id }
+        let primary = BudgetSetting.primary(in: settings, ledger: ledger)
         let records = store.visibleTransactions(for: ledger.id)
         let rates = rateService.history
         let categories = store.categories
@@ -1344,12 +1342,14 @@ struct RootShellView: View {
                 isEnabled: setting?.isEnabled ?? true, isRolloverEnabled: setting?.isRolloverEnabled ?? false,
                 carriedOverAmount: result?.carryover, id: setting?.id ?? BudgetCardModel.defaultID(for: period),
                 persistedBudgetID: setting?.id, categoryID: setting?.categoryID, accountID: setting?.accountID,
-                scopeName: scope, outlook: result, unavailable: result == nil)
+                scopeName: period.isProject ? setting?.cycle.name : scope, outlook: result, unavailable: result == nil,
+                cycle: setting?.cycle ?? BudgetCycle(), primary: primary != nil && primary?.id == setting?.id)
         }
-        let global = [BudgetPeriod.week, .month].map { period in
-            card(period, setting: settings.first { $0.period == period && $0.categoryID == nil && $0.accountID == nil })
-        }
-        return global + settings.filter { $0.categoryID != nil || $0.accountID != nil }.map { card($0.period, setting: $0) }
+        let general = settings.filter(\.isGeneral)
+        let monthly = card(.month, setting: general.first { $0.period == .month })
+        let short = general.filter { $0.period != .month }
+        let weekly = short.isEmpty ? [card(.week, setting: nil)] : short.map { card($0.period, setting: $0) }
+        return [monthly] + weekly + settings.filter { !$0.isGeneral }.map { card($0.period, setting: $0) }
     }
 
     private func filteredHomeTransactions(ledgerID: UUID?) -> [NumiCore.Transaction] {
@@ -1570,12 +1570,11 @@ struct RootShellView: View {
         if initializationError == nil, showWidgetAmounts && !isAmountDisplayHidden && !isLockEnabled, let ledger = currentLedger,
            let month = calendar.dateInterval(of: .month, for: day),
            let comparisonStart = calendar.date(byAdding: .day, value: -13, to: day) {
-            let budget = store.budgetSettings.first {
-                $0.ledgerID == ledger.id && $0.isEnabled && $0.period == .month && $0.accountID == nil && $0.categoryID == nil
-            }
-            let monthStart = budget?.isRolloverEnabled == true
-                ? calendar.date(byAdding: .month, value: -1, to: month.start) ?? month.start : month.start
-            let interval = DateInterval(start: min(monthStart, comparisonStart), end: now)
+            let budget = BudgetSetting.primary(in: store.budgetSettings, ledger: ledger)
+            let window = budget.flatMap { try? $0.cycle.window(for: $0.period, at: now, calendar: calendar) }
+            let budgetStart = budget?.isRolloverEnabled == true ? window?.previous?.start : window?.current.start
+            let interval = DateInterval(start: min(month.start, comparisonStart, budgetStart ?? month.start),
+                                        end: Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.nextUp))
             snapshot = WidgetSnapshot.make(ledger: ledger, ledgerIDs: Set(store.ledgers.map(\.id)),
                 records: store.visibleTransactions(for: ledger.id, in: interval), categories: store.categories, budget: budget,
                 subscriptions: store.subscriptions, plans: store.installmentPlans, periods: store.installmentPeriods,

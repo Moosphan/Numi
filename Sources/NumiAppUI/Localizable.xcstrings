@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "cycle.daily": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "每日可用"}}, "en": {"stringUnit": {"state": "translated", "value": "Daily limit"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "每日可用"}}, "ja": {"stringUnit": {"state": "translated", "value": "1日あたり"}}}},
+    "cycle.ended": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已结束"}}, "en": {"stringUnit": {"state": "translated", "value": "Ended"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已結束"}}, "ja": {"stringUnit": {"state": "translated", "value": "終了"}}}},
+    "cycle.soon": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "未开始"}}, "en": {"stringUnit": {"state": "translated", "value": "Upcoming"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "未開始"}}, "ja": {"stringUnit": {"state": "translated", "value": "開始前"}}}},
+    "cycle.deleteTitle": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "删除专项预算？账单会保留。"}}, "en": {"stringUnit": {"state": "translated", "value": "Delete this budget? Records will be kept."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "刪除專項預算？帳單會保留。"}}, "ja": {"stringUnit": {"state": "translated", "value": "個別予算を削除しますか？取引は残ります。"}}}},
+    "cycle.delete": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "删除专项预算"}}, "en": {"stringUnit": {"state": "translated", "value": "Delete budget"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "刪除專項預算"}}, "ja": {"stringUnit": {"state": "translated", "value": "個別予算を削除"}}}},
+    "cycle.overspend": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "上期超支从本期扣除"}}, "en": {"stringUnit": {"state": "translated", "value": "Deduct prior overspending"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "上期超支從本期扣除"}}, "ja": {"stringUnit": {"state": "translated", "value": "前期の超過分を差し引く"}}}},
+    "cycle.deducted": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "上期超支 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Prior overspend %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "上期超支 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "前期超過 %@"}}}},
+    "cycle.projectHint": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "名称最多 40 字。可填一个已有或新标签，只统计起止日内符合范围的账单。专项预算不额外占用日常额度。"}}, "en": {"stringUnit": {"state": "translated", "value": "Name up to 40 characters. Optionally enter one tag. Only matching records within these dates count. This cap does not reduce your daily allowance again."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "名稱最多 40 字。可填一個已有或新標籤，只統計起迄日內符合範圍的帳單。專項預算不額外占用日常額度。"}}, "ja": {"stringUnit": {"state": "translated", "value": "名前は40文字以内。タグを1つ指定できます。期間内で条件に合う取引のみ集計し、日々の予算から重ねて差し引きません。"}}}},
+    "cycle.invalidTag": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请只填一个标签，最多 20 字。"}}, "en": {"stringUnit": {"state": "translated", "value": "Enter a single tag of up to 20 characters."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請只填一個標籤，最多 20 字。"}}, "ja": {"stringUnit": {"state": "translated", "value": "タグは20文字以内で1つだけ入力してください。"}}}},
+    "cycle.tag": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "标签（可选）"}}, "en": {"stringUnit": {"state": "translated", "value": "Tag (optional)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "標籤（選填）"}}, "ja": {"stringUnit": {"state": "translated", "value": "タグ（任意）"}}}},
+    "cycle.name": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "名称"}}, "en": {"stringUnit": {"state": "translated", "value": "Name"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "名稱"}}, "ja": {"stringUnit": {"state": "translated", "value": "名前"}}}},
+    "cycle.short": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "短月取当月最后一天，下月恢复所选日期。"}}, "en": {"stringUnit": {"state": "translated", "value": "Short months use the last day. The selected day resumes next month."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "短月取當月最後一天，下月恢復所選日期。"}}, "ja": {"stringUnit": {"state": "translated", "value": "短い月は月末に合わせ、翌月は指定日に戻ります。"}}}},
+    "cycle.current": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本期"}}, "en": {"stringUnit": {"state": "translated", "value": "This cycle"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本期"}}, "ja": {"stringUnit": {"state": "translated", "value": "今期"}}}},
+    "cycle.anchor": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "周期起始日"}}, "en": {"stringUnit": {"state": "translated", "value": "Cycle start"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "週期起始日"}}, "ja": {"stringUnit": {"state": "translated", "value": "起算日"}}}},
+    "cycle.custom": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "自定义每周起始日"}}, "en": {"stringUnit": {"state": "translated", "value": "Custom week start"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "自訂每週起始日"}}, "ja": {"stringUnit": {"state": "translated", "value": "週の開始日を指定"}}}},
+    "cycle.day": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "每月 %d 日"}}, "en": {"stringUnit": {"state": "translated", "value": "Day %d"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "每月 %d 日"}}, "ja": {"stringUnit": {"state": "translated", "value": "毎月%d日"}}}},
+    "cycle.payday": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "起始日 / 发薪日"}}, "en": {"stringUnit": {"state": "translated", "value": "Start day or payday"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "起始日 / 發薪日"}}, "ja": {"stringUnit": {"state": "translated", "value": "開始日・給料日"}}}},
+    "cycle.holiday": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "节假日预算"}}, "en": {"stringUnit": {"state": "translated", "value": "Holiday budget"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "節假日預算"}}, "ja": {"stringUnit": {"state": "translated", "value": "祝日・連休予算"}}}},
+    "cycle.trip": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "旅行预算"}}, "en": {"stringUnit": {"state": "translated", "value": "Trip budget"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "旅行預算"}}, "ja": {"stringUnit": {"state": "translated", "value": "旅行予算"}}}},
+    "cycle.fortnight": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "双周预算"}}, "en": {"stringUnit": {"state": "translated", "value": "Every 2 weeks"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "雙週預算"}}, "ja": {"stringUnit": {"state": "translated", "value": "2週間予算"}}}},
+    "cycle.kind": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "类型"}}, "en": {"stringUnit": {"state": "translated", "value": "Type"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "類型"}}, "ja": {"stringUnit": {"state": "translated", "value": "種類"}}}},
+    "cycle.title": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "预算周期"}}, "en": {"stringUnit": {"state": "translated", "value": "Budget cycle"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "預算週期"}}, "ja": {"stringUnit": {"state": "translated", "value": "予算期間"}}}},
     "extras.export": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "两种格式均包含标签，不含凭证图片。如需保留凭证，请使用加密备份。"}}, "en": {"stringUnit": {"state": "translated", "value": "Both formats include tags and omit receipt images. Use an encrypted backup to keep receipts."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "兩種格式均含標籤，不含憑證圖片。如需保留憑證，請使用加密備份。"}}, "ja": {"stringUnit": {"state": "translated", "value": "どちらもタグを含みますが、領収書の画像は含みません。画像を残すには暗号化バックアップをご利用ください。"}}}},
     "io.import.csv.field.tags": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "标签"}}, "en": {"stringUnit": {"state": "translated", "value": "Tags"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "標籤"}}, "ja": {"stringUnit": {"state": "translated", "value": "タグ"}}}},
     "saved.delete": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "删除这条常用筛选？"}}, "en": {"stringUnit": {"state": "translated", "value": "Delete this saved search?"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "刪除這條常用篩選？"}}, "ja": {"stringUnit": {"state": "translated", "value": "この保存済み検索を削除しますか？"}}}},
@@ -818,10 +840,10 @@
     "nm.widget": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "小组件显示金额（锁定时隐藏）"}}, "en": {"stringUnit": {"state": "translated", "value": "Show widget amounts when unlocked"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "小工具顯示金額（鎖定時隱藏）"}}, "ja": {"stringUnit": {"state": "translated", "value": "ロック解除時にウィジェットに金額を表示"}}}},
     "nm.incomplete": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "有计划未计入，请核对账本和币种"}}, "en": {"stringUnit": {"state": "translated", "value": "Check unassigned plans and currencies"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "有計畫未計入，請核對帳本和幣別"}}, "ja": {"stringUnit": {"state": "translated", "value": "未集計の予定と通貨をご確認ください"}}}},
     "nm.link": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关联已记支出"}}, "en": {"stringUnit": {"state": "translated", "value": "Match a recorded expense"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關聯已記支出"}}, "ja": {"stringUnit": {"state": "translated", "value": "記録済みの支出と照合"}}}},
-    "nm.home": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "首页显示本月可用预算"}}, "en": {"stringUnit": {"state": "translated", "value": "Show on home screen"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "首頁顯示本月可用預算"}}, "ja": {"stringUnit": {"state": "translated", "value": "ホームに表示"}}}},
+    "nm.home": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "首页显示每日可用额度"}}, "en": {"stringUnit": {"state": "translated", "value": "Show daily allowance on Home"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "首頁顯示每日可用額度"}}, "ja": {"stringUnit": {"state": "translated", "value": "ホームに1日あたりの予算を表示"}}}},
     "nm.reserve": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已预留 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Reserved %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已預留 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "確保済み %@"}}}},
     "nm.short": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "预计预算缺口 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Budget deficit %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "預計預算缺口 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "予算不足 %@"}}}},
-    "nm.left": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本月还能灵活花 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Flexible this month %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本月還能靈活花 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "今月の自由予算 %@"}}}},
+    "nm.left": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "本期预留后可用 %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Available after reserves %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本期預留後可用 %@"}}, "ja": {"stringUnit": {"state": "translated", "value": "今期の確保後の残額 %@"}}}},
     "nm.invalid": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账户或分类不可用，请重新保存模板"}}, "en": {"stringUnit": {"state": "translated", "value": "Check account or category and save again"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳戶或分類不可用，請重新儲存範本"}}, "ja": {"stringUnit": {"state": "translated", "value": "口座または分類を確認し再保存してください"}}}},
     "nm.top": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "移到最前"}}, "en": {"stringUnit": {"state": "translated", "value": "Move to top"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "移到最前"}}, "ja": {"stringUnit": {"state": "translated", "value": "先頭へ"}}}},
     "nm.fixed": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "固定金额"}}, "en": {"stringUnit": {"state": "translated", "value": "Fixed amount"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "固定金額"}}, "ja": {"stringUnit": {"state": "translated", "value": "金額を固定"}}}},
@@ -1572,10 +1594,10 @@
     "pace.time": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本月已过 %@" } },
-        "en": { "stringUnit": { "state": "translated", "value": "%@ of month elapsed" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本月已過 %@" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "今月の経過 %@" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本期已过 %@" } },
+        "en": { "stringUnit": { "state": "translated", "value": "%@ of cycle elapsed" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本期已過 %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "今期の経過 %@" } }
       }
     },
     "pace.allowance": {
@@ -1590,10 +1612,10 @@
     "pace.estimate": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按当前日均支出，预计月底结余 %@" } },
-        "en": { "stringUnit": { "state": "translated", "value": "At this pace, month-end balance %@" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按目前日均支出，預計月底結餘 %@" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "今のペースでの月末残高 %@" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按当前日均支出，预计期末结余 %@" } },
+        "en": { "stringUnit": { "state": "translated", "value": "At this pace, projected balance %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按目前日均支出，預計期末結餘 %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "現在のペースでの期末残高 %@" } }
       }
     },
     "pace.warning": {
@@ -5775,19 +5797,19 @@
     "budget.rollover.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "结转未用预算" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Roll Over Unused Budget" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "結轉未用預算" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "未使用予算を繰り越す" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "结转上期余额" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Carry over balance" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "結轉上期餘額" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "前期の残額を繰り越す" } }
       }
     },
     "budget.rollover.detail": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "仅结转上一周期基础预算的未用余额；超支不抵扣下期，结转不跨期累计" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Carry over only unused funds from the previous period’s base budget. Overspending is not deducted and carryover does not compound." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "僅結轉上一期基礎預算的未用餘額；超支不扣抵下期，結轉不跨期累計" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "前期の基本予算の未使用額のみを繰り越します。超過分は次期から差し引かれず、繰り越しは累積しません。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按当前额度计算上期结余，只结转一期。开启超支抵扣后，上期超出的金额将减少本期额度。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Carry one prior cycle using the current limit. If enabled, past overspending reduces this cycle’s allowance." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "以目前額度計算上期結餘，只結轉一期。開啟超支抵扣後，上期超出的金額會減少本期額度。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "現在の上限で前期分のみ繰り越します。超過分の差し引きを有効にすると今期の予算が減ります。" } }
       }
     },
     "budget.rollover.carried": {
@@ -5820,10 +5842,10 @@
     "budget.rollover.disable.message": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本期可用预算将减少 %@。历史交易不会受影响。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "This period’s available budget will decrease by %@. Past transactions are unaffected." } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本期可用預算將減少 %@。歷史交易不受影響。" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "今期の利用可能な予算が %@ 減少します。過去の取引には影響しません。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将移除本期结转金额 %@，历史交易保持不变。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Remove the carryover of %@? Existing transactions stay unchanged." } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "將移除本期結轉金額 %@，歷史交易保持不變。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "繰越額 %@ を除きます。過去の取引は変わりません。" } }
       }
     },
     "budget.rollover.disable.confirm": {
@@ -6435,25 +6457,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "预算仅保存在本机，按自然周和自然月统计支出。"
+            "value": "每日可用额度优先按已启用的全账本月预算计算，其次为双周或周预算。扣除待付订阅和分期后，按含今天的剩余天数均分。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Budget is saved locally only, tracking expenses by natural week and month."
+            "value": "Daily allowance uses the active ledger-wide monthly budget first, then biweekly or weekly. Pending subscriptions and installments are reserved before dividing by days left, including today."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "預算僅儲存在本機，按自然週和自然月統計支出。"
+            "value": "每日可用額度優先依已啟用的全帳本月預算計算，其次為雙週或週預算。扣除待付訂閱和分期後，依含今天的剩餘天數均分。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "予算はこの端末のみに保存され、自然週と自然月ごとに支出を集計します。"
+            "value": "全体の月予算を優先し、次に2週間・週予算を使用します。未払いの定期購入と分割払いを確保し、今日を含む残り日数で割ります。"
           }
         }
       }

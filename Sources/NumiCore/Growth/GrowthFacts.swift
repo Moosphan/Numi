@@ -54,12 +54,30 @@ public struct GrowthFacts: Sendable {
                   let summary = try? TransactionSummary.monthly(transactions: records, currencyCode: ledger.currencyCode,
                                                                  exchangeRateHistory: history) else { continue }
             if summary.balance.minorUnits > 0 { dates[.positive, default: []].append(end) }
-            // Compare with the current monthly cap, not a reconstructed historical budget.
-            if let budget, budget.ledgerID == ledger.id, budget.period == .month, budget.isEnabled,
-               budget.accountID == nil && budget.categoryID == nil, budget.amount.currencyCode == ledger.currencyCode,
-               summary.expense.minorUnits <= budget.amount.minorUnits {
+        }
+        // Savings use calendar months. The budget streak closes on the user's monthly payday.
+        if let budget, budget.ledgerID == ledger.id, budget.period == .month, budget.isEnabled,
+           budget.isGeneral, budget.amount.currencyCode == ledger.currencyCode {
+            var cycles: [Date: [Transaction]] = [:]
+            for (month, rows) in months {
+                guard let last = GrowthDay.date(month * 100 + 1, calendar: calendar)
+                    .flatMap({ calendar.dateInterval(of: .month, for: $0)?.end.addingTimeInterval(-1) }),
+                      let window = try? budget.cycle.window(for: .month, at: last, calendar: calendar),
+                      let previous = window.previous else { continue }
+                for row in rows {
+                    let start = row.occurredAt < window.current.start ? previous.start : window.current.start
+                    cycles[start, default: []].append(row)
+                }
+            }
+            for first in cycles.keys.sorted() {
+                guard let window = try? budget.cycle.window(for: .month, at: first, calendar: calendar),
+                      window.current.end <= now, let records = cycles[first] else { continue }
+                let previous = window.previous.flatMap { cycles[$0.start] } ?? []
+                guard let result = try? BudgetOutlook(period: .month, amount: budget.amount, records: previous + records,
+                    setting: budget, rates: history, today: window.current.end.addingTimeInterval(-1), calendar: calendar),
+                    !result.status.isOverBudget else { continue }
                 if chain.last != first { chain.removeAll() }
-                chain.append(end)
+                chain.append(window.current.end)
                 if chain.count > dates[.budget, default: []].count { dates[.budget] = chain }
             }
         }
