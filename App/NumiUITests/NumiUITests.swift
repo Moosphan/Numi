@@ -2035,6 +2035,79 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "logo-web")
     }
 
+    func testReceiptShareExtension() throws {
+        guard ProcessInfo.processInfo.environment["NUMI_RECEIPT_PHOTOS"] == "1" else {
+            throw XCTSkip("Requires dedicated simulator Photos with the Garden Cafe receipt last")
+        }
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO"])
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        if photos.buttons["Select"].waitForExistence(timeout: 4) {
+            photos.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        }
+        let share = photos.buttons.matching(NSPredicate(format: "label IN %@", ["分享", "共享", "Share"])).firstMatch
+        guard share.waitForExistence(timeout: 5) else { saveScreenshot(named: "photos-library"); XCTFail("Share unavailable"); return }
+        share.tap()
+        let numi = photos.descendants(matching: .any).matching(NSPredicate(format: "label == '糯米 · Numi' OR label == 'Numi'")).firstMatch
+        if !numi.waitForExistence(timeout: 4) {
+            photos.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.54))
+                .press(forDuration: 0.15, thenDragTo: photos.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.54)))
+        }
+        XCTAssertTrue(numi.waitForExistence(timeout: 3))
+        saveScreenshot(named: "photos-share")
+        guard numi.exists else { return }
+        numi.tap()
+        let finish = photos.buttons.matching(NSPredicate(format: "label IN %@", ["完成", "Done"])).firstMatch
+        XCTAssertTrue(finish.waitForExistence(timeout: 20))
+        saveScreenshot(named: "photos-finish")
+        finish.tap()
+        app.activate()
+        XCTAssertTrue(app.textFields["scan.amount"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["scan.amount"].value as? String, "18.50")
+        saveScreenshot(named: "photos-review")
+        app.buttons["scan.cancel"].tap()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 6))
+    }
+
+    func testReceiptFromSystemPhotos() throws {
+        guard ProcessInfo.processInfo.environment["NUMI_RECEIPT_PHOTOS"] == "1" else {
+            throw XCTSkip("Requires the Garden Cafe receipt as the most recent simulator photo")
+        }
+        let app = launchApp(arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"])
+        func scan() {
+            tapAddRecord(in: app)
+            XCTAssertTrue(app.buttons["scan.photo"].waitForExistence(timeout: 6))
+            app.buttons["scan.photo"].tap()
+            let grid = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Albums", "相簿", "アルバム"])).firstMatch
+            XCTAssertTrue(grid.waitForExistence(timeout: 30))
+            saveScreenshot(named: "receipt-photos")
+            let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,' OR label BEGINSWITH '照片' OR label BEGINSWITH '写真'")).firstMatch
+            if photo.waitForExistence(timeout: 3) { photo.tap() }
+            else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.39)).tap() }
+            let price = app.textFields["scan.amount"]
+            XCTAssertTrue(price.waitForExistence(timeout: 25))
+            XCTAssertEqual(price.value as? String, "18.50")
+            XCTAssertEqual(app.textFields["scan.merchant"].value as? String, "Garden Cafe")
+        }
+        scan()
+        XCTAssertFalse(app.staticTexts["scan.warning"].exists)
+        saveScreenshot(named: "receipt-draft")
+        app.buttons["scan.cloud"].tap()
+        XCTAssertTrue(app.buttons["prompt.confirm"].waitForExistence(timeout: 4))
+        app.buttons["取消"].firstMatch.tap()
+        app.buttons["scan.save"].tap()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 7))
+        saveScreenshot(named: "receipt-saved")
+        let saved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Garden Cafe'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 6))
+        scan()
+        XCTAssertTrue(app.staticTexts["scan.warning"].waitForExistence(timeout: 5))
+        app.buttons["scan.save"].tap()
+        XCTAssertTrue(app.buttons["prompt.confirm"].waitForExistence(timeout: 4))
+        saveScreenshot(named: "receipt-duplicate")
+    }
+
     func testPlanLogoSystemPhoto() throws {
         guard ProcessInfo.processInfo.environment["NUMI_LOGO_SAMPLE_PHOTOS"] == "1" else {
             throw XCTSkip("Requires a simulator with the default sample library")

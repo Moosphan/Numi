@@ -96,6 +96,7 @@ struct RootShellView: View {
     @State private var planUnavailable = false
     @State private var openTemplates = false
     @State private var isAddingRecord = false
+    @State private var sharedReceipt: ReceiptCapture?
     @State private var entryDraft: TransactionDraft?
     @State private var homeScrollRequest = 0
     @State private var lastHomeTap: Date?
@@ -313,6 +314,7 @@ struct RootShellView: View {
 
     private var pagesWithLifecycle: some View {
         pagesWithNavigation
+        .onReceive(NotificationCenter.default.publisher(for: .numiReceiptReady)) { _ in offerSharedReceipt() }
         .onChange(of: reminderRevision) { _, _ in refreshPlanReminders() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refreshWidget()
@@ -324,6 +326,7 @@ struct RootShellView: View {
                 finishWidgetRoute()
                 finishReminderTap()
                 finishAIInput()
+                offerSharedReceipt()
                 checkAutomaticBackup()
             }
         }
@@ -417,6 +420,7 @@ struct RootShellView: View {
         pagesWithLifecycle
         .numiSheet(isPresented: $isAddingRecord, onDismiss: {
             entryDraft = nil
+            sharedReceipt = nil
             aiComposerSeed = nil
             if let justSaved {
                 withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { undoableSave = justSaved }
@@ -426,12 +430,14 @@ struct RootShellView: View {
             let continuation = afterAddRecordDismissal
             afterAddRecordDismissal = nil
             continuation?()
+            if continuation == nil { offerSharedReceipt() }
         }) {
             AddRecordFlowView(
                 categories: store.categories,
                 accounts: store.accounts,
                 currencyOptions: currencyOptions,
                 ledgerID: currentLedger?.id,
+                receiptLedger: currentLedger, sharedReceipt: sharedReceipt,
                 openTemplates: openTemplates,
                 historyRevision: store.changeRevision,
                 loadHistory: { [ledgerID = currentLedger?.id] in
@@ -511,7 +517,7 @@ struct RootShellView: View {
                 if let target = reminderInbox.take() { receiveReminderTap(target) }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { finishReminderTap() }
+                if phase == .active { finishReminderTap(); offerSharedReceipt() }
             }
             .overlay(alignment: .bottom) { deferredReminderBanner }
             .numiSheet(isPresented: $showingBackup) {
@@ -2012,6 +2018,13 @@ struct RootShellView: View {
             return
         }
         entryDraft = draft
+        isAddingRecord = true
+    }
+
+    private func offerSharedReceipt() {
+        guard scenePhase == .active, !isLocked, !isBlurred, !batchPresented, !busyWithPresentation,
+              currentLedger != nil, initializationError == nil, let receipt = ReceiptInbox.pending() else { return }
+        sharedReceipt = receipt
         isAddingRecord = true
     }
 

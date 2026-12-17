@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import NumiCore
 
 public struct AddRecordFlowView: View {
@@ -10,6 +11,14 @@ public struct AddRecordFlowView: View {
     private let currencyOptions: [NumiCurrencyOption]
     private let loadHistory: () async throws -> [NumiCore.Transaction]
     private let ledgerID: UUID?
+    private let receiptLedger: Ledger?
+    private let sharedReceipt: ReceiptCapture?
+    @State private var photo: PhotosPickerItem?
+    @State private var scanning = false
+    @State private var scanFailed = false
+    @State private var reviewed: ReceiptCapture?
+    @State private var receiptSaved = false
+    @State private var cloudInput: String?
     private let historyRevision: Int
     @State private var history: [NumiCore.Transaction] = []
     @State private var usage = RecordCategoryUsage()
@@ -42,6 +51,8 @@ public struct AddRecordFlowView: View {
         currencyOptions: [NumiCurrencyOption],
         history: [NumiCore.Transaction] = [],
         ledgerID: UUID? = nil,
+        receiptLedger: Ledger? = nil,
+        sharedReceipt: ReceiptCapture? = nil,
         openTemplates: Bool = false,
         historyRevision: Int = 0,
         loadHistory: (() async throws -> [NumiCore.Transaction])? = nil,
@@ -58,6 +69,8 @@ public struct AddRecordFlowView: View {
         self.loadHistory = loadHistory ?? { history }
         _showingTemplates = State(initialValue: openTemplates)
         self.ledgerID = ledgerID
+        self.receiptLedger = receiptLedger
+        self.sharedReceipt = sharedReceipt
         self.historyRevision = historyRevision
         self.reviewMessage = reviewMessage
         self.onAIQuickRecord = onAIQuickRecord
@@ -72,6 +85,7 @@ public struct AddRecordFlowView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 categorySelectionPage
+                    .disabled(scanning)
                     .scaleEffect(selectedDraft == nil || reduceMotion ? 1 : 0.985, anchor: .top)
                     .accessibilityHidden(selectedDraft != nil)
                     .allowsHitTesting(selectedDraft == nil)
@@ -125,6 +139,38 @@ public struct AddRecordFlowView: View {
             .animation(NumiMotion.feedback(reduce: reduceMotion), value: selectedDraft != nil)
         }
         .interactiveDismissDisabled(selectedDraft != nil)
+        #if os(iOS)
+        .task(id: photo) {
+            guard let photo else { return }
+            scanning = true
+            defer { scanning = false; self.photo = nil }
+            do {
+                guard let data = try await photo.loadTransferable(type: Data.self) else { throw ReceiptReader.Failure.image }
+                reviewed = try await ReceiptReader.scan(data)
+            } catch { if !Task.isCancelled { scanFailed = true } }
+        }
+        .numiPrompt(NumiLocalized.string("scan.failed"), isPresented: $scanFailed,
+                    message: NumiLocalized.string("scan.retry"), confirm: NumiLocalized.string("common.done"))
+        .onAppear { if let sharedReceipt { reviewed = sharedReceipt } }
+        .numiSheet(item: $reviewed, onDismiss: {
+            if let sharedReceipt { ReceiptInbox.remove(sharedReceipt) }
+            if let cloudInput {
+                self.cloudInput = nil
+                onAIQuickRecord?(cloudInput)
+            } else if receiptSaved || sharedReceipt != nil { dismiss() }
+        }) { capture in
+            if let ledger = receiptLedger {
+                ReceiptReview(item: capture, ledger: ledger, categories: categories, accounts: accounts,
+                              revision: historyRevision, history: loadHistory, save: { money, category, source, date, note in
+                    receiptSaved = onSave(.expense, money, category, source, nil, date, note)
+                    return receiptSaved
+                }, cloud: onAIQuickRecord == nil ? nil : { text in
+                    cloudInput = text
+                    reviewed = nil
+                })
+            }
+        }
+        #endif
         .task(id: (showingTemplates || categoryOrder != .standard) ? historyRevision : nil) {
             guard showingTemplates || categoryOrder != .standard, loadedRevision != historyRevision else { return }
             historyFailed = false
@@ -181,6 +227,21 @@ public struct AddRecordFlowView: View {
                         .foregroundStyle(NumiColor.textSecondary)
                 } else {
                     shortcuts
+                    #if os(iOS)
+                    if selectedType == .expense && receiptLedger != nil {
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            HStack(spacing: 8) {
+                                if scanning { ProgressView() } else { PicnicIcon(name: "receipt", size: 26) }
+                                Text(NumiLocalized.string(scanning ? "scan.working" : "scan.photo")).font(NumiFont.bodyStrong)
+                                Spacer()
+                                NumiSymbol(systemName: "chevron.right", size: 15)
+                            }
+                            .padding(.horizontal, 14).frame(minHeight: 48)
+                            .background(NumiPaper(fill: NumiColor.iconBackground, radius: 16))
+                        }
+                        .buttonStyle(NumiPressStyle()).disabled(scanning).accessibilityIdentifier("scan.photo")
+                    }
+                    #endif
                 }
 
                 if selectedType == .transfer {
