@@ -52,6 +52,8 @@ public struct InsightsView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
+    @State private var showReview = false
+    private let loadReview: (() async throws -> FinancialReview)?
     private let loadYearbook: (() async throws -> YearbookInput)?
     @State private var showYearbook = false
     @AppStorage(NumiCompanion.enabledKey) private var companion = true
@@ -108,6 +110,7 @@ public struct InsightsView: View {
     public init(
         summary: TransactionSummary,
         receipt: MonthlyReceipt? = nil, openPlans: @escaping () -> Void = {},
+        loadReview: (() async throws -> FinancialReview)? = nil,
         loadYearbook: (() async throws -> YearbookInput)? = nil,
         previousPeriodSummary: TransactionSummary? = nil,
         previousInterval: DateInterval? = nil,
@@ -132,6 +135,7 @@ public struct InsightsView: View {
         onApplyAccountFilter: @escaping (UUID?) -> Void = { _ in },
         onSelectCategory: @escaping (InsightsDistributionRow, String) -> Void = { _, _ in }
     ) {
+        self.loadReview = loadReview
         self.loadYearbook = loadYearbook
         self.receipt = receipt
         self.openPlans = openPlans
@@ -209,19 +213,21 @@ public struct InsightsView: View {
 
                 NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: currentAmountsUnavailable)
 
-                if loadYearbook != nil {
-                    Button { showYearbook = true } label: {
-                        HStack(spacing: 12) {
-                            PicnicIcon(name: "medal", size: 34)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(NumiLocalized.string("year.title")).font(NumiFont.bodyStrong)
-                                Text(NumiLocalized.string("year.help")).font(NumiFont.footnote)
-                                    .foregroundStyle(NumiColor.textSecondary)
+                if loadReview != nil || loadYearbook != nil {
+                    VStack(spacing: 0) {
+                        if loadReview != nil {
+                            reportLink("review", icon: "goldHeart", pro: true) {
+                                switch membership.decision(for: .openAdvancedInsights) {
+                                case .granted: showReview = true
+                                case .blocked(let context): membershipPaywallContext = context
+                                }
                             }
-                            Spacer()
-                            NumiSymbol(systemName: "chevron.right", size: 16)
-                        }.padding(14).numiCard()
-                    }.buttonStyle(NumiPressStyle()).accessibilityIdentifier("year.open")
+                        }
+                        if loadReview != nil && loadYearbook != nil { Divider().padding(.leading, 46) }
+                        if loadYearbook != nil {
+                            reportLink("year", icon: "medal") { showYearbook = true }
+                        }
+                    }.padding(.horizontal, 14).numiCard()
                 }
 
                 if showsAmounts, canCompare, companion, selectedDimension == .month, customRange == nil,
@@ -294,6 +300,13 @@ public struct InsightsView: View {
                 categories: categories
             )
         }
+        .numiSheet(isPresented: $showReview) {
+            if let loadReview, canCompare {
+                FinancialReviewSheet(load: loadReview, categories: categories,
+                    account: accounts.first { $0.id == selectedAccountID }?.localizedDisplayName)
+                    .presentationDetents([.large])
+            }
+        }
         .numiSheet(isPresented: $showYearbook) {
             if let loadYearbook { YearbookSheet(load: loadYearbook) }
         }
@@ -305,6 +318,24 @@ public struct InsightsView: View {
         }
         .task { await membership.start() }
         .membershipPaywall(context: $membershipPaywallContext)
+    }
+
+    private func reportLink(_ key: String, icon: String, pro: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                PicnicIcon(name: icon, size: 32)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(NumiLocalized.string(key + ".title")).font(NumiFont.bodyStrong)
+                        if pro && !canCompare { Text("Pro").numiBadge() }
+                    }
+                    Text(NumiLocalized.string(key + ".help")).font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textSecondary)
+                }
+                Spacer(minLength: 2)
+                NumiSymbol(systemName: "chevron.right", size: 16)
+            }.padding(.vertical, 12).contentShape(Rectangle())
+        }.buttonStyle(NumiPressStyle()).accessibilityIdentifier(key + ".open")
     }
 
     @ViewBuilder

@@ -2,6 +2,9 @@ import Foundation
 import NumiCore
 
 public enum DemoDataProfile: String, CaseIterable, Sendable {
+    #if DEBUG
+    case financialReview = "financial_review"
+    #endif
     case empty
     case foreignExpense = "foreign_expense"
     case showcase
@@ -23,6 +26,32 @@ public enum DemoDataSeeder {
         try store.seedDefaultsIfNeeded()
 
         switch profile {
+        #if DEBUG
+        case .financialReview:
+            guard store.visibleTransactions.isEmpty, let ledger = store.defaultLedger() else { return }
+            let bank = try account(type: .debitCard, in: store)
+            try seedScreenshotShowcase(into: store)
+            let calendar = Calendar.current
+            let today = calendar.startOfDay(for: Date())
+            let food = try category(icon: "acai-bowl", in: store)
+            let salary = try category(icon: "cash", in: store)
+            let media = try category(icon: "digital-certificate", in: store)
+            let price = Money(minorUnits: 2800, currencyCode: ledger.currencyCode)
+            let plan = Subscription(ledgerID: ledger.id, name: "Music", amount: price, cycle: .monthly,
+                categoryID: media.id, accountID: bank.id, nextBillingDate: calendar.date(byAdding: .day, value: 5, to: today)!)
+            try store.createSubscription(plan)
+            try store.createSubscription(Subscription(ledgerID: ledger.id, name: "Music", amount: price, cycle: .monthly,
+                categoryID: media.id, accountID: bank.id, nextBillingDate: calendar.date(byAdding: .day, value: 9, to: today)!))
+            for offset in 0...12 {
+                let day = calendar.dateInterval(of: .month, for: calendar.date(byAdding: .month, value: -offset, to: today)!)!.start
+                _ = try store.createTransaction(type: .expense, amount: price, categoryID: media.id, accountID: bank.id,
+                    ledgerID: ledger.id, note: plan.name, occurredAt: day, matchedPlan: plan.id, planDueDate: day)
+                _ = try store.createTransaction(type: .expense, amount: Money(minorUnits: 6400, currencyCode: "CNY"),
+                    categoryID: food.id, accountID: bank.id, ledgerID: ledger.id, note: "Lunch", occurredAt: day)
+                _ = try store.createTransaction(type: .income, amount: Money(minorUnits: 25000, currencyCode: "CNY"),
+                    categoryID: salary.id, accountID: bank.id, ledgerID: ledger.id, note: "Studio", occurredAt: day)
+            }
+        #endif
         case .empty:
             return
         case .foreignExpense:

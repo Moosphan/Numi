@@ -41,6 +41,7 @@ public struct InsightsSnapshot {
     public let receipt: MonthlyReceipt?
     public let summary: TransactionSummary
     public let previousSummary: TransactionSummary?
+    public let currentInterval: DateInterval
     public let previousInterval: DateInterval?
     public let trend: [CashflowTrendPoint]
     public let expenses: [InsightsDistributionRow]
@@ -77,6 +78,7 @@ public struct InsightsSnapshot {
         currentRateMissing = currentTotals == nil
         previousRateMissing = compare && previousTotals == nil
         previousSummary = currentTotals == nil ? nil : previousTotals
+        currentInterval = periods.current
         previousInterval = compare ? periods.previous : nil
         let zero = Money.zero(currencyCode: currencyCode)
         summary = currentTotals ?? TransactionSummary(expense: zero, income: zero, balance: zero, recordCount: current.count)

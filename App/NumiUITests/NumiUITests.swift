@@ -1871,6 +1871,97 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["year.share"].exists)
     }
 
+    private func openReview(language: String = "zh-Hans", hidden: Bool = false, seed: String = "financial_review") -> XCUIApplication {
+        let app = launchApp(seedProfile: seed, languageCode: language, mode: language == "en" ? "dark" : "light",
+                            arguments: ["-app.privacy.hideAmounts", hidden ? "YES" : "NO"])
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.debugProToggle"].tap()
+        app.buttons["tab.insights"].tap()
+        XCTAssertTrue(app.buttons["review.open"].waitForExistence(timeout: 6))
+        saveScreenshot(named: "review-entry")
+        app.buttons["review.open"].tap()
+        return app
+    }
+
+    func testReviewDrillDown() {
+        let app = openReview()
+        let category = app.buttons["review.category"].firstMatch
+        XCTAssertTrue(category.waitForExistence(timeout: 7))
+        saveScreenshot(named: "review-changes")
+        category.tap()
+        XCTAssertTrue(app.scrollViews["review.records"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "review-receipts")
+        app.buttons["review.back"].tap()
+        let scroll = app.scrollViews["review.scroll"]
+        let overlap = app.buttons["review.overlaps"]
+        XCTAssertTrue(overlap.waitForExistence(timeout: 6))
+        if !overlap.isHittable { scroll.swipeUp() }
+        overlap.tap()
+        scroll.swipeUp()
+        XCTAssertTrue(app.staticTexts["Music"].firstMatch.waitForExistence(timeout: 5))
+        saveScreenshot(named: "review-overlap")
+        app.buttons["review.fixed"].tap()
+        XCTAssertTrue(app.scrollViews["review.records"].waitForExistence(timeout: 5))
+        app.buttons["review.back"].tap()
+        app.buttons["review.close"].tap()
+    }
+
+    func testReviewHealthAndAssets() {
+        for language in ["zh-Hans", "en"] {
+            uiTestStoreID = UUID().uuidString
+            let app = openReview(language: language)
+            let metrics = app.buttons["review.tab.metrics"]
+            XCTAssertTrue(metrics.waitForExistence(timeout: 6))
+            metrics.tap()
+            XCTAssertTrue(app.staticTexts["review.savings"].waitForExistence(timeout: 5))
+            XCTAssertNotEqual(app.staticTexts["review.savings"].label, "—")
+            XCTAssertNotEqual(app.staticTexts["review.value.coverage"].label, "—")
+            saveScreenshot(named: "review-metrics-" + language)
+            app.buttons["review.tab.assets"].tap()
+            XCTAssertTrue(app.staticTexts["worth.value"].waitForExistence(timeout: 5))
+            let original = app.staticTexts["worth.value"].label
+            XCTAssertNotEqual(original, "—")
+            saveScreenshot(named: "review-daily-" + language)
+            app.buttons["worth.monthly"].tap()
+            let plot = app.descendants(matching: .any)["worth.plot"]
+            XCTAssertTrue(plot.waitForExistence(timeout: 5))
+            plot.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+            XCTAssertNotEqual(app.staticTexts["worth.value"].label, original)
+            saveScreenshot(named: "review-monthly-" + language)
+            app.terminate()
+        }
+    }
+
+    func testReviewFreeAccessKeepsYearbookAvailable() {
+        let app = launchApp(seedProfile: "financial_review", arguments: ["-app.privacy.hideAmounts", "NO"])
+        app.buttons["tab.insights"].tap()
+        app.buttons["review.open"].tap()
+        XCTAssertTrue(app.staticTexts["membership.details.title"].waitForExistence(timeout: 7))
+        XCTAssertFalse(app.buttons["review.tab.metrics"].exists)
+        app.buttons["membership.close"].tap()
+        XCTAssertTrue(app.buttons["year.open"].waitForExistence(timeout: 6))
+        app.buttons["year.open"].tap()
+        XCTAssertTrue(app.staticTexts["year.net"].waitForExistence(timeout: 8))
+    }
+
+    func testReviewPrivacy() {
+        let app = openReview(hidden: true)
+        XCTAssertTrue(app.staticTexts["review.private"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["review.category"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["review.tab.assets"].exists)
+        XCTAssertFalse(app.staticTexts["Music"].firstMatch.exists)
+        saveScreenshot(named: "review-private")
+    }
+
+    func testReviewEmpty() {
+        let app = openReview(seed: "empty")
+        XCTAssertTrue(app.staticTexts["review.insufficient"].waitForExistence(timeout: 6))
+        app.buttons["review.tab.metrics"].tap()
+        XCTAssertTrue(app.staticTexts["review.savings"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["review.savings"].label, "—")
+        XCTAssertEqual(app.staticTexts["review.value.coverage"].label, "—")
+    }
+
     func testMomentYearbook() {
         let app = companionApp(seeded: true)
         app.buttons["tab.insights"].tap()

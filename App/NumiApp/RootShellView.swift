@@ -802,17 +802,36 @@ struct RootShellView: View {
             accounts.contains(where: { $0.id == id }) ? id : nil
         } : nil
         let interval = insightsDateInterval
+        let visible = store.visibleTransactions
+        let now = Date()
         let report = InsightsSnapshot(
-            visible: store.visibleTransactions, ledgerID: currentLedger?.id, accountID: selectedAccount,
+            visible: visible, ledgerID: currentLedger?.id, accountID: selectedAccount,
             categories: categories, currencyCode: activeCurrencyCode, history: rateService.history,
             interval: interval, dimension: insightsDimension, custom: activeInsightsRange != nil,
-            compare: canCompare, calendar: calendar
+            compare: canCompare, calendar: calendar, today: now
         )
         let periodTitle = insightsPeriodTitle(for: interval)
 
         return NavigationStack {
             InsightsView(
                 summary: report.summary, receipt: report.receipt, openPlans: { selectedTab = .plans },
+                loadReview: {
+                    guard let ledger = currentLedger, let previous = report.previousInterval else {
+                        throw CocoaError(.fileReadUnknown)
+                    }
+                    let onlyLedger = store.ledgers.count == 1
+                    let plans = store.subscriptions.filter { ($0.ledgerID ?? (onlyLedger ? ledger.id : nil)) == ledger.id }
+                    let settings = store.budgetSettings
+                    let installments = store.installmentPeriods
+                    let rates = rateService.history
+                    let dates = calendar
+                    let current = report.currentInterval
+                    return await Task.detached(priority: .userInitiated) {
+                        FinancialReview(ledger: ledger, accountID: selectedAccount, accounts: accounts, records: visible,
+                                        plans: plans, installments: installments, settings: settings, rates: rates, current: current,
+                                        previous: previous, now: now, calendar: dates)
+                    }.value
+                },
                 loadYearbook: {
                     guard let ledger = currentLedger else { throw CocoaError(.fileReadUnknown) }
                     let rows = try await store.transactionHistory(for: ledger.id)
