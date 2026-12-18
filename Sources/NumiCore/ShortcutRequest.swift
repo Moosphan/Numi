@@ -6,12 +6,13 @@ public struct ShortcutRequest: Sendable {
     public enum Failure: Error { case invalidInput, currency, ambiguous, changedAmount }
 
     public let local: ParsedTransaction?
+    public private(set) var merchant: String?
     private let amount: Decimal
 
     public init(_ text: String, currencyCode: String, categories: [Category],
-                now: Date = Date(), calendar: Calendar = .current) throws {
-        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: .widthInsensitive, locale: nil).lowercased()
+                merchants: MerchantIndex? = nil, now: Date = Date(), calendar: Calendar = .current) throws {
+        let phrase = try ShortcutPhrase(text)
+        let input = phrase.text
         guard input.count <= 256,
               let match = input.wholeMatch(of: #/([^0-9\n]+?)\s*([0-9]+(?:\.[0-9]+)?)\s*([^0-9\s]*)/#),
               let money = try? Money(decimalString: String(match.2), currencyCode: currencyCode),
@@ -40,31 +41,52 @@ public struct ShortcutRequest: Sendable {
         }
         if label.hasSuffix(" for") { label.removeLast(4) }
         if let transfer = label.wholeMatch(of: #/(.+?)(?:转到|轉到|转给|轉給|转入|轉入|转|轉| to |→)(.+)/#) {
+            guard phrase.account == nil else { throw Failure.invalidInput }
             local = ParsedTransaction(type: .transfer, amount: amount, categoryName: "",
                                       accountName: String(transfer.1), targetAccountName: String(transfer.2), occurredAt: date)
             return
         }
         if let transfer = label.wholeMatch(of: #/(.+?)から(.+?)(?:へ|に)/#) {
+            guard phrase.account == nil else { throw Failure.invalidInput }
             local = ParsedTransaction(type: .transfer, amount: amount, categoryName: "",
                                       accountName: String(transfer.1), targetAccountName: String(transfer.2), occurredAt: date)
             return
         }
 
+        label = ShortcutPhrase.cleaned(label)
+        guard !label.isEmpty else { throw Failure.invalidInput }
+        // An explicit classification applies to this entry. Never silently change an existing rule.
+        if let pair = label.wholeMatch(of: #/(.{1,40}?)(?:记为|記為|归为|歸為| as |として)(.+)/#) {
+            let name = pair.1.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { throw Failure.invalidInput }
+            merchant = name
+            label = pair.2.trimmingCharacters(in: .whitespaces)
+        }
+        let rule = merchants?.rule(label)
         let exact = categories.filter { $0.runtimeSearchNames.contains { $0.lowercased() == label } }
         let matches: [Category]
-        if exact.isEmpty, let key = Self.aliases[label] {
-            matches = categories.filter { $0.builtInKey == key }
-        } else {
+        if merchant == nil, let id = rule?.categoryID {
+            matches = categories.filter { $0.id == id && $0.kind == .expense }
+            guard !matches.isEmpty else { throw Failure.ambiguous }
+            merchant = rule?.name
+        } else if !exact.isEmpty {
             matches = exact
-        }
-        guard !matches.isEmpty else {
+        } else if let key = Self.aliases[label] ?? ShortcutPhrase.brands[label] {
+            matches = categories.filter { $0.builtInKey == key }
+            if merchant == nil, ShortcutPhrase.brands[label] != nil { merchant = label }
+        } else {
+            guard merchant == nil else { throw Failure.ambiguous }
+            guard phrase.account == nil, !label.hasPrefix("用"), !label.hasPrefix("使用") else {
+                throw ShortcutDraft.ValidationError.account
+            }
             local = nil
             return
         }
-        guard matches.count == 1, let category = matches.first, !category.isHidden else { throw Failure.ambiguous }
+        guard matches.count == 1, let category = matches.first, !category.isHidden,
+              merchant == nil || category.kind == .expense else { throw Failure.ambiguous }
         local = ParsedTransaction(type: category.kind == .expense ? .expense : .income,
                                   amount: amount, categoryName: category.localizedDisplayName,
-                                  occurredAt: date, note: label)
+                                  accountName: phrase.account, occurredAt: date, note: merchant ?? label)
     }
 
     public func checkExternalResult(_ parsed: ParsedTransaction) throws {

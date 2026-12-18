@@ -11,6 +11,7 @@ public struct SiriShortcutsGuideView: View {
     @State private var sampleKey: String? = "lunch"
     @State private var typedText = ""
     @State private var submitted = true
+    @AppStorage(MerchantRule.storageKey) private var merchantData = Data()
 
     private var text: String {
         sampleKey.map { NumiLocalized.string("siri.try." + $0) } ?? typedText
@@ -129,7 +130,11 @@ public struct SiriShortcutsGuideView: View {
         let draft: ShortcutDraft?
         let message: String
         do {
-            if let ledger, let parsed = try ShortcutRequest(phrase, currencyCode: ledger.currencyCode, categories: categories).local {
+            let rules = try MerchantRule.decode(merchantData)
+            let index = ledger.map { MerchantIndex(rules, ledger: $0.id) }
+            guard index?.conflict == nil else { throw ShortcutRequest.Failure.ambiguous }
+            if let ledger, let parsed = try ShortcutRequest(phrase, currencyCode: ledger.currencyCode,
+                                                           categories: categories, merchants: index).local {
                 draft = try ShortcutDraft(parsed: parsed, ledger: ledger, categories: categories, accounts: accounts)
                 message = ""
             } else {

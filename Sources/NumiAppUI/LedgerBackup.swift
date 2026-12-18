@@ -3,7 +3,7 @@ import NumiCore
 
 /// The full backup boundary. Cloud migration and transaction-only exports bypass it.
 struct LedgerBackup {
-    static let templatesKey = "record.templates.v2"
+    static let templatesKey = QuickTemplate.storageKey
     static let pinsKey = "record.templatePins"
     static let rulesKey = "wallet.classification"
     static func wishesKey(_ ledger: UUID) -> String { "wishes." + ledger.uuidString }

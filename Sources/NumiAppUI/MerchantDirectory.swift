@@ -2,10 +2,9 @@ import Foundation
 import NumiCore
 
 enum MerchantStorage {
-    static let key = "merchant.profiles.v1"
+    static let key = MerchantRule.storageKey
     static func read(_ data: Data?) throws -> [MerchantRule] {
-        guard let data, !data.isEmpty else { return [] }
-        return try JSONDecoder().decode([MerchantRule].self, from: data)
+        try MerchantRule.decode(data)
     }
     static func rules(_ data: Data, ledger: UUID) -> [MerchantRule] {
         (try? read(data).filter { $0.ledgerID == ledger }) ?? []

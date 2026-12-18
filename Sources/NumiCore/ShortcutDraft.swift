@@ -30,7 +30,12 @@ public struct ShortcutDraft: Equatable, Sendable {
             let matches: [Account]
             if let name {
                 let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                matches = accounts.filter { $0.runtimeSearchNames.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame } }
+                let exact = accounts.filter { $0.runtimeSearchNames.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame } }
+                if exact.isEmpty, let type = ShortcutPhrase.accountType(trimmed) {
+                    matches = accounts.filter { $0.type == type }
+                } else {
+                    matches = exact
+                }
             } else if parsed.type != .transfer {
                 let eligible = accounts.filter { !$0.isHidden && $0.balance.currencyCode == amount.currencyCode }
                 matches = eligible.count == 1 ? eligible : eligible.filter { $0.builtInKey == "account.default.cash" }

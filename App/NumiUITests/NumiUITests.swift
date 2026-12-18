@@ -1334,6 +1334,53 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No entries yet"].waitForExistence(timeout: 5))
     }
 
+    func testShortcutTemplateModeAndMerchantSettings() {
+        let first = launchApp(arguments: ["-app.privacy.hideAmounts", "NO"])
+        addFoodExpense(in: first)
+        XCTAssertTrue(recordElement("餐饮", in: first).waitForExistence(timeout: 5))
+        tapAddRecord(in: first)
+        openEntryModes(in: first)
+        first.buttons["action.recordTemplates"].tap()
+        let pin = first.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action.pinTemplate.'")).firstMatch
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        let id = pin.identifier.replacingOccurrences(of: "action.pinTemplate.", with: "quickSetup.template.")
+        pin.tap()
+        XCTAssertTrue(first.staticTexts["已置顶"].waitForExistence(timeout: 5))
+        first.terminate()
+
+        let app = launchApp(arguments: ["-app.privacy.hideAmounts", "YES"])
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.category.featureExtensions"].tap()
+        app.buttons["settings.quickSetup"].tap()
+        app.buttons["quickSetup.tab.templates"].tap()
+        let template = app.buttons[id]
+        XCTAssertTrue(template.waitForExistence(timeout: 5))
+        XCTAssertTrue(template.label.contains("••••"), template.label)
+        XCTAssertFalse(template.label.contains("12.00"))
+        saveScreenshot(named: "template-shortcut-hidden")
+        template.tap()
+        let fixed = app.switches["quickSetup.fixed"]
+        XCTAssertTrue(fixed.waitForExistence(timeout: 5))
+        fixed.tap()
+        app.buttons["quickSetup.saveTemplate"].tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "每次询问"), object: template)
+        wait(for: [changed], timeout: 6)
+        saveScreenshot(named: "template-shortcut-ask")
+        app.buttons["quickSetup.tab.phrase"].tap()
+        let learn = app.switches["quickSetup.learn"]
+        XCTAssertTrue(learn.waitForExistence(timeout: 5))
+        if !learn.isHittable { app.swipeUp() }
+        let before = learn.value as? String
+        learn.tap()
+        XCTAssertNotEqual(learn.value as? String, before)
+        let rules = app.buttons["quickSetup.merchants"]
+        XCTAssertTrue(rules.waitForExistence(timeout: 5))
+        if !rules.isHittable || rules.frame.maxY > app.frame.maxY - 60 { app.swipeUp() }
+        saveScreenshot(named: "shortcut-learning")
+        rules.tap()
+        XCTAssertTrue(app.switches["merchant.icons"].waitForExistence(timeout: 5))
+    }
+
     func testShortcutSetupShowsCaptureOrderAndOpensTextPreview() {
         for language in ["zh-Hans", "en", "zh-Hant", "ja"] {
             uiTestStoreID = UUID().uuidString

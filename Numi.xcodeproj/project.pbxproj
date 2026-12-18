@@ -26,6 +26,7 @@
 		7B0BD05C012CEC740AE3E8F7 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B51BDF25B0BB1A9618B7F3C6 /* Localizable.xcstrings */; };
 		87C213B1B8C04D7485816B8E /* NumiShortcutsProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F8420EE5204E38AA8A9797 /* NumiShortcutsProvider.swift */; };
 		8B70F184CF5A4023B5A549B9 /* RecordTransactionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B1F0F9A4D44B72B84C905E /* RecordTransactionIntent.swift */; };
+		4F845604D9FF46FB97C02596 /* RecordTemplateIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846A47E928854094991FD59B /* RecordTemplateIntent.swift */; };
 		92508992E5234284ACD967A5 /* picnic-medal.png in Resources */ = {isa = PBXBuildFile; fileRef = F2211CBB47784D3FA9DB3F26 /* picnic-medal.png */; };
 		96A68CD207C6DF8407342605 /* picnic-scene2.png in Resources */ = {isa = PBXBuildFile; fileRef = 215D4DD8308CBFCBF2A76BFA /* picnic-scene2.png */; };
 		9FC80F4F5BB340124E710FD3 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6D85D69083D3A97AEEAE5322 /* AppShortcuts.xcstrings */; };
@@ -108,6 +109,7 @@
 		DD1586806F990CEA222C7E79 /* NumiPicnic-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "NumiPicnic-Bold.ttf"; path = "Sources/NumiAppUI/Assets/Fonts/NumiPicnic-Bold.ttf"; sourceTree = "<group>"; };
 		E1250AA174CBBF0C3A6A4002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = App/NumiApp/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E5B1F0F9A4D44B72B84C905E /* RecordTransactionIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RecordTransactionIntent.swift; path = NumiIntents/RecordTransactionIntent.swift; sourceTree = "<group>"; };
+		846A47E928854094991FD59B /* RecordTemplateIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RecordTemplateIntent.swift; path = NumiIntents/RecordTemplateIntent.swift; sourceTree = "<group>"; };
 		E63AD8D09FBD4B50977A54C3 /* picnic-bookmark.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = "picnic-bookmark.png"; path = "Sources/NumiAppUI/Assets/Picnic/picnic-bookmark.png"; sourceTree = "<group>"; };
 		F2211CBB47784D3FA9DB3F26 /* picnic-medal.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = "picnic-medal.png"; path = "Sources/NumiAppUI/Assets/Picnic/picnic-medal.png"; sourceTree = "<group>"; };
 		F821A04AF10BDED7B816A3A0 /* NumiAppUI.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = NumiAppUI.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -212,6 +214,7 @@
 				94F8420EE5204E38AA8A9797 /* NumiShortcutsProvider.swift */,
 				B0479CCB0F804723BDACFD93 /* ReceiptIntent.swift */,
 				E5B1F0F9A4D44B72B84C905E /* RecordTransactionIntent.swift */,
+				846A47E928854094991FD59B /* RecordTemplateIntent.swift */,
 			);
 			name = NumiIntents;
 			sourceTree = "<group>";
@@ -435,6 +438,7 @@
 				DADC3D40D32AF1B9E3E30327 /* NumiApp.swift in Sources */,
 				87C213B1B8C04D7485816B8E /* NumiShortcutsProvider.swift in Sources */,
 				8B70F184CF5A4023B5A549B9 /* RecordTransactionIntent.swift in Sources */,
+				4F845604D9FF46FB97C02596 /* RecordTemplateIntent.swift in Sources */,
 				656C90902A4070AE34E7AB74 /* RootShellView.swift in Sources */,
 				222BBF905DE79D6B8CC0496F /* ReceiptIntent.swift in Sources */,
 			);

@@ -22,6 +22,24 @@ final class ShortcutRequestTests: XCTestCase {
         }
     }
 
+    func testDictationMerchantsAccountsAndPreciseFractions() throws {
+        let cash = Account(name: "Cash", builtInKey: "account.default.cash", type: .cash, balance: .zero(currencyCode: "CNY"))
+        let ledger = Ledger(name: "Daily", currencyCode: "CNY")
+        for (phrase, units) in [("昨天用现金在瑞幸花了十八块五。", 1850), ("現金買了杯星巴克二十塊", 2000),
+                                ("I spent 18.05 at Starbucks with cash", 1805), ("現金でスタバ 28", 2800),
+                                ("用现金午餐0.05元", 5), ("咖啡28块5用现金", 2850), ("今天吃了午餐28块钱", 2800),
+                                ("我用现金瑞幸18", 1800), ("午餐花了8元，现金", 800)] {
+            let parsed = try XCTUnwrap(ShortcutRequest(phrase, currencyCode: "CNY", categories: categories).local, phrase)
+            let draft = try ShortcutDraft(parsed: parsed, ledger: ledger, categories: categories, accounts: [cash])
+            XCTAssertEqual(draft.amount.minorUnits, Int64(units), phrase)
+            XCTAssertEqual(draft.categoryID, categories[0].id)
+            XCTAssertEqual(draft.accountID, cash.id)
+        }
+        for phrase in ["咖啡十块五午餐22元", "咖啡1.2.3元", "咖啡一百二十八元", "咖啡18块5元", "咖啡2十元", "咖啡十八9元", "咖啡十零元"] {
+            XCTAssertThrowsError(try ShortcutRequest(phrase, currencyCode: "CNY", categories: categories), phrase)
+        }
+    }
+
     func testRelativeDateAndFraction() throws {
         let now = Date()
         let parsed = try XCTUnwrap(ShortcutRequest("昨天 地铁 5.50", currencyCode: "CNY", categories: categories, now: now).local)

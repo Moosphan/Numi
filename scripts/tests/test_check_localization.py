@@ -317,10 +317,14 @@ def test_shortcut_metadata_keys_are_in_the_host_app_catalog():
         key
         for source in (root / "NumiIntents").glob("*.swift")
         for key in module.LOCALIZATION_KEY_PATTERN.findall(source.read_text())
-        if key.startswith("intent.")
+        if key.startswith(("intent.", "templateIntent."))
     }
     assert "intent.record.title" in keys
+    assert "templateIntent.title" in keys
     assert keys <= catalog.keys()
+    for locale in module.DEFAULT_LOCALES:
+        summary = module.localized_value(catalog["Record with ${template}"], locale)
+        assert summary.count("${template}") == 1
     phrases = json.loads((root / "NumiIntents/AppShortcuts.xcstrings").read_text())["strings"]
     assert phrases
     for entry in phrases.values():

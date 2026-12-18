@@ -219,7 +219,8 @@ enum SettingsItem: String, CaseIterable {
 
     var searchKeys: [String] {
         switch self {
-        case .quickSetup: [rawValue, "quickSetup.screen", "quickSetup.phrase", "quickSetup.keywords", "quickSetup.messages", "payments.sms", "payments.bank"]
+        case .quickSetup: [rawValue, "quickSetup.screen", "quickSetup.phrase", "quickSetup.keywords", "quickSetup.messages", "payments.sms", "payments.bank",
+                           "quickSetup.templates", "merchant.library", "quickSetup.learn"]
         case .ai: [rawValue, "setting.ai.api.key", "setting.ai.provider.claude", "setting.ai.provider.deepseek", "setting.ai.provider.qwen"]
         case .privacyLock: [rawValue, "setting.lock.biometric", "setting.lock.passcode"]
         case .planSettings: [rawValue, "setting.category.planSettings.preview", "setting.category.planSettings.subscription"]

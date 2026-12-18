@@ -5,12 +5,15 @@ import NumiCore
 /// selection after every suspension, including Siri's confirmation dialog.
 @MainActor
 public final class TransactionService {
-    private let store: SwiftDataBookkeepingStore?
+    let store: SwiftDataBookkeepingStore?
+    let defaults: UserDefaults
     private let currentLedgerID: () -> UUID?
     public let storageMode: CloudSyncStoreMode
 
-    public init(store: SwiftDataBookkeepingStore?, storageMode: CloudSyncStoreMode, currentLedgerID: @escaping () -> UUID?) {
+    public init(store: SwiftDataBookkeepingStore?, storageMode: CloudSyncStoreMode, defaults: UserDefaults = .standard,
+                currentLedgerID: @escaping () -> UUID?) {
         self.store = store
+        self.defaults = defaults
         self.storageMode = storageMode
         self.currentLedgerID = currentLedgerID
     }
@@ -22,7 +25,7 @@ public final class TransactionService {
     public var isAvailable: Bool { store != nil }
     public var categories: [NumiCore.Category] { store?.categories ?? [] }
     public var currentLedger: Ledger? {
-        guard let ledgers = store?.ledgers else { return nil }
+        guard !defaults.bool(forKey: "app.sync.icloudMigrationNeedsRelaunch"), let ledgers = store?.ledgers else { return nil }
         guard let id = currentLedgerID() else { return ledgers.first }
         return ledgers.first { $0.id == id }
     }

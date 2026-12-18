@@ -49,49 +49,30 @@ public enum RecordShortcut {
         Availability(categories: categories, accounts: accounts).canReuse(transaction)
     }
 
-    public struct Availability {
-        private let kinds: [UUID: CategoryKind]
-        private let currencies: [UUID: String]
+    public typealias Availability = QuickTemplate.Availability
+}
 
-        public init(categories: [NumiCore.Category], accounts: [Account]) {
-            kinds = Dictionary(categories.filter { !$0.isHidden }.map { ($0.id, $0.kind) },
-                               uniquingKeysWith: { first, _ in first })
-            currencies = Dictionary(accounts.filter { !$0.isHidden }.map { ($0.id, $0.balance.currencyCode) },
-                                    uniquingKeysWith: { first, _ in first })
-        }
-
-        func templates(
-            in history: [NumiCore.Transaction], type: TransactionType, pins: RecordPins
-        ) -> (pinned: [NumiCore.Transaction], recent: [NumiCore.Transaction]) {
-            let pinnedIDs = Set(pins.ids)
-            var byID: [UUID: NumiCore.Transaction] = [:]
-            var recent: [NumiCore.Transaction] = []
-            for record in history where record.type == type {
-                let pinned = pinnedIDs.contains(record.id)
-                if !pinned, recent.count == 20, let oldest = recent.last, record.occurredAt <= oldest.occurredAt { continue }
-                guard canReuse(record) else { continue }
-                if pinned {
-                    byID[record.id] = record
-                } else {
-                    let position = recent.firstIndex { $0.occurredAt < record.occurredAt } ?? recent.endIndex
-                    recent.insert(record, at: position)
-                    if recent.count > 20 { recent.removeLast() }
-                }
+extension QuickTemplate.Availability {
+    func templates(
+        in history: [NumiCore.Transaction], type: TransactionType, pins: RecordPins
+    ) -> (pinned: [NumiCore.Transaction], recent: [NumiCore.Transaction]) {
+        let pinnedIDs = Set(pins.ids)
+        var byID: [UUID: NumiCore.Transaction] = [:]
+        var recent: [NumiCore.Transaction] = []
+        for record in history where record.type == type {
+            let pinned = pinnedIDs.contains(record.id)
+            if !pinned, recent.count == 20, let oldest = recent.last, record.occurredAt <= oldest.occurredAt { continue }
+            guard canReuse(record) else { continue }
+            if pinned {
+                byID[record.id] = record
+            } else {
+                let position = recent.firstIndex { $0.occurredAt < record.occurredAt } ?? recent.endIndex
+                recent.insert(record, at: position)
+                if recent.count > 20 { recent.removeLast() }
             }
-            let pinned = pins.ids.compactMap { byID[$0] }
-            return (pinned, recent)
         }
-
-        public func canReuse(_ record: NumiCore.Transaction) -> Bool {
-            guard record.amount.minorUnits > 0, let source = record.accountID,
-                  currencies[source] == record.amount.currencyCode else { return false }
-            if record.type == .transfer {
-                guard let target = record.targetAccountID, target != source else { return false }
-                return record.categoryID == nil && currencies[target] == record.amount.currencyCode
-            }
-            guard record.targetAccountID == nil, let id = record.categoryID else { return false }
-            return kinds[id] == (record.type == .expense ? .expense : .income)
-        }
+        let pinned = pins.ids.compactMap { byID[$0] }
+        return (pinned, recent)
     }
 }
 

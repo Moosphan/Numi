@@ -13,7 +13,7 @@ extension QuickTemplate {
 struct QuickTemplates: RawRepresentable, Equatable {
     var values: [QuickTemplate]
     init(rawValue: String = "") {
-        values = (try? JSONDecoder().decode([QuickTemplate].self, from: Data(rawValue.utf8))) ?? []
+        values = QuickTemplate.decode(rawValue)
     }
     var rawValue: String {
         guard let data = try? JSONEncoder().encode(values) else { return "[]" }

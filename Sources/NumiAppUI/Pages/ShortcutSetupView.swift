@@ -1,15 +1,16 @@
 import SwiftUI
 import NumiCore
 
+enum ShortcutSection: String, CaseIterable { case screen, phrase, messages, templates }
+
 struct ShortcutSetupView<Rehearsal: View, Activity: View>: View {
-    private enum Mode: String, CaseIterable { case screen, phrase, messages }
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.openURL) private var openURL
-    @State private var mode = Mode.screen
+    @State private var mode = ShortcutSection.screen
     @State private var failed = false
     let rehearsal: () -> Rehearsal
-    @ViewBuilder let activity: (Bool) -> Activity
+    @ViewBuilder let activity: (ShortcutSection) -> Activity
 
     private func text(_ key: String) -> String { NumiLocalized.string("quickSetup." + key) }
     private func copy(_ key: String) -> String { text(mode.rawValue + "." + key) }
@@ -17,7 +18,7 @@ struct ShortcutSetupView<Rehearsal: View, Activity: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NumiSpacing.s4) {
-                NumiTabs(selection: $mode, values: Mode.allCases, prefix: "quickSetup.tab.") { text($0.rawValue) }
+                NumiTabs(selection: $mode, values: ShortcutSection.allCases, prefix: "quickSetup.tab.") { text($0.rawValue) }
                 instructions
                     .id(mode)
                     .transition(reduce ? .identity : .opacity)
@@ -42,13 +43,17 @@ struct ShortcutSetupView<Rehearsal: View, Activity: View>: View {
                     Text(copy("detail")).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
                 }
             }
-            if mode != .phrase { activity(mode == .messages) }
+            if mode != .phrase { activity(mode) }
             if mode != .messages {
                 VStack(alignment: .leading, spacing: NumiSpacing.s4) {
                     if mode == .screen {
                         step(1, "capture")
                         step(2, "draft")
                         step(3, "bind")
+                    } else if mode == .templates {
+                        step(1, "pin")
+                        step(2, "choose")
+                        step(3, "launch")
                     } else {
                         step(1, "input")
                         step(2, "record")
@@ -72,6 +77,7 @@ struct ShortcutSetupView<Rehearsal: View, Activity: View>: View {
                 }
                 .padding(NumiSpacing.s4)
                 .numiCard()
+                if mode == .phrase { activity(.phrase) }
                 HStack(alignment: .top, spacing: NumiSpacing.s2) {
                     PicnicIcon(name: "shield", size: 20)
                     Text(copy("privacy")).font(NumiFont.footnote).foregroundStyle(NumiColor.textSecondary)

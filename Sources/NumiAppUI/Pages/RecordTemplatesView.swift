@@ -139,7 +139,7 @@ struct RecordTemplatesView: View {
     }
 }
 
-private struct TemplateEditor: View {
+struct TemplateEditor: View {
     @State var template: QuickTemplate
     let save: (QuickTemplate) -> Void
 
@@ -148,8 +148,11 @@ private struct TemplateEditor: View {
             Text(NumiLocalized.string("record.templates.title")).numiSectionHeading()
             TextField(NumiLocalized.string("nm.name"), text: $template.name).textFieldStyle(NumiTextFieldStyle())
             Toggle(NumiLocalized.string("nm.fixed"), isOn: $template.fixed).toggleStyle(NumiSwitchStyle())
+                .accessibilityIdentifier("quickSetup.fixed")
+            Text(NumiLocalized.string("quickSetup.amountHint")).font(NumiFont.footnote)
+                .foregroundStyle(NumiColor.textSecondary).fixedSize(horizontal: false, vertical: true)
             Button(NumiLocalized.string("common.save")) { save(template) }
-                .buttonStyle(NumiActionStyle()).disabled(template.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .buttonStyle(NumiActionStyle()).accessibilityIdentifier("quickSetup.saveTemplate").disabled(template.name.trimmingCharacters(in: .whitespaces).isEmpty)
         }.padding(NumiSpacing.s5).presentationDetents([.medium])
     }
 }

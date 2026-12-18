@@ -1560,9 +1560,11 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         }
         transaction.matchedPlan = matchedPlan
         transaction.planDueDate = planDueDate
-        context.insert(transaction)
         do {
+            // Validate both sides of a transfer before SwiftData sees a pending insert.
+            // On iOS 17 an intervening fetch can leave that insert visible after rollback.
             try applyBalanceEffect(type: type, amount: amount, accountID: accountID, targetAccountID: targetAccountID)
+            context.insert(transaction)
             beforeSave?(transaction.id)
             try save()
         } catch {
