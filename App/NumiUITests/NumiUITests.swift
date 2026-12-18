@@ -1217,6 +1217,65 @@ final class NumiUITests: XCTestCase {
         XCTAssertSavedFoodExpenseExists(in: app)
     }
 
+    func testPaymentForwardingRulesAndPreview() {
+        for hidden in [false, true] {
+            uiTestStoreID = UUID().uuidString
+            let app = launchApp(languageCode: hidden ? "en" : "zh-Hans", theme: "default", mode: hidden ? "dark" : "light",
+                                arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", hidden ? "YES" : "NO"])
+            app.buttons["tab.settings"].tap()
+            app.buttons["settings.category.featureExtensions"].tap()
+            app.buttons["settings.quickSetup"].tap()
+            app.buttons["quickSetup.tab.messages"].tap()
+            let mode = app.buttons["payments.mode"]
+            XCTAssertTrue(mode.waitForExistence(timeout: 5))
+            XCTAssertEqual(mode.value as? String, hidden ? "Off" : "关闭")
+            if !hidden {
+                mode.tap()
+                app.buttons["仅诊断"].firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["payments.received"].waitForExistence(timeout: 5))
+                saveScreenshot(named: "forward-diagnostics")
+                for enable in [false, true] {
+                    mode.tap()
+                    app.buttons["智能保存"].firstMatch.tap()
+                    app.buttons[enable ? "prompt.confirm" : "prompt.dismiss"].tap()
+                    let changed = XCTNSPredicateExpectation(
+                        predicate: NSPredicate(format: "value == %@", enable ? "智能保存" : "仅诊断"), object: mode)
+                    wait(for: [changed], timeout: 5)
+                }
+                mode.tap()
+                app.buttons["关闭"].firstMatch.tap()
+                XCTAssertEqual(mode.value as? String, "关闭")
+            } else {
+                app.buttons["payments.source"].tap()
+                app.buttons["WeChat Pay"].firstMatch.tap()
+                if #unavailable(iOS 27) {
+                    XCTAssertTrue(app.staticTexts["payments.unsupported"].waitForExistence(timeout: 5))
+                    XCTAssertFalse(mode.exists)
+                }
+                saveScreenshot(named: "forward-wallet")
+            }
+            let sample = app.buttons["payments.sample"]
+            if !sample.isHittable { app.swipeUp() }
+            sample.tap()
+            let amount = app.staticTexts["payments.amount"]
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            if hidden {
+                XCTAssertEqual(amount.label, "••••")
+                XCTAssertFalse(app.debugDescription.contains("北门咖啡"))
+                XCTAssertFalse(app.debugDescription.contains("28.00"))
+            } else {
+                XCTAssertTrue(amount.label.contains("28"))
+            }
+            let clear = app.buttons["payments.clear"]
+            if !clear.isHittable || amount.frame.maxY > app.frame.maxY - 130 { app.swipeUp() }
+            saveScreenshot(named: hidden ? "forward-hidden" : "forward-preview")
+            clear.tap()
+            wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: amount)], timeout: 4)
+            XCTAssertFalse(app.buttons["payments.check"].isEnabled)
+            app.terminate()
+        }
+    }
+
     func testReceiptModeConsentReviewAndUndo() {
         uiTestStoreID = UUID().uuidString
         let app = launchApp(languageCode: "zh-Hans", theme: "default", mode: "light",
@@ -1254,7 +1313,7 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["receipt.remove"].waitForExistence(timeout: 5))
         app.buttons["receipt.remove"].tap()
         app.buttons["prompt.confirm"].tap()
-        XCTAssertTrue(app.staticTexts["暂无识屏记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["暂无记账记录"].waitForExistence(timeout: 5))
     }
 
     func testReceiptActivityRespectsPrivacyAndDiscard() {
@@ -1272,7 +1331,7 @@ final class NumiUITests: XCTestCase {
         saveScreenshot(named: "receipt-hidden")
         app.buttons["receipt.remove"].tap()
         app.buttons["prompt.confirm"].tap()
-        XCTAssertTrue(app.staticTexts["No screenshots processed yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No entries yet"].waitForExistence(timeout: 5))
     }
 
     func testShortcutSetupShowsCaptureOrderAndOpensTextPreview() {

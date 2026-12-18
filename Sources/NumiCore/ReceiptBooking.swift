@@ -12,8 +12,23 @@ public struct ReceiptScan: Sendable {
     public let refund: Bool
     public let reliable: Bool
     private let fingerprint: Data
+    public let source: PaymentSource?
+    public let lastFour: String?
+
+    /// A message has no reliable transaction ID. Two equal purchases must remain
+    /// distinguishable. The booking service checks similar items against the ledger.
+    public init(message: PaymentMessage) {
+        source = message.source
+        lastFour = message.lastFour
+        capture = ReceiptCapture(message: message)
+        reliable = !message.merchant.isEmpty && message.canMatchAccount
+        refund = false
+        fingerprint = Data(UUID().uuidString.utf8)
+    }
 
     public init(lines: [String], confident: Bool, fingerprint: Data) {
+        source = nil
+        lastFour = nil
         self.fingerprint = fingerprint
         let rows = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let content = rows.joined(separator: "\n")
@@ -60,12 +75,14 @@ public struct ReceiptEntry: Codable, Identifiable, Equatable, Sendable {
     public let created: Date
     public var capture: ReceiptCapture?
     public var reason: Reason
+    public let source: PaymentSource?
 
     public init(scan: ReceiptScan, ledgerID: UUID, created: Date, reason: Reason) {
         id = scan.id(in: ledgerID)
         self.ledgerID = ledgerID
         self.created = created
         self.reason = reason
+        source = scan.source
         capture = scan.capture
     }
 }

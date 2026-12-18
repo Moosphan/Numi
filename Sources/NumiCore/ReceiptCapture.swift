@@ -52,10 +52,25 @@ public struct ReceiptCapture: Codable, Sendable, Identifiable, Equatable {
         date = occurred
         currency = has(["USD", "$"]) ? "USD" : has(["€","EUR"]) ? "EUR" : has(["CNY", "人民币","元","￥","微信","支付宝"]) ? "CNY" : nil
         payment = ReceiptPayment.method(in: rows)
-        if has(["滴滴", "出行", "地铁", "打车", "taxi"]) { category = "transport" }
-        else if has(["美团", "饿了么", "餐", "咖啡", "食堂", "外卖", "coffee", "cafe"]) { category = "dining" }
-        else if has(["京东", "淘宝", "天猫", "拼多多", "超市", "便利店", "购物"]) { category = "shopping" }
-        else { category = "other" }
+        category = Self.categoryHint(content)
+    }
+
+    init(message: PaymentMessage) {
+        id = UUID()
+        merchant = message.merchant
+        price = NSDecimalNumber(decimal: Decimal(message.amount.minorUnits) / Decimal(Money.scale(for: message.amount.currencyCode))).stringValue
+        date = message.occurredAt
+        category = message.category
+        payment = message.payment
+        currency = message.amount.currencyCode
+    }
+
+    static func categoryHint(_ content: String) -> String {
+        func has(_ terms: [String]) -> Bool { terms.contains { content.localizedCaseInsensitiveContains($0) } }
+        if has(["滴滴", "出行", "地铁", "打车", "taxi"]) { return "transport" }
+        else if has(["美团", "饿了么", "餐", "咖啡", "食堂", "外卖", "coffee", "cafe"]) { return "dining" }
+        else if has(["京东", "淘宝", "天猫", "拼多多", "超市", "便利店", "购物"]) { return "shopping" }
+        else { return "other" }
     }
 
     public func isDuplicate(of row: Transaction, ledger: UUID, amount: Money, at day: Date,

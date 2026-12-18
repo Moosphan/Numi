@@ -86,3 +86,54 @@ struct BookPaymentIntent: AppIntent {
         return .result(dialog: IntentDialog("\(message)"))
     }
 }
+
+enum MessageTrigger: String, AppEnum {
+    case sms, wechat, alipay, bank
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "forward.source")
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .sms: "forward.sms", .wechat: "forward.wechat", .alipay: "forward.alipay", .bank: "forward.bank"
+    ]
+}
+
+/// Accept only the text passed by a user-configured Shortcuts automation. No inbox access.
+struct ForwardPaymentIntent: AppIntent {
+    static var title: LocalizedStringResource = "forward.title"
+    static var description = IntentDescription("forward.description")
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
+
+    @Parameter(title: "forward.source") var trigger: MessageTrigger
+    @Parameter(title: "forward.body") var body: String
+    @Parameter(title: "forward.time") var receivedAt: Date?
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let source = PaymentSource(rawValue: trigger.rawValue), source.available else {
+            return .result(dialog: IntentDialog(LocalizedStringResource("forward.unsupported")))
+        }
+        let key: String
+        do {
+            let service = try RootShellView.receiptShortcut()
+            let result = try await service.forward(body, source: source, receivedAt: receivedAt)
+            switch result {
+            case .off: key = "forward.off"
+            case .ignored: key = "forward.ignored"
+            case .diagnosed: key = "forward.diagnosed"
+            case .pending: key = "forward.pending"
+            case .saved: key = "forward.saved"
+            }
+            if result == .saved || result == .pending {
+                NotificationCenter.default.post(name: .receiptActivityChanged, object: nil)
+            }
+        } catch ReceiptBookingService.Failure.locked {
+            key = "shortcut.locked"
+        } catch ReceiptBookingService.Failure.changed {
+            key = "shortcut.changed"
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            key = "forward.error"
+        }
+        let reply = NumiLocalized.string(key)
+        return .result(dialog: IntentDialog("\(reply)"))
+    }
+}

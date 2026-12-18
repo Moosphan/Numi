@@ -6,6 +6,7 @@ import NumiCore
 struct ReceiptReview: View {
     let item: ReceiptCapture
     var capturedAt: Date? = nil
+    var requiresAccountChoice = false
     let ledger: Ledger
     let categories: [NumiCore.Category]
     let accounts: [Account]
@@ -128,6 +129,7 @@ struct ReceiptReview: View {
     }
 
     private func selectAccount() {
+        guard !requiresAccountChoice else { account = nil; return }
         let matches = visible.filter { $0.type == item.payment }
         account = matches.count == 1 ? matches.first?.id : item.payment == nil && visible.count == 1 ? visible.first?.id : nil
     }

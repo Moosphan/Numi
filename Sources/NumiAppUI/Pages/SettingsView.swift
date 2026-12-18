@@ -348,10 +348,12 @@ public struct SettingsView: View {
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.plans")
         case .quickSetup:
             NavigationLink {
-                ShortcutSetupView(rehearsal: { siriGuide }) {
+                ShortcutSetupView(rehearsal: { siriGuide }) { messages in
                     if let receiptActions, let ledger = ledgers.first(where: { $0.id == currentLedgerID }) {
-                        ReceiptActivityLink(ledger: ledger, actions: receiptActions, categories: categories, accounts: accounts)
+                        ReceiptActivityLink(ledger: ledger, actions: receiptActions, categories: categories, accounts: accounts,
+                                            messages: messages)
                             .id(ledger.id)
+                        if messages { PaymentAutomationView(ledger: ledger) }
                     }
                 }
             } label: { settingsRow(title, icon: "checkbook") }

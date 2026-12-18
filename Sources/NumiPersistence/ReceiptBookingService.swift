@@ -12,6 +12,10 @@ public final class ReceiptBookingService {
         public let mode: ReceiptSaveMode
     }
 
+    public enum Forwarded: Equatable {
+        case off, diagnosed, ignored, saved, pending
+    }
+
     private let store: SwiftDataBookkeepingStore
     private let journal: ReceiptJournal
     private let selection: () -> UUID?
@@ -36,9 +40,43 @@ public final class ReceiptBookingService {
 
     public func process(_ scan: ReceiptScan, session expected: Session, now: Date = Date(),
                         confirm: (Transaction, Account, NumiCore.Category) async throws -> Void) async throws -> Outcome {
+        guard scan.source == nil else { throw Failure.invalid }
+        return try await handle(scan, session: expected, mode: expected.mode, now: now, confirm: confirm)
+    }
+
+    /// Never send a forwarded message to the free-text/AI shortcut, even on parse failure.
+    public func forward(_ body: String, source: PaymentSource, receivedAt: Date? = nil,
+                        now: Date = Date()) async throws -> Forwarded {
+        try Task.checkCancellation()
+        let expected = try session()
+        let key = source.key(expected.ledger.id)
+        let rule = defaults.string(forKey: key).flatMap(ForwardingMode.init) ?? .off
+        guard rule != .off else { return .off }
+        let payment = PaymentMessage(body, source: source, receivedAt: receivedAt, now: now)
+        if rule == .diagnose {
+            let statsKey = key + ".diagnostics"
+            var stats = ForwardingDiagnostics.read(defaults.data(forKey: statsKey) ?? Data())
+            stats.observe(payment, now: now)
+            defaults.set(try JSONEncoder().encode(stats), forKey: statsKey)
+            return payment == nil ? .ignored : .diagnosed
+        }
+        guard let payment else { return .ignored }
+        let result = try await handle(ReceiptScan(message: payment), session: expected,
+                                      mode: rule == .smart ? .smart : .draft, now: now) { _,_,_ in
+            throw Failure.invalid
+        }
+        return result == .saved ? .saved : .pending
+    }
+
+    private func handle(_ scan: ReceiptScan, session expected: Session, mode: ReceiptSaveMode, now: Date,
+                        confirm: (Transaction, Account, NumiCore.Category) async throws -> Void) async throws -> Outcome {
         try Task.checkCancellation()
         guard try session() == expected else { throw Failure.changed }
         let ledger = expected.ledger
+        if let source = scan.source {
+            let live = defaults.string(forKey: source.key(ledger.id))
+            guard live == (mode == .smart ? ForwardingMode.smart : .draft).rawValue else { throw Failure.changed }
+        }
         let id = scan.id(in: ledger.id)
         if try store.receiptRecord(id) != nil || journal.contains(id) { return .replay }
 
@@ -47,14 +85,24 @@ public final class ReceiptBookingService {
             return .pending
         }
         guard let capture = scan.capture else { return try stage(scan.refund ? .refund : .unreadable) }
-        guard expected.mode != .draft else { return try stage(.draft) }
+        guard mode != .draft else { return try stage(.draft) }
         guard scan.reliable, capture.currency == ledger.currencyCode, ledger.currencyCode == "CNY",
               let date = capture.date, (-300...86400).contains(now.timeIntervalSince(date)),
+              scan.source == nil || date <= now,
               let amount = try? Money(decimalString: capture.price, currencyCode: ledger.currencyCode),
-              capture.category != "other", let payment = capture.payment else { return try stage(.uncertain) }
+              capture.category != "other", capture.payment != nil || scan.lastFour != nil else { return try stage(.uncertain) }
 
         func resolve() -> (Account, NumiCore.Category)? {
-            let accounts = store.accounts.filter { !$0.isHidden && $0.type == payment && $0.balance.currencyCode == ledger.currencyCode }
+            let accounts = store.accounts.filter { account in
+                guard !account.isHidden, account.balance.currencyCode == ledger.currencyCode else { return false }
+                if let tail = scan.lastFour {
+                    guard account.type == .creditCard || account.type == .debitCard,
+                          capture.payment == nil || account.type == capture.payment else { return false }
+                    let name = account.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return name.hasSuffix(tail) && name.dropLast(4).last?.isNumber != true
+                }
+                return account.type == capture.payment
+            }
             let categories = store.categories.filter {
                 !$0.isHidden && $0.kind == .expense && $0.builtInKey == "category.default.expense." + capture.category
             }
@@ -65,7 +113,7 @@ public final class ReceiptBookingService {
         let tx = Transaction(id: id, type: .expense, amount: amount, occurredAt: date, categoryID: category.id,
                              accountID: account.id, ledgerID: ledger.id, note: capture.merchant)
         if try duplicate(tx) { return try stage(.duplicate) }
-        if expected.mode == .confirm {
+        if mode == .confirm {
             try await confirm(tx, account, category)
             try Task.checkCancellation()
             guard try session() == expected else { throw Failure.changed }
