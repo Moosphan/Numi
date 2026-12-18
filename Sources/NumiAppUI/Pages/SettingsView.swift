@@ -42,6 +42,7 @@ public struct SettingsView: View {
     private let exchangeRateHistory: ExchangeRateHistory
     private let ledgers: [Ledger]
     private let currentLedgerID: UUID?
+    private let receiptActions: ReceiptActions?
     private let ledgerTransactionCounts: [UUID: Int]
     private let exportSnapshot: (() -> BookkeepingSnapshot)?
     private let importSnapshot: ((BookkeepingSnapshot) throws -> Void)?
@@ -121,6 +122,7 @@ public struct SettingsView: View {
         exchangeRateHistory: ExchangeRateHistory = ExchangeRateHistory(),
         ledgers: [Ledger] = [],
         currentLedgerID: UUID? = nil,
+        receiptActions: ReceiptActions? = nil,
         ledgerTransactionCounts: [UUID: Int] = [:],
         exportSnapshot: (() -> BookkeepingSnapshot)? = nil,
         importSnapshot: ((BookkeepingSnapshot) throws -> Void)? = nil,
@@ -143,6 +145,7 @@ public struct SettingsView: View {
         self.exchangeRateHistory = exchangeRateHistory
         self.ledgers = ledgers
         self.currentLedgerID = currentLedgerID
+        self.receiptActions = receiptActions
         self.ledgerTransactionCounts = ledgerTransactionCounts
         self.exportSnapshot = exportSnapshot
         self.importSnapshot = importSnapshot
@@ -345,8 +348,11 @@ public struct SettingsView: View {
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.plans")
         case .quickSetup:
             NavigationLink {
-                ShortcutSetupView {
-                    siriGuide
+                ShortcutSetupView(rehearsal: { siriGuide }) {
+                    if let receiptActions, let ledger = ledgers.first(where: { $0.id == currentLedgerID }) {
+                        ReceiptActivityLink(ledger: ledger, actions: receiptActions, categories: categories, accounts: accounts)
+                            .id(ledger.id)
+                    }
                 }
             } label: { settingsRow(title, icon: "checkbook") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.quickSetup")

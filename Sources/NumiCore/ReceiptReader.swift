@@ -2,11 +2,12 @@
 import Foundation
 import ImageIO
 import Vision
+import CryptoKit
 
 public enum ReceiptReader {
     public enum Failure: Error { case image, amount, storage }
 
-    public static func scan(_ data: Data) async throws -> ReceiptCapture {
+    private static func recognize(_ data: Data) async throws -> [VNRecognizedText] {
         guard data.count <= 24 * 1024 * 1024,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -21,7 +22,17 @@ public enum ReceiptReader {
         try Task.checkCancellation()
         try VNImageRequestHandler(cgImage: image).perform([request])
         try Task.checkCancellation()
-        let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first }
+    }
+
+    public static func shortcut(_ data: Data) async throws -> ReceiptScan {
+        let results = try await recognize(data)
+        return ReceiptScan(lines: results.map(\.string), confident: results.allSatisfy { $0.confidence >= 0.9 },
+                           fingerprint: Data(SHA256.hash(data: data)))
+    }
+
+    public static func scan(_ data: Data) async throws -> ReceiptCapture {
+        let lines = try await recognize(data).map(\.string)
         guard let capture = ReceiptCapture(lines: lines) else { throw Failure.amount }
         return capture
     }

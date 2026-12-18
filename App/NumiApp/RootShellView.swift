@@ -154,6 +154,15 @@ struct RootShellView: View {
     @StateObject private var bottomAccessoryController = NumiBottomAccessoryController()
     @State private var isManagingLedgers = false
 
+    @MainActor static func receiptShortcut() throws -> ReceiptBookingService {
+        let initial = storeBootstrap.store()
+        guard initial.initializationError == nil else { throw ReceiptBookingService.Failure.changed }
+        return ReceiptBookingService(store: initial.store, selection: {
+            guard !UserDefaults.standard.bool(forKey: "app.sync.icloudMigrationNeedsRelaunch") else { return nil }
+            return UserDefaults.standard.string(forKey: "app.currentLedgerID").flatMap(UUID.init(uuidString:))
+        }, locked: { UserDefaults.standard.bool(forKey: "app.privacy.lockEnabled") })
+    }
+
     @MainActor static func shortcutService() -> TransactionService {
         let initial = storeBootstrap.store()
         return TransactionService(
@@ -317,6 +326,18 @@ struct RootShellView: View {
 
     private var pagesWithLifecycle: some View {
         pagesWithNavigation
+        #if DEBUG
+        .task {
+            let env = ProcessInfo.processInfo.environment
+            if let storeID = env["NUMI_UI_TEST_STORE_ID"], !storeID.isEmpty,
+               env["NUMI_UI_TEST_RECEIPT"] == "1", let ledger = currentLedger {
+                let service = ReceiptBookingService(store: store, selection: { ledger.id }, locked: { isLocked })
+                let scan = ReceiptScan(lines: ["Garden Cafe", "TOTAL 18.50", "Cash"], confident: false,
+                                       fingerprint: Data(storeID.utf8))
+                _ = try? await service.process(scan, session: service.session()) { _,_,_ in throw CancellationError() }
+            }
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .numiReceiptReady)) { _ in offerSharedReceipt() }
         .onChange(of: reminderRevision) { _, _ in refreshPlanReminders() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -1108,6 +1129,26 @@ struct RootShellView: View {
         }
     }
 
+    private var receiptActions: ReceiptActions? {
+        guard let ledger = currentLedger else { return nil }
+        let service = ReceiptBookingService(store: store, selection: {
+            UUID(uuidString: currentLedgerIDString)
+        }, locked: { isLocked || isBlurred || initializationError != nil })
+        return ReceiptActions(revision: store.changeRevision, record: { id in
+            guard let tx = store.visibleTransaction(id: id), tx.ledgerID == ledger.id else { return nil }
+            return tx
+        }, load: { try service.entries() }, history: {
+            try await store.transactionHistory(for: ledger.id)
+        }, accept: { entry, tx, revision in
+            try service.accept(entry, transaction: tx, revision: revision)
+        }, edit: { tx in
+            guard !isLocked, tx.ledgerID == currentLedger?.id, store.visibleTransaction(id: tx.id) == tx else { return }
+            recordRoute = RecordRoute(transaction: tx, editImmediately: true)
+        }, remove: { entry, tx in
+            try service.remove(entry, expected: tx)
+        })
+    }
+
     private var settingsRoot: some View {
         NavigationStack {
             SettingsView(
@@ -1117,6 +1158,7 @@ struct RootShellView: View {
                 exchangeRateHistory: rateService.history,
                 ledgers: store.ledgers,
                 currentLedgerID: currentLedger?.id,
+                receiptActions: receiptActions,
                 ledgerTransactionCounts: ledgerTransactionCounts,
                 exportSnapshot: exportLedgerSnapshot,
                 importSnapshot: importLedgerSnapshot,

@@ -5,6 +5,7 @@ import NumiCore
 
 struct ReceiptReview: View {
     let item: ReceiptCapture
+    var capturedAt: Date? = nil
     let ledger: Ledger
     let categories: [NumiCore.Category]
     let accounts: [Account]
@@ -22,6 +23,7 @@ struct ReceiptReview: View {
     @State private var rows: [NumiCore.Transaction]?
     @State private var loaded: Int?
     @State private var failed = false
+    @State private var saveFailed = false
     @State private var confirm = false
     @State private var consent = false
     @State private var initialized = false
@@ -39,8 +41,10 @@ struct ReceiptReview: View {
         loaded == revision && selected != nil && source != nil && (amount?.minorUnits ?? 0) > 0
     }
     private var duplicate: Bool {
-        guard let amount else { return false }
-        return rows?.contains { item.isDuplicate(of: $0, ledger: ledger.id, amount: amount, at: date) } == true
+        guard let amount, let rows else { return false }
+        let tx = NumiCore.Transaction(type: .expense, amount: amount, occurredAt: date,
+                                      accountID: account, ledgerID: ledger.id, note: note)
+        return PaymentOverlap.possible(tx, records: rows)
     }
 
     var body: some View {
@@ -97,12 +101,13 @@ struct ReceiptReview: View {
                         message: NumiLocalized.string("scan.disclosure"), confirm: NumiLocalized.string("scan.allow")) {
                 cloud?([note, price, code, date.ISO8601Format()].joined(separator: " "))
             }
+            .numiPrompt(NumiLocalized.string("error.record.save.failed"), isPresented: $saveFailed)
             .onAppear {
                 guard !initialized else { return }
                 initialized = true
                 price = item.price
                 note = item.merchant
-                date = item.date ?? Date()
+                date = item.date ?? capturedAt ?? Date()
                 code = item.currency ?? ledger.currencyCode
                 category = categories.first { !$0.isHidden && $0.kind == .expense &&
                     $0.builtInKey == "category.default.expense." + item.category }?.id
@@ -124,12 +129,13 @@ struct ReceiptReview: View {
 
     private func selectAccount() {
         let matches = visible.filter { $0.type == item.payment }
-        account = matches.count == 1 ? matches.first?.id : visible.count == 1 ? visible.first?.id : nil
+        account = matches.count == 1 ? matches.first?.id : item.payment == nil && visible.count == 1 ? visible.first?.id : nil
     }
 
     private func commit() {
         guard valid, let selected, let source, let amount else { return }
         if save(amount, selected, source, date, note) { dismiss() }
+        else { saveFailed = true }
     }
 }
 #endif

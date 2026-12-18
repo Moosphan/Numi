@@ -1217,6 +1217,64 @@ final class NumiUITests: XCTestCase {
         XCTAssertSavedFoodExpenseExists(in: app)
     }
 
+    func testReceiptModeConsentReviewAndUndo() {
+        uiTestStoreID = UUID().uuidString
+        let app = launchApp(languageCode: "zh-Hans", theme: "default", mode: "light",
+                            arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "NO"],
+                            receiptFixture: true)
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.category.featureExtensions"].tap()
+        app.buttons["settings.quickSetup"].tap()
+        let mode = app.buttons["receipt.mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 6))
+        mode.tap()
+        app.buttons["智能保存"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["prompt.dismiss"].waitForExistence(timeout: 5))
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertEqual(mode.value as? String, "每次确认")
+        mode.tap()
+        app.buttons["智能保存"].firstMatch.tap()
+        app.buttons["prompt.confirm"].tap()
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "智能保存"), object: mode)
+        wait(for: [updated], timeout: 5)
+        saveScreenshot(named: "receipt-smart")
+        app.buttons["receipt.history"].tap()
+        let review = app.buttons["receipt.review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        saveScreenshot(named: "receipt-inbox")
+        review.tap()
+        XCTAssertTrue(app.buttons["scan.save"].waitForExistence(timeout: 5))
+        app.buttons["scan.save"].tap()
+        XCTAssertTrue(app.buttons["receipt.edit"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["receipt.review"].exists)
+        saveScreenshot(named: "receipt-posted")
+        app.buttons["receipt.edit"].tap()
+        XCTAssertTrue(app.buttons["action.cancelRecordEdit"].waitForExistence(timeout: 5))
+        app.buttons["action.cancelRecordEdit"].tap()
+        XCTAssertTrue(app.buttons["receipt.remove"].waitForExistence(timeout: 5))
+        app.buttons["receipt.remove"].tap()
+        app.buttons["prompt.confirm"].tap()
+        XCTAssertTrue(app.staticTexts["暂无识屏记录"].waitForExistence(timeout: 5))
+    }
+
+    func testReceiptActivityRespectsPrivacyAndDiscard() {
+        uiTestStoreID = UUID().uuidString
+        let app = launchApp(languageCode: "en", theme: "default", mode: "dark",
+                            arguments: ["-app.privacy.lockEnabled", "NO", "-app.privacy.hideAmounts", "YES"],
+                            receiptFixture: true)
+        app.buttons["tab.settings"].tap()
+        app.buttons["settings.category.featureExtensions"].tap()
+        app.buttons["settings.quickSetup"].tap()
+        app.buttons["receipt.history"].tap()
+        XCTAssertTrue(app.buttons["receipt.review"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.debugDescription.contains("18.50"))
+        XCTAssertFalse(app.debugDescription.contains("Garden Cafe"))
+        saveScreenshot(named: "receipt-hidden")
+        app.buttons["receipt.remove"].tap()
+        app.buttons["prompt.confirm"].tap()
+        XCTAssertTrue(app.staticTexts["No screenshots processed yet"].waitForExistence(timeout: 5))
+    }
+
     func testShortcutSetupShowsCaptureOrderAndOpensTextPreview() {
         for language in ["zh-Hans", "en", "zh-Hant", "ja"] {
             uiTestStoreID = UUID().uuidString
@@ -6028,9 +6086,11 @@ final class NumiUITests: XCTestCase {
         languageCode: String? = "zh-Hans",
         theme: String? = nil,
         mode: String? = nil,
-        arguments: [String] = []
+        arguments: [String] = [],
+        receiptFixture: Bool = false
     ) -> XCUIApplication {
         let app = XCUIApplication()
+        if receiptFixture { app.launchEnvironment["NUMI_UI_TEST_RECEIPT"] = "1" }
         app.launchArguments += arguments
         app.launchEnvironment["NUMI_UI_TEST_THEME"] = theme
         app.launchEnvironment["NUMI_UI_TEST_MODE"] = mode

@@ -1,7 +1,7 @@
 import SwiftUI
 import NumiCore
 
-struct ShortcutSetupView<Rehearsal: View>: View {
+struct ShortcutSetupView<Rehearsal: View, Activity: View>: View {
     private enum Mode: String, CaseIterable { case screen, phrase }
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -9,6 +9,7 @@ struct ShortcutSetupView<Rehearsal: View>: View {
     @State private var mode = Mode.screen
     @State private var failed = false
     let rehearsal: () -> Rehearsal
+    @ViewBuilder let activity: () -> Activity
 
     private func text(_ key: String) -> String { NumiLocalized.string("quickSetup." + key) }
     private func copy(_ key: String) -> String { text(mode.rawValue + "." + key) }
@@ -41,6 +42,7 @@ struct ShortcutSetupView<Rehearsal: View>: View {
                     Text(copy("detail")).font(NumiFont.bodySmall).foregroundStyle(NumiColor.textSecondary)
                 }
             }
+            if mode == .screen { activity() }
             VStack(alignment: .leading, spacing: NumiSpacing.s4) {
                 if mode == .screen {
                     step(1, "capture")

@@ -1233,6 +1233,24 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return results
     }
 
+    // Background recognition must fail closed on read errors, including tombstones.
+    func receiptRecord(_ id: UUID) throws -> (row: Transaction, deleted: Bool)? {
+        let request = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.id == id })
+        return try context.fetch(request).first.map { ($0.domainModel, $0.isSoftDeleted) }
+    }
+
+    func paymentCandidates(for row: Transaction) throws -> [Transaction] {
+        let ledger = row.ledgerID
+        let amount = row.amount.minorUnits
+        let start = row.occurredAt.addingTimeInterval(-86400)
+        let end = row.occurredAt.addingTimeInterval(86400)
+        let request = FetchDescriptor<TransactionEntity>(predicate: #Predicate {
+            !$0.isSoftDeleted && $0.ledgerID == ledger && $0.amountMinorUnits == amount &&
+                $0.occurredAt >= start && $0.occurredAt <= end
+        })
+        return try context.fetch(request).map(\.domainModel)
+    }
+
     public func visibleTransaction(id: UUID) -> Transaction? {
         guard let entity = fetchTransactionEntity(id: id), !entity.isSoftDeleted else { return nil }
         return entity.domainModel
