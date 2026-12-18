@@ -9,6 +9,8 @@ public struct GrowthDiary: Sendable {
     public private(set) var longest = 0
     public private(set) var week = 0
     public private(set) var progress: [String: Int] = [:]
+    public private(set) var memories: [GrowthMemory] = []
+    private(set) var reunion = false
     public let facts: GrowthFacts
     public var stage: Int { Self.stages.lastIndex { $0 <= journal.highWater } ?? 0 }
     public var quiet: Bool { journal.quietDays.contains(facts.todayKey) }
@@ -72,7 +74,15 @@ public struct GrowthDiary: Sendable {
         case .stamp(let id):
             if (0...stage).contains(id) { journal.stamp = id }
             return
-        case .reviewed: event = "review"
+        case .decorate(let item):
+            guard item.days <= journal.highWater else { return }
+            var selection = decorations
+            if !selection.insert(item).inserted { selection.remove(item) }
+            journal.decorations = Set(selection.map(\.rawValue))
+            return
+        case .reviewed:
+            journal.lastReview = facts.today
+            event = "review"
         case .backdated: event = "backdated"
         case .revisited: event = "revisited"
         case .stopped: event = "stopped"
@@ -88,6 +98,19 @@ public struct GrowthDiary: Sendable {
     private mutating func update() {
         let timeline = GrowthTimeline(facts: facts, journal: journal)
         days = timeline.days
+        reunion = timeline.dates[.comeback]?.last == facts.today
+        // Rebuild from visible records rather than permanent awards. Corrections
+        // and deletions must also correct the dates on the postcards.
+        memories = []
+        func remember(_ kind: GrowthMemory.Kind, _ date: Date?) {
+            if let date { memories.append(.init(id: kind, date: date)) }
+        }
+        if let lastYear = GrowthDay.date(facts.todayKey - 10000, calendar: facts.calendar),
+           facts.entries.contains(lastYear) { remember(.lastYear, lastYear) }
+        remember(.travel, facts.companion.firstTravel)
+        remember(.hundred, timeline.dates[.days]?.dropFirst(99).first)
+        remember(.thousand, facts.dates[.entries]?.dropFirst(999).first)
+        remember(.first, facts.dates[.entries]?.first)
         week = timeline.week
         current = timeline.current
         longest = timeline.longest

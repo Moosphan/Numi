@@ -225,7 +225,8 @@ struct RootShellView: View {
                         let rows = try await store.transactionHistory(for: ledger.id)
                         return GrowthInput(ledger: ledger, rows: rows, rates: rateService.history,
                                            budgets: store.budgetSettings, subscriptions: store.subscriptions,
-                                           plans: store.installmentPlans, periods: store.installmentPeriods)
+                                           plans: store.installmentPlans, periods: store.installmentPeriods,
+                                           categories: store.categories)
                     }, refreshWidget: { if growthWidget { refreshWidget() } })
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

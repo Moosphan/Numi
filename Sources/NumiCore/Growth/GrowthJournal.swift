@@ -16,6 +16,10 @@ public struct GrowthJournal: Identifiable, Codable, Equatable, Sendable {
     public internal(set) var stamp = 0
     public internal(set) var highWater = 0
 
+    // Nil means automatic furnishing, including journals from earlier versions.
+    public internal(set) var decorations: Set<String>?
+    public internal(set) var lastReview: Date?
+
     public init(ledgerID: UUID) { id = ledgerID }
 
     public var valid: Bool {
@@ -24,6 +28,10 @@ public struct GrowthJournal: Identifiable, Codable, Equatable, Sendable {
             && letters.allSatisfy { $0.days >= 0 } && highWater >= 0
             && quietDays.allSatisfy { GrowthDay.date($0, calendar: Calendar(identifier: .gregorian)) != nil }
             && keepsakes.values.allSatisfy { (0...4).contains($0) }
+            && (decorations?.allSatisfy { id in
+                guard let item = RoomDecoration(rawValue: id) else { return false }
+                return item.days <= highWater
+            } ?? true)
             && (0...5).contains(outfit) && (0...5).contains(stamp)
     }
 }
@@ -52,6 +60,7 @@ public enum GrowthDay {
 
 public enum GrowthAction: Sendable {
     case quiet(Bool), goal(Int), pin(String), read(String), outfit(Int), stamp(Int)
+    case decorate(RoomDecoration)
     case replacePin(old: String, new: String)
     case reviewed, backdated, revisited, stopped, theme(String)
 }

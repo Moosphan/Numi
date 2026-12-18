@@ -82,6 +82,8 @@ final class GrowthCoordinatorTests: XCTestCase {
         var diary = GrowthDiary(facts: facts, journal: GrowthJournal(ledgerID: ledger.id))
         diary.apply(.quiet(true))
         diary.apply(.goal(5))
+        diary.apply(.decorate(.cushion))
+        diary.apply(.reviewed)
         try storage.save(diary.journal)
         let captured = try backup.capture(snapshot)
         let encoded = try NumiJSONExporter.exportSnapshot(from: captured)
@@ -100,6 +102,24 @@ final class GrowthCoordinatorTests: XCTestCase {
         old.backupPreferences?.journals = []
         try destination.restore(old) { _ in }
         XCTAssertNil(try reader.read(ledger.id))
+    }
+
+    func testCompanionCatalog() {
+        NumiAppUILocalization.registerBundle()
+        var keys = RoomDecoration.allCases.map { "companion.item." + $0.rawValue }
+        for mood in GrowthMood.allCases {
+            keys.append("companion.mood." + mood.rawValue)
+            if let mark = mood.mark { XCTAssertNotNil(PicnicArt.bitmap(mark)) }
+        }
+        for kind in GrowthMemory.Kind.allCases {
+            keys += ["companion.memory." + kind.rawValue, "companion.story." + kind.rawValue]
+        }
+        for kind in GrowthChallenge.Kind.allCases {
+            keys += ["companion.task." + kind.rawValue, "companion.how." + kind.rawValue]
+        }
+        for language in NumiBuiltInCatalog.supportedLanguageCodes {
+            for key in keys { XCTAssertNotEqual(NumiLocalized.lookup(key, locale: Locale(identifier: language)), key) }
+        }
     }
 
     func testEveryBadgeHasArtworkAndFourTranslations() {

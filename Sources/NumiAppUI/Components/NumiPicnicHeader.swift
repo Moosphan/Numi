@@ -15,6 +15,9 @@ struct NumiPicnicHeader<Content: View>: View {
     @ObservedObject private var theme = NumiThemeController.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.growth) private var growth
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
+    @AppStorage(NumiCompanion.enabledKey) private var enabled = true
     @State private var entered = false
 
     private var showsArt: Bool { !reservesFullWidth && !typeSize.isAccessibilitySize }
@@ -45,7 +48,15 @@ struct NumiPicnicHeader<Content: View>: View {
         .background(NumiColor.sky)
         .overlay(alignment: .bottomTrailing) {
             if showsArt {
-                PicnicArt.image("scene\(scene.rawValue)").resizable().scaledToFit()
+                Group {
+                    if isHome, scene == .ledger, enabled, let diary = growth?.diary {
+                        TimelineView(.everyMinute) { context in
+                            GrowthPortrait(mood: diary.mood(at: context.date, hidden: privacy.isHidden))
+                        }
+                    } else {
+                        PicnicArt.image("scene\(scene.rawValue)").resizable().scaledToFit()
+                    }
+                }
                     .frame(width: artWidth).padding(.trailing, compact ? 8 : 0).padding(.bottom, 7)
                     .scaleEffect(entered || reduce ? 1 : 0.9, anchor: .bottom)
                     .rotationEffect(.degrees(entered || reduce ? 0 : -5))

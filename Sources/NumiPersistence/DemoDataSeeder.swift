@@ -3,6 +3,7 @@ import NumiCore
 
 public enum DemoDataProfile: String, CaseIterable, Sendable {
     #if DEBUG
+    case growthPostcards = "growth_postcards"
     case financialReview = "financial_review"
     case ledgerOverview = "ledger_overview"
     #endif
@@ -28,6 +29,18 @@ public enum DemoDataSeeder {
 
         switch profile {
         #if DEBUG
+        case .growthPostcards:
+            guard store.visibleTransactions.isEmpty, let ledger = store.defaultLedger() else { return }
+            let cash = try account(type: .cash, in: store)
+            let food = try category(icon: "acai-bowl", in: store)
+            let travel = try category(icon: "airplane", in: store)
+            let now = Date()
+            for offset in 0..<31 {
+                let trip = offset == 20
+                try createExpense(store, amount: "12.50", categoryID: trip ? travel.id : food.id,
+                                  accountID: cash.id, ledgerID: ledger.id, note: trip ? "Private trip" : "早餐",
+                                  daysAgo: offset, now: now)
+            }
         case .ledgerOverview:
             guard store.visibleTransactions.isEmpty, let home = store.defaultLedger() else { return }
             let bank = try account(type: .debitCard, in: store)

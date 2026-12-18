@@ -3,7 +3,7 @@ import NumiCore
 
 /// Owns the modal surface outside the scrolling album so the collection keeps its position.
 struct GrowthPopup<Content: View>: View {
-    enum Kind: String { case badge, mail }
+    enum Kind: String { case badge, mail, memory, challenges }
     let kind: Kind
     let close: () -> Void
     @ViewBuilder let content: () -> Content
@@ -30,7 +30,7 @@ struct GrowthPopup<Content: View>: View {
                 }
             }
             .overlay(alignment: .top) {
-                if kind == .mail { tape.offset(y: -12).allowsHitTesting(false) }
+                if kind == .mail || kind == .memory { tape.offset(y: -12).allowsHitTesting(false) }
             }
             .overlay(alignment: .topTrailing) {
                 Button(action: close) {

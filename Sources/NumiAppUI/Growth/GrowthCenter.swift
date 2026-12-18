@@ -78,9 +78,11 @@ struct GrowthCenter: View {
     @AppStorage(NumiCompanion.enabledKey) private var enabled = true
     @AppStorage("growth.widget") private var widget = false
     @State private var page: Page?
+    @Environment(\.privacyAmountDisplayPolicy) private var privacy
     @State private var detail: Detail?
 
     private enum Detail {
+        case challenges, memories
         case badge(GrowthBadge)
         case letter(GrowthLetter)
     }
@@ -126,8 +128,21 @@ struct GrowthCenter: View {
             .allowsHitTesting(detail == nil)
             .interactiveDismissDisabled(detail != nil)
             .overlay {
-                if let detail {
+                if let detail, let diary = model.diary, diary.journal.id == ledger {
                     switch detail {
+                    case .challenges:
+                        GrowthPopup(kind: .challenges, close: { self.detail = nil }) {
+                            if enabled && !privacy.isHidden {
+                                GrowthChallengeCard(diary: diary) {
+                                    self.detail = nil
+                                    page = .calendar
+                                }
+                            }
+                        }
+                    case .memories:
+                        GrowthPopup(kind: .memory, close: { self.detail = nil }) {
+                            if enabled && !privacy.isHidden { GrowthPostcards(cards: diary.memories) }
+                        }
                     case .badge(let badge):
                         GrowthPopup(kind: .badge, close: { self.detail = nil }) {
                             BadgeDetail(model: model, badge: badge)
@@ -141,6 +156,9 @@ struct GrowthCenter: View {
                     }
                 }
             }
+            .onChange(of: privacy.isHidden || !enabled) { _, hidden in
+                if hidden { detail = nil }
+            }
             .animation(NumiMotion.panel(reduce: reduce), value: detail != nil)
     }
 
@@ -150,7 +168,7 @@ struct GrowthCenter: View {
     }
 
     @MainActor @ViewBuilder private func overview(_ diary: GrowthDiary) -> some View {
-        if enabled { GrowthRoom(diary: diary) }
+        if enabled { GrowthRoom(diary: diary) { page = .collection } }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(NumiLocalized.string("stage." + String(diary.stage))).font(NumiFont.bodyStrong)
@@ -170,7 +188,27 @@ struct GrowthCenter: View {
                 if !diary.spent { QuietButton(model: model, diary: diary) }
                 else { Text(NumiLocalized.string("grow.today")).font(NumiFont.footnote) }
             }
-        }.padding(16).numiCard()
+            if enabled && !privacy.isHidden {
+                Divider()
+                let completed = diary.challenges.filter(\.complete).count
+                HStack(spacing: 8) {
+                    Button { detail = .challenges } label: {
+                        HStack(spacing: 5) {
+                            PicnicIcon(name: "goldHeart", size: 22)
+                            Text(NumiLocalized.string("companion.tasks"))
+                            Text("\(completed)/\(diary.challenges.count)").foregroundStyle(NumiColor.accentDeep)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }.accessibilityIdentifier("growth.challenges")
+                    Spacer(minLength: 0)
+                    Button { detail = .memories } label: {
+                        HStack(spacing: 5) {
+                            PicnicIcon(name: "diary", size: 22)
+                            Text(NumiLocalized.string("companion.memories"))
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }.accessibilityIdentifier("growth.memories")
+                }.buttonStyle(NumiPressStyle()).font(NumiFont.bodySmall)
+            }
+        }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 9).numiCard()
         VStack(spacing: 0) {
             ForEach(Page.allCases) { item in
                 Button { page = item } label: {
@@ -210,7 +248,7 @@ struct GrowthHeroButton: View {
         if enabled, let model, !model.failed, let diary = model.diary {
             Button { model.presented = true } label: {
                 Color.clear.frame(width: 110, height: 88)
-                    .overlay(alignment: .topLeading) {
+                    .overlay(alignment: .topTrailing) {
                         if diary.journal.outfit != 0 {
                             PicnicIcon(name: GrowthArt.charms[diary.journal.outfit], size: 24)
                                 .padding(3).background(NumiColor.surfaceCard, in: Circle())

@@ -27,16 +27,18 @@ public struct GrowthInput: Sendable {
     let budget: BudgetSetting?
     let subscriptions: [Subscription]
     let plans: [InstallmentPlan]
+    let categories: [NumiCore.Category]
     let periods: [InstallmentPeriod]
 
     public init(ledger: Ledger, rows: [NumiCore.Transaction], rates: ExchangeRateHistory,
                 budgets: [BudgetSetting], subscriptions: [Subscription], plans: [InstallmentPlan],
-                periods: [InstallmentPeriod]) {
+                periods: [InstallmentPeriod], categories: [NumiCore.Category] = []) {
+        self.categories = categories
         self.ledger = ledger
         self.rows = rows
         self.rates = rates
         budget = budgets.first { $0.ledgerID == ledger.id && $0.period == .month && $0.isEnabled
-            && $0.categoryID == nil && $0.accountID == nil }
+            && $0.isGeneral }
         self.subscriptions = subscriptions
         self.plans = plans
         self.periods = periods
@@ -44,7 +46,7 @@ public struct GrowthInput: Sendable {
 
     func facts(now: Date, wishes: [Wish]) -> GrowthFacts {
         GrowthFacts(ledger: ledger, transactions: rows, wishes: wishes, history: rates, budget: budget,
-                    subscriptions: subscriptions, plans: plans, periods: periods, now: now, calendar: .current)
+                    subscriptions: subscriptions, plans: plans, periods: periods, categories: categories, now: now, calendar: .current)
     }
 }
 

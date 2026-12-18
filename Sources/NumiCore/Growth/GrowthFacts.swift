@@ -11,18 +11,26 @@ public struct GrowthFacts: Sendable {
     public internal(set) var entries = Set<Date>()
     public internal(set) var expenses = Set<Int>()
     public internal(set) var wishes: [Wish] = []
+    let now: Date
+    let weekStart: Date
+    var companion = CompanionFacts()
     var dates: [Metric: [Date]] = [:]
 
     public init(ledger: Ledger, transactions: [Transaction], wishes: [Wish] = [],
                 history: ExchangeRateHistory = .init(), budget: BudgetSetting? = nil,
                 subscriptions: [Subscription] = [], plans: [InstallmentPlan] = [],
-                periods: [InstallmentPeriod] = [], now: Date, calendar source: Calendar) {
+                periods: [InstallmentPeriod] = [], categories: [Category] = [],
+                now: Date, calendar source: Calendar) {
         ledgerID = ledger.id
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = source.timeZone
         calendar.firstWeekday = source.firstWeekday
         self.calendar = calendar
         today = calendar.startOfDay(for: now)
+        self.now = now
+        weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today
+        let travel = Set(categories.filter { $0.builtInKey == "category.default.expense.travel" }.map(\.id))
+        let breakfast = Set(categories.filter { CompanionFacts.isBreakfast($0.name) }.map(\.id))
         todayKey = GrowthDay.key(now, calendar: calendar)
         let subscriptions = Set(subscriptions.filter { $0.ledgerID == ledger.id }.map(\.id))
         var months: [Int: [Transaction]] = [:]
@@ -36,7 +44,19 @@ public struct GrowthFacts: Sendable {
             entries.insert(day)
             dates[.entries, default: []].append(day)
             let key = GrowthDay.key(day, calendar: calendar)
-            if row.type == .expense && row.loanID == nil { expenses.insert(key) }
+            if day >= weekStart, row.tags?.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) == true {
+                companion.tagged = true
+            }
+            if row.type == .expense && row.loanID == nil {
+                expenses.insert(key)
+                if let id = row.categoryID, travel.contains(id) {
+                    companion.firstTravel = min(day, companion.firstTravel ?? day)
+                }
+                if day >= weekStart, row.categoryID.map(breakfast.contains) == true
+                    || CompanionFacts.hasBreakfastPrefix(row.note) || row.tags?.contains(where: CompanionFacts.isBreakfast) == true {
+                    companion.breakfasts.insert(key)
+                }
+            }
             if row.isRefundReceipt { dates[.refund, default: []].append(day) }
             if let match = row.matchedPlan, subscriptions.contains(match) {
                 dates[.subscription, default: []].append(day)
@@ -69,6 +89,13 @@ public struct GrowthFacts: Sendable {
                     cycles[start, default: []].append(row)
                 }
             }
+            if let window = try? budget.cycle.window(for: .month, at: now, calendar: calendar) {
+                let previous = window.previous.flatMap { cycles[$0.start] } ?? []
+                let current = cycles[window.current.start] ?? []
+                companion.overBudget = (try? BudgetOutlook(period: .month, amount: budget.amount,
+                    records: previous + current, setting: budget, rates: history, today: now,
+                    calendar: calendar).status.isOverBudget) == true
+            }
             for first in cycles.keys.sorted() {
                 guard let window = try? budget.cycle.window(for: .month, at: first, calendar: calendar),
                       window.current.end <= now, let records = cycles[first] else { continue }
@@ -92,9 +119,11 @@ public struct GrowthFacts: Sendable {
         self.wishes = wishes.filter { $0.ledgerID == ledger.id && $0.valid && $0.amount.currencyCode == ledger.currencyCode }
         for wish in self.wishes {
             for entry in wish.entries where entry.date <= now && entry.change.minorUnits > 0 {
+                if entry.date >= today { companion.saved = true }
                 dates[.deposit, default: []].append(entry.date)
             }
             if wish.saved == wish.amount, let date = wish.entries.last?.date, date <= now {
+                if date >= today { companion.wish = true }
                 dates[.wish, default: []].append(date)
             }
         }
