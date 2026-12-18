@@ -30,6 +30,12 @@ public struct LedgerDraft: Identifiable {
 public struct LedgerManagementView: View {
     @ObservedObject private var themeController = NumiThemeController.shared
     @ObservedObject private var membership = MembershipController.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sorting = false
+    @State private var archiveTarget: Ledger?
+    @State private var confirmArchive = false
+    @State private var saveFailed = false
     @State private var editingDraft: LedgerDraft?
     @State private var pendingDelete: Ledger?
     @State private var showDeleteConfirm = false
@@ -41,6 +47,8 @@ public struct LedgerManagementView: View {
     private let onCreate: (LedgerDraft) -> Void
     private let onUpdate: (Ledger, LedgerDraft) -> Void
     private let onDelete: (Ledger) -> Void
+    private let onReorder: ([UUID], [UUID]) throws -> Void
+    private let onArchive: (Ledger) throws -> Void
     private let onSelect: (Ledger) -> Void
 
     public init(
@@ -50,6 +58,8 @@ public struct LedgerManagementView: View {
         onCreate: @escaping (LedgerDraft) -> Void = { _ in },
         onUpdate: @escaping (Ledger, LedgerDraft) -> Void = { _, _ in },
         onDelete: @escaping (Ledger) -> Void = { _ in },
+        onReorder: @escaping ([UUID], [UUID]) throws -> Void,
+        onArchive: @escaping (Ledger) throws -> Void,
         onSelect: @escaping (Ledger) -> Void = { _ in }
     ) {
         self.ledgers = ledgers
@@ -58,40 +68,47 @@ public struct LedgerManagementView: View {
         self.onCreate = onCreate
         self.onUpdate = onUpdate
         self.onDelete = onDelete
+        self.onReorder = onReorder
+        self.onArchive = onArchive
         self.onSelect = onSelect
     }
 
     public var body: some View {
+        let active = ledgers.activeLedgers
+        let archived = ledgers.filter(\.isArchived).sorted { ($0.archivedAt ?? .distantPast) > ($1.archivedAt ?? .distantPast) }
         ScrollView {
-            VStack(alignment: .leading, spacing: NumiSpacing.s5) {
-                // 说明卡片
+            VStack(alignment: .leading, spacing: NumiSpacing.s4) {
                 VStack(alignment: .leading, spacing: NumiSpacing.s2) {
-                    Text(NumiLocalized.string("ledger.info"))
-                        .font(NumiFont.footnote)
-                        .foregroundStyle(NumiColor.textTertiary)
-                }
-                .padding(NumiSpacing.s5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .numiCard()
-
-                MembershipLimitNotice(request: creationRequest)
-
-                // 账本列表
-                VStack(alignment: .leading, spacing: NumiSpacing.s3) {
-                    Text(NumiLocalized.string("ledger.section"))
-                        .font(NumiFont.rounded(size: 18, weight: .semibold))
-                        .foregroundStyle(NumiColor.textSecondary)
-
-                    VStack(spacing: 0) {
-                        ForEach(sortedLedgers) { ledger in
-                            ledgerRow(ledger)
-                            if ledger.id != sortedLedgers.last?.id {
-                                NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
+                    HStack {
+                        Text(NumiLocalized.string("ledger.section")).numiSectionHeading()
+                        Spacer()
+                        if active.count > 1 {
+                            Button(NumiLocalized.string(sorting ? "common.done" : "ledger.sort")) {
+                                withAnimation(NumiMotion.feedback(reduce: reduceMotion)) { sorting.toggle() }
                             }
+                            .font(NumiFont.bodyStrong)
+                            .frame(minHeight: 44)
+                            .buttonStyle(NumiPressStyle())
+                            .accessibilityIdentifier("ledger.sort")
                         }
                     }
-                    .numiCard()
+                    ledgerCard(active)
                 }
+                if !archived.isEmpty {
+                    VStack(alignment: .leading, spacing: NumiSpacing.s3) {
+                        Text(NumiLocalized.string("ledger.archived")).numiSectionHeading()
+                        ledgerCard(archived)
+                    }
+                }
+                Text(NumiLocalized.string("ledger.info"))
+                    .font(NumiFont.footnote)
+                    .foregroundStyle(NumiColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                MembershipLimitNotice(request: creationRequest)
+            }
+            .animation(NumiMotion.feedback(reduce: reduceMotion), value: active.map(\.id))
+            .onChange(of: active.count) { _, count in
+                if count < 2 { sorting = false }
             }
             .padding(.horizontal, NumiSpacing.s5)
             .padding(.top, NumiSpacing.s4)
@@ -103,6 +120,14 @@ public struct LedgerManagementView: View {
         .modifier(LargeTitleNavigationChrome())
         .tint(NumiColor.accentDeep)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button { dismiss() } label: {
+                    NumiSymbol(systemName: "xmark", size: 20)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(NumiLocalized.string("common.close"))
+                .accessibilityIdentifier("ledger.close")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     startCreatingLedger()
@@ -118,11 +143,11 @@ public struct LedgerManagementView: View {
             LedgerFormSheet(
                 draft: draft,
                 creation: draft.isNew ? creationRequest : nil,
-                existingNames: sortedLedgers.map(\.name)
+                existingNames: ledgers.filter { $0.id != draft.id }.map(\.name)
             ) { saved in
                 if saved.isNew {
                     onCreate(saved)
-                } else if let ledger = sortedLedgers.first(where: { $0.id == saved.id }) {
+                } else if let ledger = active.first(where: { $0.id == saved.id }) {
                     onUpdate(ledger, saved)
                 }
                 editingDraft = nil
@@ -130,6 +155,20 @@ public struct LedgerManagementView: View {
             .presentationDetents([.medium])
         }
         .membershipPaywall(context: $membershipPaywallContext)
+        .numiPrompt(NumiLocalized.string("ledger.saveFailed"), isPresented: $saveFailed)
+        .numiPrompt(
+            NumiLocalized.string(restoring ? "ledger.restoreTitle" : "ledger.archiveTitle",
+                                 archiveTarget?.localizedDisplayName ?? ""),
+            isPresented: $confirmArchive,
+            message: NumiLocalized.string(restoring ? "ledger.restoreHint" : "ledger.archiveHint"),
+            confirm: NumiLocalized.string(restoring ? "ledger.restore" : "ledger.archive"),
+            icon: restoring ? "restore" : "sticker17", identifier: "ledger.confirmArchive",
+            onCancel: { archiveTarget = nil }
+        ) {
+            guard let target = archiveTarget else { return }
+            archiveTarget = nil
+            do { try onArchive(target) } catch { saveFailed = true }
+        }
         .numiPrompt(
             NumiLocalized.string("ledger.delete.confirm"), isPresented: $showDeleteConfirm,
             message: pendingDelete.map {
@@ -145,8 +184,46 @@ public struct LedgerManagementView: View {
         }
     }
 
-    private var sortedLedgers: [Ledger] {
-        ledgers.sortedForLocalizedDisplay()
+    private var restoring: Bool { archiveTarget?.isArchived == true }
+
+    private func requestArchiveChange(_ ledger: Ledger) {
+        archiveTarget = ledger
+        confirmArchive = true
+    }
+
+    private func ledgerCard(_ books: [Ledger]) -> some View {
+        let ids = books.map(\.id)
+        return VStack(spacing: 0) {
+            ForEach(Array(books.enumerated()), id: \.element.id) { index, book in
+                ledgerRow(book, index: index, ids: ids)
+                if index < books.count - 1 {
+                    NumiInsetDivider(leadingInset: 36 + NumiSpacing.s3)
+                }
+            }
+        }
+        .numiCard()
+    }
+
+    private func moveButton(_ ledger: Ledger, index: Int, ids: [UUID], up: Bool) -> some View {
+        let destination = index + (up ? -1 : 1)
+        let enabled = ids.indices.contains(index) && ids.indices.contains(destination)
+        return Button {
+            guard enabled else { return }
+            var updated = ids
+            updated.swapAt(index, destination)
+            do { try onReorder(updated, ids) } catch { saveFailed = true }
+        } label: {
+            NumiSymbol(systemName: "chevron.down", size: 18)
+                .rotationEffect(.degrees(up ? 180 : 0))
+                .foregroundStyle(NumiColor.accentDeep)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(NumiPressStyle())
+        .opacity(enabled ? 1 : 0.25)
+        .disabled(!enabled)
+        .accessibilityLabel(NumiLocalized.string(up ? "ledger.moveUp" : "ledger.moveDown", ledger.localizedDisplayName))
+        .accessibilityIdentifier(up ? "ledger.moveUp" : "ledger.moveDown")
     }
 
     private var creationRequest: MembershipFeatureRequest { .createLedger(currentCount: ledgers.count) }
@@ -161,69 +238,95 @@ public struct LedgerManagementView: View {
     }
 
     @ViewBuilder
-    private func ledgerRow(_ ledger: Ledger) -> some View {
+    private func ledgerRow(_ ledger: Ledger, index: Int, ids: [UUID]) -> some View {
         let isCurrent = ledger.id == currentLedgerID
         let count = transactionCounts[ledger.id] ?? 0
 
         HStack(spacing: NumiSpacing.s3) {
-            NumiLedgerIcon(current: isCurrent)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: NumiSpacing.s1) {
-                    Text(ledger.localizedDisplayName)
-                        .font(NumiFont.bodyStrong)
-                        .foregroundStyle(NumiColor.textPrimary)
-                    if isCurrent {
-                        Text(NumiLocalized.string("ledger.current"))
-                            .numiBadge()
-                    }
+            HStack(spacing: NumiSpacing.s3) {
+                if ledger.isArchived {
+                    NumiSymbol(systemName: "tray", size: 22)
+                        .numiIconTile(tint: NumiColor.textTertiary, fill: NumiColor.surfaceCardSubtle)
+                } else {
+                    NumiLedgerIcon(current: isCurrent)
                 }
-                Text("\(ledger.currencyCode) · \(NumiLocalized.string("insight.transaction.count", count))")
-                    .font(NumiFont.footnote)
-                    .foregroundStyle(NumiColor.textTertiary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: NumiSpacing.s1) {
+                        Text(ledger.localizedDisplayName)
+                            .font(NumiFont.bodyStrong)
+                            .foregroundStyle(NumiColor.textPrimary)
+                        if isCurrent {
+                            Text(NumiLocalized.string("ledger.current")).numiBadge()
+                        }
+                    }
+                    Text("\(ledger.currencyCode) · \(NumiLocalized.string("insight.transaction.count", count))")
+                        .font(NumiFont.footnote)
+                        .foregroundStyle(NumiColor.textTertiary)
+                }
+                Spacer(minLength: 0)
             }
-
-            Spacer()
-
-            Menu {
-                if !isCurrent {
-                    Button {
-                        onSelect(ledger)
-                    } label: {
-                        Label(NumiLocalized.string("ledger.switch"), picnicSymbol: "arrow.left.arrow.right")
-                    }
-                }
-                Button {
-                    editingDraft = .existing(ledger)
-                } label: {
-                    Label(NumiLocalized.string("common.edit"), picnicSymbol: "pencil")
-                }
-                if sortedLedgers.count > 1 {
-                    Button(role: .destructive) {
-                        pendingDelete = ledger
-                        showDeleteConfirm = true
-                    } label: {
-                        Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
-                    }
-                }
-            } label: {
-                NumiSymbol(systemName: "ellipsis.circle", size: 23)
-                    .foregroundStyle(NumiColor.textTertiary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if !isCurrent && !ledger.isArchived && !sorting { onSelect(ledger) }
             }
-            .accessibilityLabel(NumiLocalized.string("ledger.options"))
-            .accessibilityValue(ledger.localizedDisplayName)
-            .buttonStyle(NumiPressStyle())
+            if ledger.isArchived {
+                Button(NumiLocalized.string("ledger.restore")) { requestArchiveChange(ledger) }
+                    .font(NumiFont.bodyStrong)
+                    .frame(minHeight: 44)
+                    .buttonStyle(NumiPressStyle())
+                    .accessibilityIdentifier("ledger.restore")
+                    .accessibilityValue(ledger.localizedDisplayName)
+            } else if sorting {
+                HStack(spacing: 0) {
+                    moveButton(ledger, index: index, ids: ids, up: true)
+                    moveButton(ledger, index: index, ids: ids, up: false)
+                }
+            } else {
+                options(ledger, isCurrent: isCurrent, canDelete: ids.count > 1)
+            }
         }
         .padding(.horizontal, NumiSpacing.s4)
-        .padding(.vertical, NumiSpacing.s3)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        .padding(.vertical, NumiSpacing.s2)
+    }
+
+    private func options(_ ledger: Ledger, isCurrent: Bool, canDelete: Bool) -> some View {
+        Menu {
             if !isCurrent {
-                onSelect(ledger)
+                Button {
+                    onSelect(ledger)
+                } label: {
+                    Label(NumiLocalized.string("ledger.switch"), picnicSymbol: "arrow.left.arrow.right")
+                }
             }
+            Button {
+                editingDraft = .existing(ledger)
+            } label: {
+                Label(NumiLocalized.string("common.edit"), picnicSymbol: "pencil")
+            }
+            if !isCurrent {
+                Button {
+                    requestArchiveChange(ledger)
+                } label: {
+                    Label(NumiLocalized.string("ledger.archive"), picnicSymbol: "tray")
+                }
+            }
+            if canDelete {
+                Button(role: .destructive) {
+                    pendingDelete = ledger
+                    showDeleteConfirm = true
+                } label: {
+                    Label(NumiLocalized.string("common.delete"), picnicSymbol: "trash")
+                }
+            }
+        } label: {
+            NumiSymbol(systemName: "ellipsis.circle", size: 23)
+                .foregroundStyle(NumiColor.textTertiary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel(NumiLocalized.string("ledger.options"))
+        .accessibilityValue(ledger.localizedDisplayName)
+        .buttonStyle(NumiPressStyle())
     }
 }
 
@@ -249,12 +352,7 @@ private struct LedgerFormSheet: View {
     private var isValid: Bool {
         let trimmed = draft.name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return false }
-        // 新建时检查重名
-        if draft.isNew {
-            return !existingNames.contains(trimmed)
-        }
-        // 编辑时允许保留原名
-        return true
+        return !existingNames.contains(trimmed)
     }
 
     private var currencyDisplayName: String {

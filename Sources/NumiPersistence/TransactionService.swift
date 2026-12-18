@@ -25,7 +25,7 @@ public final class TransactionService {
     public var isAvailable: Bool { store != nil }
     public var categories: [NumiCore.Category] { store?.categories ?? [] }
     public var currentLedger: Ledger? {
-        guard !defaults.bool(forKey: "app.sync.icloudMigrationNeedsRelaunch"), let ledgers = store?.ledgers else { return nil }
+        guard !defaults.bool(forKey: "app.sync.icloudMigrationNeedsRelaunch"), let ledgers = store?.ledgers.activeLedgers else { return nil }
         guard let id = currentLedgerID() else { return ledgers.first }
         return ledgers.first { $0.id == id }
     }

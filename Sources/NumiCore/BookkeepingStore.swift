@@ -10,6 +10,10 @@ public struct Ledger: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     public var builtInKey: String?
     public var currencyCode: String
+    // Optional for snapshots written before ledger organization was introduced.
+    public var sortOrder: Int?
+    public var archivedAt: Date?
+    public var isArchived: Bool { archivedAt != nil }
 
     public init(id: UUID = UUID(), name: String, builtInKey: String? = nil, currencyCode: String) {
         self.id = id

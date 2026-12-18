@@ -94,6 +94,7 @@ struct RootShellView: View {
     @State private var ledgerSwitch: (target: PlanReminderID, ledger: Ledger)?
     @State private var confirmPlanSwitch = false
     @State private var planUnavailable = false
+    @State private var planArchived = false
     @State private var openTemplates = false
     @State private var isAddingRecord = false
     @State private var sharedReceipt: ReceiptCapture?
@@ -571,6 +572,10 @@ struct RootShellView: View {
             }
             .numiPrompt(NumiLocalized.string("plan.route.missing"), isPresented: $planUnavailable,
                         message: NumiLocalized.string("plan.route.unavailable"), icon: "sticker20")
+            .numiPrompt(NumiLocalized.string("ledger.archivedPlan"), isPresented: $planArchived,
+                        confirm: NumiLocalized.string("ledger.title"), icon: "sticker17") {
+                isManagingLedgers = true
+            }
             .numiPrompt(NumiLocalized.string("plan.route.switch"), isPresented: $confirmPlanSwitch,
                         message: NumiLocalized.string("plan.route.owner", ledgerSwitch?.ledger.localizedDisplayName ?? ""),
                         confirm: NumiLocalized.string("plan.route.view"), icon: "sticker20",
@@ -632,19 +637,27 @@ struct RootShellView: View {
                             try store.deleteLedger(id: ledger.id)
                             TransactionSearchView.clearSavedSearches(for: ledger.id)
                             // 如果删除的是当前账本，切换到默认账本
-                            if ledger.id == currentLedger?.id {
-                                currentLedgerIDString = store.ledgers.first?.id.uuidString ?? ""
+                            if ledger.id.uuidString == currentLedgerIDString {
+                                currentLedgerIDString = store.defaultLedger()?.id.uuidString ?? ""
                             }
                         } catch {
                             initializationError = error.localizedDescription
                         }
+                    },
+                    onReorder: { ids, expected in
+                        try store.reorderLedgers(ids, replacing: expected)
+                    },
+                    onArchive: { ledger in
+                        guard let current = currentLedger else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
+                        try store.setLedgerArchived(!ledger.isArchived, id: ledger.id, currentID: current.id)
                     },
                     onSelect: { ledger in
                         currentLedgerIDString = ledger.id.uuidString
                     }
                 )
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .numiPrompt(
             NumiLocalized.string("ai.record.privacy.title"),
@@ -726,7 +739,7 @@ struct RootShellView: View {
                 categories: categories,
                 accounts: accounts,
                 currentLedger: ledger,
-                ledgers: store.ledgers,
+                ledgers: store.ledgers.activeLedgers,
                 scrollRequest: homeScrollRequest,
                 onReuse: reuseTransaction,
                 onPreviousPeriod: moveHomePeriodBackward,
@@ -1564,11 +1577,11 @@ struct RootShellView: View {
     private var currentLedger: Ledger? {
         let ledgers = store.ledgers
         if let id = UUID(uuidString: currentLedgerIDString),
-           let match = ledgers.first(where: { $0.id == id }) {
+           let match = ledgers.first(where: { $0.id == id && !$0.isArchived }) {
             return match
         }
         // 回退到默认账本（第一个）
-        let fallback = ledgers.first
+        let fallback = ledgers.activeLedgers.first
         if let fallback {
             currentLedgerIDString = fallback.id.uuidString
         }
@@ -1669,7 +1682,7 @@ struct RootShellView: View {
             aiRecordDraft != nil || pendingAIRequest != nil || pendingAIInput != nil ||
             isAIQuickRecordFailurePresented || isAIQuickRecordConfigurationPresented ||
             membershipPaywallContext != nil || isTransactionSearchPresented || shareSheetPayload != nil ||
-            widgetRoute != nil || confirmPlanSwitch || planUnavailable || showingBackup { return true }
+            widgetRoute != nil || confirmPlanSwitch || planUnavailable || planArchived || showingBackup { return true }
         return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .contains { $0.keyWindow?.rootViewController?.presentedViewController != nil }
     }
@@ -1710,6 +1723,8 @@ struct RootShellView: View {
         let directory = PlanReminderDirectory(ledgers: store.ledgers, subscriptions: data.subscriptions,
                                               plans: data.plans, periods: data.periods)
         switch directory.destination(for: target, currentLedgerID: currentLedger?.id, confirmedLedgerID: confirmedLedgerID) {
+        case .archived:
+            planArchived = true
         case .unavailable:
             planUnavailable = true
         case .confirm(let ledger):

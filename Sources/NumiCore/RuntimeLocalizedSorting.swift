@@ -1,9 +1,16 @@
 import Foundation
 
 public extension Collection where Element == Ledger {
+    var activeLedgers: [Ledger] {
+        filter { !$0.isArchived }.sortedForLocalizedDisplay()
+    }
+
     func sortedForLocalizedDisplay() -> [Ledger] {
         sorted { lhs, rhs in
-            compareLocalizedDisplay(lhs.localizedDisplayName, rhs.localizedDisplayName, fallbackLeft: lhs.name, fallbackRight: rhs.name)
+            let left = lhs.sortOrder ?? .max, right = rhs.sortOrder ?? .max
+            if left != right { return left < right }
+            if lhs.name == rhs.name { return lhs.id.uuidString < rhs.id.uuidString }
+            return compareLocalizedDisplay(lhs.localizedDisplayName, rhs.localizedDisplayName, fallbackLeft: lhs.name, fallbackRight: rhs.name)
         }
     }
 }
@@ -55,5 +62,5 @@ private func compareLocalizedDisplay(
         locale: locale
     )
 
-    return fallback != .orderedDescending
+    return fallback == .orderedAscending
 }

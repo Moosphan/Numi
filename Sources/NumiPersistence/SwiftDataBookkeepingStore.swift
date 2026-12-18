@@ -8,6 +8,8 @@ final class LedgerEntity {
     var name: String
     var builtInKey: String?
     var currencyCode: String
+    var sortOrder: Int?
+    var archivedAt: Date?
 
     init(id: UUID, name: String, builtInKey: String? = nil, currencyCode: String) {
         self.id = id
@@ -391,8 +393,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
 
     /// 将旧数据中 ledgerID 不匹配任何已有账本的交易和预算迁移到默认账本
     private func migrateTransactionsToLedgerIfNeeded() throws {
-        let existingLedgerIDs = Set(fetchLedgerEntities().map(\.id))
-        guard let defaultLedgerID = existingLedgerIDs.first else { return }
+        let books = try context.fetch(FetchDescriptor<LedgerEntity>()).map(\.domainModel)
+        let existingLedgerIDs = Set(books.map(\.id))
+        guard let defaultLedgerID = books.activeLedgers.first?.id else { return }
 
         var needsSave = false
 
@@ -496,7 +499,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     private func validateRule(_ rule: RecurringRule) throws {
-        guard rule.valid, let ledger = ledgers.first(where: { $0.id == rule.ledgerID }),
+        guard rule.valid, let ledger = ledgers.first(where: { $0.id == rule.ledgerID && !$0.isArchived }),
               let account = accounts.first(where: { $0.id == rule.accountID && !$0.isHidden }),
               ledger.currencyCode == account.balance.currencyCode,
               rule.amount == nil || rule.amount?.currencyCode == ledger.currencyCode,
@@ -654,8 +657,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     private func owner(_ id: UUID?) -> Ledger? {
-        if let id { return ledgers.first { $0.id == id } }
-        return ledgers.count == 1 ? ledgers.first : nil
+        let books = ledgers
+        if let id { return books.first { $0.id == id && !$0.isArchived } }
+        // An archived book still counts when determining ownership of legacy plans.
+        return books.count == 1 ? books.activeLedgers.first : nil
     }
 
     public func recordNextSubscriptionBilling(
@@ -909,7 +914,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     @discardableResult
     public func recordLoan(_ action: LoanAction, ledger: UUID, account: UUID, amount: Money,
                            now: Date = Date(), calendar: Calendar = .current) throws -> Transaction {
-        guard fetchLedgerEntity(id: ledger) != nil, let source = fetchAccountEntity(id: account),
+        guard let book = fetchLedgerEntity(id: ledger), book.archivedAt == nil,
+              let source = fetchAccountEntity(id: account),
               !source.isHidden, source.currencyCode == amount.currencyCode, amount.minorUnits > 0
         else { throw SwiftDataBookkeepingStoreError.invalidCollection }
         var row: Transaction
@@ -1171,8 +1177,44 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         return entity.domainModel
     }
 
+    /// Reorder active books only. Preserve the archived slots for later restoration.
+    public func reorderLedgers(_ ids: [UUID], replacing expected: [UUID]) throws {
+        let rows = try context.fetch(FetchDescriptor<LedgerEntity>())
+        let ordered = rows.map(\.domainModel).sortedForLocalizedDisplay()
+        guard ordered.filter({ !$0.isArchived }).map(\.id) == expected,
+              ids.count == expected.count, Set(ids) == Set(expected) else {
+            throw SwiftDataBookkeepingStoreError.ledgerNotFound
+        }
+        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        var remaining = ids.makeIterator()
+        for (index, book) in ordered.enumerated() {
+            let id = book.isArchived ? book.id : remaining.next()
+            if let id { byID[id]?.sortOrder = index }
+        }
+        try saveLedgerOrganization()
+    }
+
+    public func setLedgerArchived(_ archived: Bool, id: UUID, currentID: UUID) throws {
+        let rows = try context.fetch(FetchDescriptor<LedgerEntity>())
+        guard let row = rows.first(where: { $0.id == id }),
+              rows.contains(where: { $0.id == currentID && $0.archivedAt == nil }),
+              id != currentID, row.domainModel.isArchived != archived else {
+            throw SwiftDataBookkeepingStoreError.ledgerNotFound
+        }
+        row.archivedAt = archived ? Date() : nil
+        try saveLedgerOrganization()
+    }
+
+    private func saveLedgerOrganization() throws {
+        do { try save() } catch { context.rollback(); throw error }
+        changeRevision += 1
+    }
+
     public func deleteLedger(id: UUID) throws {
         guard let entity = fetchLedgerEntity(id: id) else { return }
+        guard entity.archivedAt == nil, ledgers.contains(where: { !$0.isArchived && $0.id != id }) else {
+            throw SwiftDataBookkeepingStoreError.ledgerNotFound
+        }
         for rule in try context.fetch(FetchDescriptor<RecurringEntity>()) where rule.rule?.ledgerID == id {
             context.delete(rule)
         }
@@ -1273,7 +1315,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     public func defaultLedger() -> Ledger? {
-        ledgers.first
+        ledgers.activeLedgers.first
     }
 
     public func proofPages(for expected: Transaction) throws -> [Data] {
@@ -1340,6 +1382,8 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         // 导入账本
         for ledger in snapshot.ledgers {
             let entity = LedgerEntity(id: ledger.id, name: ledger.name, builtInKey: ledger.builtInKey, currencyCode: ledger.currencyCode)
+            entity.sortOrder = ledger.sortOrder
+            entity.archivedAt = ledger.archivedAt
             context.insert(entity)
         }
 
@@ -1529,6 +1573,9 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
         purchaseID: UUID? = nil,
         beforeSave: ((UUID) -> Void)? = nil
     ) throws -> Transaction {
+        guard let ledger = fetchLedgerEntity(id: ledgerID), ledger.archivedAt == nil else {
+            throw SwiftDataBookkeepingStoreError.ledgerNotFound
+        }
         try validateTransactionAccounts(
             type: type,
             amount: amount,
@@ -1578,7 +1625,7 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     @discardableResult
     public func createSplit(_ split: SplitExpense) throws -> Transaction {
         guard let first = split.rows.first, let group = first.splitID,
-              let ledger = fetchLedgerEntity(id: first.ledgerID), ledger.currencyCode == split.total.currencyCode else {
+              let ledger = fetchLedgerEntity(id: first.ledgerID), ledger.archivedAt == nil, ledger.currencyCode == split.total.currencyCode else {
             throw SwiftDataBookkeepingStoreError.invalidCollection
         }
         let query = FetchDescriptor<TransactionEntity>(predicate: #Predicate { $0.splitID == group })
@@ -1656,6 +1703,10 @@ public final class SwiftDataBookkeepingStore: ObservableObject {
     }
 
     private func writeStatement(_ batch: StatementBatch) throws {
+        let writable = Set(try context.fetch(FetchDescriptor<LedgerEntity>()).filter { $0.archivedAt == nil }.map(\.id))
+        guard batch.transactions.allSatisfy({ writable.contains($0.ledgerID) }),
+              batch.resolutions.allSatisfy({ writable.contains($0.existing.ledgerID) && writable.contains($0.incoming.ledgerID) })
+        else { throw SwiftDataBookkeepingStoreError.ledgerNotFound }
         let prior = try context.fetch(FetchDescriptor<TransactionEntity>())
         var ids = Set(prior.map(\.id))
         for tx in prior {
@@ -2440,7 +2491,10 @@ private extension Transaction {
 
 private extension LedgerEntity {
     var domainModel: Ledger {
-        Ledger(id: id, name: name, builtInKey: builtInKey, currencyCode: currencyCode)
+        var ledger = Ledger(id: id, name: name, builtInKey: builtInKey, currencyCode: currencyCode)
+        ledger.sortOrder = sortOrder
+        ledger.archivedAt = archivedAt
+        return ledger
     }
 }
 

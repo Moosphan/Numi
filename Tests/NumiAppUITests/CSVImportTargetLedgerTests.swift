@@ -25,4 +25,12 @@ final class CSVImportTargetLedgerTests: XCTestCase {
 
         XCTAssertEqual(resolved, fallbackLedger)
     }
+
+    func testAnArchivedTargetDoesNotSilentlyRedirectToAnotherLedger() {
+        let home = Ledger(name: "Home", currencyCode: "CNY")
+        var trip = Ledger(name: "Trip", currencyCode: "CNY")
+        trip.archivedAt = Date()
+        XCTAssertNil(CSVImportTargetLedger.resolve(currentLedgerID: trip.id, from: [trip, home]))
+        XCTAssertEqual(CSVImportTargetLedger.resolve(currentLedgerID: nil, from: [trip, home]), home)
+    }
 }

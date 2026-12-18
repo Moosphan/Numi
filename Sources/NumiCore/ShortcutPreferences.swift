@@ -30,7 +30,7 @@ public extension QuickTemplate {
         }
 
         public func canUse(_ template: QuickTemplate, in ledger: Ledger) -> Bool {
-            template.record.ledgerID == ledger.id && template.record.amount.currencyCode == ledger.currencyCode &&
+            !ledger.isArchived && template.record.ledgerID == ledger.id && template.record.amount.currencyCode == ledger.currencyCode &&
                 !template.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && canReuse(template.record)
         }
 

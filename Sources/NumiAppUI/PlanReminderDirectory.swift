@@ -5,6 +5,7 @@ import NumiCore
 public struct PlanReminderDirectory: Equatable {
     public enum Destination: Equatable {
         case unavailable
+        case archived
         case confirm(Ledger)
         case open(UUID)
     }
@@ -57,6 +58,7 @@ public struct PlanReminderDirectory: Equatable {
     /// A confirmed destination must still belong to the same ledger when the prompt closes.
     public func destination(for id: PlanReminderID, currentLedgerID: UUID?, confirmedLedgerID: UUID? = nil) -> Destination {
         guard let entry = entries[id], entry.active, let ledger = entry.ledger else { return .unavailable }
+        if ledger.isArchived { return .archived }
         if let confirmedLedgerID, confirmedLedgerID != ledger.id { return .unavailable }
         if ledger.id != currentLedgerID && confirmedLedgerID == nil { return .confirm(ledger) }
         return .open(ledger.id)

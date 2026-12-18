@@ -104,4 +104,14 @@ final class PlanReminderDirectoryTests: XCTestCase {
         XCTAssertEqual(catalog().destination(for: target, currentLedgerID: work.id), .unavailable)
         XCTAssertEqual(catalog().destination(for: .installment(periods[0].id), currentLedgerID: work.id), .unavailable)
     }
+
+    func testArchivedReminderNeverSwitchesOrReassignsItsLedger() {
+        var archived = work
+        archived.archivedAt = Date()
+        let books = [home, archived]
+        let target = PlanReminderID.subscription(id)
+        let route = directory(books, [subscription(owner: work.id)])
+        XCTAssertEqual(route.destination(for: target, currentLedgerID: home.id, confirmedLedgerID: work.id), .archived)
+        XCTAssertEqual(directory(books, [subscription()]).destination(for: target, currentLedgerID: home.id), .unavailable)
+    }
 }

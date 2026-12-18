@@ -109,4 +109,16 @@ final class TemplateRecordingTests: XCTestCase {
         })
         XCTAssertEqual(f.store.visibleTransactions.count, 1)
     }
+
+    @MainActor func testArchiveDuringConfirmationInvalidatesTemplateUntilRestored() async throws {
+        let f = try Fixture()
+        let id = f.template.record.ledgerID
+        try await f.run(confirm: { _ in
+            try f.store.setLedgerArchived(true, id: id, currentID: f.selection)
+        })
+        XCTAssertTrue(f.store.visibleTransactions.isEmpty)
+        XCTAssertTrue(f.service.templateChoices(locked: false).isEmpty)
+        try f.store.setLedgerArchived(false, id: id, currentID: f.selection)
+        XCTAssertEqual(f.service.templateChoices(locked: false).first?.id, f.template.id)
+    }
 }

@@ -62,6 +62,94 @@ final class NumiUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 5))
     }
 
+    func testLedgerOrderArchiveAndRestore() {
+        let app = reminderApp()
+        func manage() {
+            openMembershipSettings(in: app)
+            openDataManagement(in: app)
+            app.buttons["settings.ledgers"].tap()
+            XCTAssertTrue(app.staticTexts["Travel"].waitForExistence(timeout: 6))
+        }
+        manage()
+        let sort = app.buttons["ledger.sort"]
+        let title = app.staticTexts["Travel"]
+        sort.tap()
+        let up = app.buttons.matching(identifier: "ledger.moveUp")
+        let down = app.buttons.matching(identifier: "ledger.moveDown")
+        XCTAssertTrue(up.firstMatch.waitForExistence(timeout: 4))
+        let first = title.frame.midY < down.firstMatch.frame.maxY
+        let move = first ? down.firstMatch : up.element(boundBy: 1)
+        XCTAssertTrue(move.isEnabled)
+        move.tap()
+        let reordered = NSPredicate { _, _ in
+            (title.frame.midY < down.firstMatch.frame.maxY) != first
+        }
+        wait(for: [XCTNSPredicateExpectation(predicate: reordered, object: title)], timeout: 5)
+        saveScreenshot(named: "ledger-order")
+        sort.tap()
+        let options = app.buttons.matching(NSPredicate(format: "value == 'Travel'")).firstMatch
+        let confirm = app.buttons["ledger.confirmArchive"]
+        func archive() {
+            XCTAssertTrue(options.waitForExistence(timeout: 5))
+            options.tap()
+            app.buttons["归档"].tap()
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        }
+        archive()
+        app.buttons["prompt.dismiss"].tap()
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+        archive()
+        saveScreenshot(named: "ledger-prompt")
+        confirm.tap()
+        let restore = app.buttons["ledger.restore"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        XCTAssertFalse(sort.exists)
+        saveScreenshot(named: "ledger-archive")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["button.ledgerSwitcher"].exists)
+        manage()
+        restore.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        let switcher = app.buttons["button.ledgerSwitcher"]
+        XCTAssertTrue(switcher.waitForExistence(timeout: 8))
+        switcher.tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ledger.option.'"))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.firstMatch.label.contains("Travel"), !first)
+        saveScreenshot(named: "ledger-home")
+    }
+
+    func testArchivedLedgerReminderEnglishDark() {
+        let app = reminderApp(english: true)
+        openMembershipSettings(in: app)
+        openDataManagement(in: app)
+        app.buttons["settings.ledgers"].tap()
+        let options = app.buttons.matching(NSPredicate(format: "value == 'Travel'")).firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        app.buttons["Archive"].tap()
+        let confirm = app.buttons["ledger.confirmArchive"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["ledger.restore"].waitForExistence(timeout: 5))
+        app.terminate()
+        let reminder = reminderApp(3, english: true)
+        let manageArchived = reminder.buttons["prompt.confirm"]
+        XCTAssertTrue(manageArchived.waitForExistence(timeout: 8))
+        XCTAssertFalse(reminder.buttons["reminder.confirmLedger"].exists)
+        manageArchived.tap()
+        XCTAssertTrue(reminder.buttons["ledger.restore"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "ledger-dark")
+        reminder.buttons["ledger.close"].tap()
+        XCTAssertTrue(reminder.scrollViews["scroll.transactionsHome"].waitForExistence(timeout: 6))
+    }
+
     @MainActor
     func testLocalStoreKitLedgerDraftSurvivesExpiry() async throws {
         let session = try localStoreKitSession()

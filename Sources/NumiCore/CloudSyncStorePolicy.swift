@@ -63,7 +63,9 @@ public enum CloudSyncSharedPreference {
 
 public enum CurrentLedgerSelectionPolicy {
     public static func resolve(currentLedgerID: UUID?, from ledgers: [Ledger]) -> Ledger? {
-        guard let currentLedgerID else { return ledgers.first }
-        return ledgers.first(where: { $0.id == currentLedgerID }) ?? ledgers.first
+        if let currentLedgerID, let match = ledgers.first(where: { $0.id == currentLedgerID && !$0.isArchived }) {
+            return match
+        }
+        return ledgers.activeLedgers.first
     }
 }

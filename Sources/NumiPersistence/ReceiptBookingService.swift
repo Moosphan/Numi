@@ -33,7 +33,7 @@ public final class ReceiptBookingService {
 
     public func session() throws -> Session {
         guard !locked() else { throw Failure.locked }
-        guard let id = selection(), let ledger = store.ledgers.first(where: { $0.id == id }) else { throw Failure.changed }
+        guard let id = selection(), let ledger = store.ledgers.first(where: { $0.id == id && !$0.isArchived }) else { throw Failure.changed }
         let mode = defaults.string(forKey: ReceiptSaveMode.key(id)).flatMap(ReceiptSaveMode.init) ?? .confirm
         return Session(ledger: ledger, mode: mode)
     }

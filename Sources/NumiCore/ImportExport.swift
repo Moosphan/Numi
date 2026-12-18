@@ -31,6 +31,9 @@ extension BookkeepingSnapshot {
             }
         }
         try checkIDs(ledgers)
+        guard ledgers.isEmpty || ledgers.contains(where: { !$0.isArchived }) else {
+            throw SnapshotImportValidationError.invalidBackupPreferences
+        }
         try checkIDs(accounts)
         guard accounts.allSatisfy({ $0.creditTerms?.valid(for: $0) != false }) else {
             throw SnapshotImportValidationError.invalidBackupPreferences
