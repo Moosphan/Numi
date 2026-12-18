@@ -11,6 +11,7 @@ public enum NumiColor {
     static let pupInk = hexColor("#613B2B")
     static let pupCream = hexColor("#FFF6E6")
     static let pupBlush = hexColor("#FFA18A")
+    static let pupBlue = hexColor("#87B3D9")
     static var switchRest: Color { mix(base: surfaceCard, overlay: textPrimary, amount: isDark ? 0.16 : 0.12) }
 
     public static var modalScrim: Color { Color.black.opacity(isDark ? 0.32 : 0.16) }

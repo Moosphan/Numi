@@ -2116,6 +2116,26 @@ final class NumiUITests: XCTestCase {
         app.buttons["growth.back"].tap()
         waitForGrowthButton(app.buttons["growth.decorate"])
         saveScreenshot(named: "companion-season")
+        let room = app.buttons["growth.room"]
+        let message = app.staticTexts["growth.room.message"]
+        let lamp = app.buttons["growth.room.lamp"]
+        let initialLight = lamp.isSelected
+        let greeting = message.label
+        room.tap()
+        XCTAssertTrue(message.label.contains("听见啦"))
+        room.tap()
+        XCTAssertTrue(message.label.contains("听见啦"))
+        app.buttons["growth.room.chime"].tap()
+        XCTAssertTrue(message.label.contains("风也来串门"))
+        app.buttons["growth.room.plant"].tap()
+        XCTAssertTrue(message.label.contains("小花"))
+        lamp.tap()
+        XCTAssertNotEqual(lamp.isSelected, initialLight)
+        saveScreenshot(named: "companion-light")
+        lamp.tap()
+        XCTAssertEqual(lamp.isSelected, initialLight)
+        let returned = NSPredicate(format: "label == %@", greeting)
+        wait(for: [XCTNSPredicateExpectation(predicate: returned, object: message)], timeout: 6)
     }
 
     func testGrowthRoomDecorationsAndPostcards() {

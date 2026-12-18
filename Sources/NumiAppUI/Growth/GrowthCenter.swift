@@ -119,7 +119,7 @@ struct GrowthCenter: View {
                         case .collection: CollectionShelf(diary: diary, model: model)
                         }
                     }.padding(16).padding(.bottom, 24)
-                }.id(page).transition(reduce ? .identity : .opacity.combined(with: .move(edge: .trailing)))
+                }.coordinateSpace(name: "growth.viewport").id(page).transition(reduce ? .identity : .opacity.combined(with: .move(edge: .trailing)))
                     .accessibilityIdentifier("growth.scroll")
             } else { Text(NumiLocalized.string("nm.unavailable")) }
         }.background(NumiColor.surfacePage).foregroundStyle(NumiColor.textPrimary)
@@ -168,7 +168,7 @@ struct GrowthCenter: View {
     }
 
     @MainActor @ViewBuilder private func overview(_ diary: GrowthDiary) -> some View {
-        if enabled { GrowthRoom(diary: diary) { page = .collection } }
+        if enabled { GrowthRoom(diary: diary, covered: detail != nil) { page = .collection } }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(NumiLocalized.string("stage." + String(diary.stage))).font(NumiFont.bodyStrong)

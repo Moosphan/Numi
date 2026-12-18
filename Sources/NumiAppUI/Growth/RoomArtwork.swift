@@ -30,21 +30,17 @@ extension GrowthMood {
 
 struct GrowthPortrait: View {
     let mood: GrowthMood
-    var playing = false
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        let scene = playing ? (mood.scene.rawValue + 1) % 4 : mood.scene.rawValue
+        let scene = mood.scene.rawValue
         PicnicArt.image("scene\(scene)").resizable().scaledToFit()
             .overlay(alignment: .topLeading) {
                 Group {
-                    if let mark = playing ? "goldHeart" : mood.mark { PicnicIcon(name: mark, size: 25) }
+                    if let mark = mood.mark { PicnicIcon(name: mark, size: 25) }
                     else { PantrySticker.toast.frame(width: 25, height: 25) }
-                }.rotationEffect(.degrees(playing ? 9 : -12))
+                }.rotationEffect(.degrees(-12))
             }
-            .rotationEffect(.degrees(playing && !reduce ? -5 : 0))
-            .offset(y: playing && !reduce ? -6 : 0)
-            .animation(NumiMotion.feedback(reduce: reduce), value: playing)
             .animation(NumiMotion.feedback(reduce: reduce), value: mood)
             .accessibilityHidden(true)
     }
