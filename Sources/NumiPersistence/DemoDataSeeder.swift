@@ -4,6 +4,7 @@ import NumiCore
 public enum DemoDataProfile: String, CaseIterable, Sendable {
     #if DEBUG
     case financialReview = "financial_review"
+    case ledgerOverview = "ledger_overview"
     #endif
     case empty
     case foreignExpense = "foreign_expense"
@@ -27,6 +28,30 @@ public enum DemoDataSeeder {
 
         switch profile {
         #if DEBUG
+        case .ledgerOverview:
+            guard store.visibleTransactions.isEmpty, let home = store.defaultLedger() else { return }
+            let bank = try account(type: .debitCard, in: store)
+            let cash = try account(type: .cash, in: store)
+            let food = try category(icon: "acai-bowl", in: store)
+            let salary = try category(icon: "cash", in: store)
+            _ = try store.createAccount(name: "Savings", type: .debitCard, balance: Money(minorUnits: 350000, currencyCode: "CNY"))
+            let travel = try store.createLedger(name: "Travel", currencyCode: "CNY")
+            let old = try store.createLedger(name: "Studio", currencyCode: "USD")
+            let card = try store.createAccount(name: "Card", type: .debitCard, balance: .zero(currencyCode: "USD"),
+                                               isIncludedInAssets: false)
+            try store.createTransaction(type: .income, amount: Money(minorUnits: 800000, currencyCode: "CNY"),
+                categoryID: salary.id, accountID: bank.id, ledgerID: home.id, note: "Pay")
+            try store.createTransaction(type: .expense, amount: Money(minorUnits: 12650, currencyCode: "CNY"),
+                categoryID: food.id, accountID: bank.id, ledgerID: home.id, note: "Lunch")
+            try store.createTransaction(type: .expense, amount: Money(minorUnits: 48000, currencyCode: "CNY"),
+                categoryID: food.id, accountID: cash.id, ledgerID: travel.id, note: "Dinner")
+            try store.createTransaction(type: .transfer, amount: Money(minorUnits: 10000, currencyCode: "CNY"),
+                categoryID: nil, accountID: bank.id, targetAccountID: cash.id, ledgerID: travel.id, note: "ATM")
+            try store.createTransaction(type: .expense, amount: Money(minorUnits: 1200, currencyCode: "USD"),
+                categoryID: food.id, accountID: card.id, ledgerID: old.id, note: "Coffee")
+            try store.reorderLedgers([home.id, travel.id, old.id], replacing: store.ledgers.activeLedgers.map(\.id))
+            try store.setLedgerArchived(true, id: old.id, currentID: home.id)
+            UserDefaults.standard.set(home.id.uuidString, forKey: "app.currentLedgerID")
         case .financialReview:
             guard store.visibleTransactions.isEmpty, let ledger = store.defaultLedger() else { return }
             let bank = try account(type: .debitCard, in: store)

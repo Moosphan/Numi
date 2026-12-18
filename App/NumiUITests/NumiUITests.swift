@@ -2149,6 +2149,73 @@ final class NumiUITests: XCTestCase {
         XCTAssertFalse(app.buttons["year.share"].exists)
     }
 
+    private func openLedgerOverview(language: String = "zh-Hans", hidden: Bool = false) -> XCUIApplication {
+        let app = launchApp(seedProfile: "ledger_overview", languageCode: language, mode: language == "en" ? "dark" : "light",
+                            arguments: ["-app.privacy.hideAmounts", hidden ? "YES" : "NO"])
+        app.buttons["tab.insights"].tap()
+        let link = app.buttons["overview.open"]
+        XCTAssertTrue(link.waitForExistence(timeout: 8))
+        link.tap()
+        return app
+    }
+
+    func testLedgerOverviewSelectionAndCurrency() {
+        let app = openLedgerOverview()
+        let balance = app.staticTexts["overview.balance"]
+        let assets = app.staticTexts["overview.assets"]
+        XCTAssertTrue(balance.waitForExistence(timeout: 8))
+        XCTAssertTrue(balance.label.contains("7,393.50"), balance.label)
+        let initial = balance.label
+        let shared = assets.label
+        XCTAssertTrue(shared.contains("10,893.50"), shared)
+        saveScreenshot(named: "books-default")
+        let toggle = app.buttons.matching(identifier: "overview.select")
+        toggle.element(boundBy: 1).tap()
+        XCTAssertTrue(balance.label.contains("7,873.50"), balance.label)
+        XCTAssertEqual(assets.label, shared)
+        XCTAssertFalse(toggle.firstMatch.isEnabled)
+        app.buttons["overview.reset"].tap()
+        XCTAssertEqual(balance.label, initial)
+        toggle.element(boundBy: 2).tap()
+        XCTAssertTrue(app.staticTexts["overview.unavailable"].waitForExistence(timeout: 5))
+        XCTAssertEqual(balance.label, "—")
+        app.buttons.matching(identifier: "overview.book").element(boundBy: 2).tap()
+        XCTAssertTrue(app.scrollViews["overview.records"].waitForExistence(timeout: 5))
+        saveScreenshot(named: "books-missing")
+        app.buttons["overview.currency"].tap()
+        app.buttons["USD"].tap()
+        let usd = NSPredicate(format: "label CONTAINS '12.00'")
+        wait(for: [XCTNSPredicateExpectation(predicate: usd, object: balance)], timeout: 6)
+        app.buttons["overview.back"].tap()
+        toggle.firstMatch.tap()
+        toggle.element(boundBy: 1).tap()
+        wait(for: [XCTNSPredicateExpectation(predicate: usd, object: balance)], timeout: 6)
+        XCTAssertFalse(app.staticTexts["overview.unavailable"].exists)
+        saveScreenshot(named: "books-usd")
+        app.buttons["overview.close"].tap()
+        XCTAssertTrue(app.buttons["overview.open"].waitForExistence(timeout: 6))
+        app.buttons["tab.transactions"].tap()
+        XCTAssertTrue(app.staticTexts["summary.home.expense.value"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["summary.home.expense.value"].label.contains("126.50"))
+    }
+
+    func testLedgerOverviewDarkAndPrivate() {
+        let app = openLedgerOverview(language: "en")
+        XCTAssertTrue(app.staticTexts["overview.balance"].waitForExistence(timeout: 8))
+        saveScreenshot(named: "books-dark")
+        app.buttons.matching(identifier: "overview.book").firstMatch.tap()
+        XCTAssertTrue(app.scrollViews["overview.records"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["overview.income"].label.contains("8,000.00"))
+        saveScreenshot(named: "books-entries")
+        app.terminate()
+        uiTestStoreID = UUID().uuidString
+        let hidden = openLedgerOverview(hidden: true)
+        XCTAssertTrue(hidden.staticTexts["overview.private"].waitForExistence(timeout: 6))
+        XCTAssertFalse(hidden.staticTexts["overview.balance"].exists)
+        XCTAssertFalse(hidden.buttons.matching(identifier: "overview.book").firstMatch.exists)
+        XCTAssertFalse(hidden.staticTexts["overview.assets"].exists)
+    }
+
     private func openReview(language: String = "zh-Hans", hidden: Bool = false, seed: String = "financial_review") -> XCUIApplication {
         let app = launchApp(seedProfile: seed, languageCode: language, mode: language == "en" ? "dark" : "light",
                             arguments: ["-app.privacy.hideAmounts", hidden ? "YES" : "NO"])

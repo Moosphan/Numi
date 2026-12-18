@@ -52,6 +52,8 @@ public struct InsightsView: View {
     @Environment(\.privacyAmountDisplayPolicy) private var privacyAmountDisplayPolicy
     @ObservedObject private var membership = MembershipController.shared
     @ObservedObject private var themeController = NumiThemeController.shared
+    @State private var showOverview = false
+    private let overview: LedgerOverview.Input?
     @State private var showReview = false
     private let loadReview: (() async throws -> FinancialReview)?
     private let loadYearbook: (() async throws -> YearbookInput)?
@@ -110,6 +112,7 @@ public struct InsightsView: View {
     public init(
         summary: TransactionSummary,
         receipt: MonthlyReceipt? = nil, openPlans: @escaping () -> Void = {},
+        overview: LedgerOverview.Input? = nil,
         loadReview: (() async throws -> FinancialReview)? = nil,
         loadYearbook: (() async throws -> YearbookInput)? = nil,
         previousPeriodSummary: TransactionSummary? = nil,
@@ -135,6 +138,7 @@ public struct InsightsView: View {
         onApplyAccountFilter: @escaping (UUID?) -> Void = { _ in },
         onSelectCategory: @escaping (InsightsDistributionRow, String) -> Void = { _, _ in }
     ) {
+        self.overview = overview
         self.loadReview = loadReview
         self.loadYearbook = loadYearbook
         self.receipt = receipt
@@ -213,8 +217,12 @@ public struct InsightsView: View {
 
                 NumiCashflowHeader(summary: summary, analysis: true, amountsUnavailable: currentAmountsUnavailable)
 
-                if loadReview != nil || loadYearbook != nil {
+                if overview != nil || loadReview != nil || loadYearbook != nil {
                     VStack(spacing: 0) {
+                        if overview != nil {
+                            reportLink("overview", icon: "sticker28") { showOverview = true }
+                            if loadReview != nil || loadYearbook != nil { Divider().padding(.leading, 46) }
+                        }
                         if loadReview != nil {
                             reportLink("review", icon: "goldHeart", pro: true) {
                                 switch membership.decision(for: .openAdvancedInsights) {
@@ -299,6 +307,11 @@ public struct InsightsView: View {
                 transactions: day.mode.transactions(on: day.date, from: transactions, calendar: calendar),
                 categories: categories
             )
+        }
+        .numiSheet(isPresented: $showOverview) {
+            if let overview {
+                LedgerOverviewSheet(input: overview, categories: categories).presentationDetents([.large])
+            }
         }
         .numiSheet(isPresented: $showReview) {
             if let loadReview, canCompare {

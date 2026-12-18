@@ -845,10 +845,17 @@ struct RootShellView: View {
             compare: canCompare, calendar: calendar, today: now
         )
         let periodTitle = insightsPeriodTitle(for: interval)
+        let ledgers = store.ledgers
+        let overview = ledgers.count > 1 ? LedgerOverview.Input(
+            ledgers: ledgers, records: visible, accounts: accounts, rates: rateService.history,
+            interval: report.currentInterval, accountID: selectedAccount, currency: activeCurrencyCode,
+            asOf: now, revision: store.changeRevision
+        ) : nil
 
         return NavigationStack {
             InsightsView(
                 summary: report.summary, receipt: report.receipt, openPlans: { selectedTab = .plans },
+                overview: overview,
                 loadReview: {
                     guard let ledger = currentLedger, let previous = report.previousInterval else {
                         throw CocoaError(.fileReadUnknown)
