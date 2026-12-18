@@ -196,6 +196,7 @@ public struct PlanSettingsView: View {
 enum SettingsItem: String, CaseIterable {
     case plans = "setting.category.plans"
     case planSettings = "setting.category.planSettings"
+    case quickSetup = "quickSetup.title"
     case widget = "nm.widget.title"
     case ledgers = "setting.ledger"
     case categories = "setting.category"
@@ -218,6 +219,7 @@ enum SettingsItem: String, CaseIterable {
 
     var searchKeys: [String] {
         switch self {
+        case .quickSetup: [rawValue, "quickSetup.screen", "quickSetup.phrase", "quickSetup.keywords"]
         case .ai: [rawValue, "setting.ai.api.key", "setting.ai.provider.claude", "setting.ai.provider.deepseek", "setting.ai.provider.qwen"]
         case .privacyLock: [rawValue, "setting.lock.biometric", "setting.lock.passcode"]
         case .planSettings: [rawValue, "setting.category.planSettings.preview", "setting.category.planSettings.subscription"]
@@ -229,7 +231,7 @@ enum SettingsItem: String, CaseIterable {
 extension SettingsCategory {
     var items: [SettingsItem] {
         switch self {
-        case .featureExtensions: [.plans, .planSettings, .widget]
+        case .featureExtensions: [.plans, .planSettings, .quickSetup, .widget]
         case .dataManagement: [.ledgers, .categories, .accounts, .currency, .sync, .importExport, .backup]
         case .appearance: [.language, .theme]
         case .security: [.privacyLock, .unlockMethod, .changePassword, .autoBlur, .hideAmounts]

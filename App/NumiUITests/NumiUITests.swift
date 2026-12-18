@@ -1217,6 +1217,32 @@ final class NumiUITests: XCTestCase {
         XCTAssertSavedFoodExpenseExists(in: app)
     }
 
+    func testShortcutSetupShowsCaptureOrderAndOpensTextPreview() {
+        for language in ["zh-Hans", "en", "zh-Hant", "ja"] {
+            uiTestStoreID = UUID().uuidString
+            let dark = language == "en" || language == "ja"
+            let app = launchApp(languageCode: language, theme: "default", mode: dark ? "dark" : "light",
+                                arguments: ["-app.privacy.hideAmounts", language == "zh-Hant" ? "YES" : "NO"])
+            app.buttons["tab.settings"].tap()
+            app.buttons["settings.category.featureExtensions"].tap()
+            app.buttons["settings.quickSetup"].tap()
+            let first = app.staticTexts["quickSetup.capture"]
+            XCTAssertTrue(first.waitForExistence(timeout: 5))
+            XCTAssertLessThan(first.frame.minY, app.staticTexts["quickSetup.draft"].frame.minY)
+            XCTAssertTrue(app.staticTexts["quickSetup.bind"].exists)
+            XCTAssertTrue(app.buttons["quickSetup.create"].exists)
+            saveScreenshot(named: "setup-screen-" + language)
+            app.buttons["quickSetup.tab.phrase"].tap()
+            XCTAssertTrue(app.staticTexts["quickSetup.record"].waitForExistence(timeout: 5))
+            saveScreenshot(named: "setup-phrase-" + language)
+            app.buttons["quickSetup.try"].tap()
+            let preview = app.staticTexts["shortcut.amount"]
+            XCTAssertTrue(preview.waitForExistence(timeout: 5))
+            if language == "zh-Hant" { XCTAssertEqual(preview.label, "••••") }
+            app.terminate()
+        }
+    }
+
     func testShortcutGuidePreviewsLocallyAcrossLanguages() {
         for (language, dining, card, mode, hidden) in [
             ("zh-Hans", "餐饮", "银行卡", "light", false), ("en", "Dining", "Bank Card", "dark", false),

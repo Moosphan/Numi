@@ -343,6 +343,13 @@ public struct SettingsView: View {
         case .plans:
             Button { onOpenPlans() } label: { settingsRow(title, icon: "calendar.badge.clock") }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.plans")
+        case .quickSetup:
+            NavigationLink {
+                ShortcutSetupView {
+                    siriGuide
+                }
+            } label: { settingsRow(title, icon: "checkbook") }
+                .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.quickSetup")
         case .widget:
             HStack(spacing: NumiSpacing.s3) {
                 NumiSymbol(systemName: "square.grid.2x2", size: 22).numiIconTile()
@@ -423,15 +430,19 @@ public struct SettingsView: View {
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.ai")
         case .siri:
             NavigationLink {
-                SiriShortcutsGuideView(
-                    ledger: CurrentLedgerSelectionPolicy.resolve(currentLedgerID: currentLedgerID, from: ledgers),
-                    categories: categories, accounts: accounts
-                )
+                siriGuide
             } label: {
                 settingsRow(title, icon: "mic.and.signal.meter", trailingText: NumiLocalized.string("siri.try.local"))
             }
                 .buttonStyle(NumiPressStyle()).accessibilityIdentifier("settings.siriShortcuts")
         }
+    }
+
+    private var siriGuide: some View {
+        SiriShortcutsGuideView(
+            ledger: CurrentLedgerSelectionPolicy.resolve(currentLedgerID: currentLedgerID, from: ledgers),
+            categories: categories, accounts: accounts
+        )
     }
 
     private func presentRequestedAIConfigurationIfNeeded() {

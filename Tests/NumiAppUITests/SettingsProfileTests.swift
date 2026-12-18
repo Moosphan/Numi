@@ -21,6 +21,14 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertEqual(SettingsCategory.allCases.flatMap(\.items), SettingsItem.allCases)
     }
 
+    func testShortcutSetupIsSearchableByPaymentSourceAndGesture() {
+        for (language, word) in [("zh-Hans", "微信"), ("zh-Hans", "截屏"), ("zh-Hant", "支付寶"),
+                                ("en", "back tap"), ("ja", "スクリーンショット")] {
+            let search = SettingsSearch(query: word, available: SettingsItem.allCases, locale: Locale(identifier: language))
+            XCTAssertTrue(search.items.contains(.quickSetup), word)
+        }
+    }
+
     func testSearchCoversLocalizedTitlesAndSummaries() {
         let cases = [
             ("zh-Hans", "主题", "数据管理"), ("en", "  tHEMe\n", "Data Management"),
