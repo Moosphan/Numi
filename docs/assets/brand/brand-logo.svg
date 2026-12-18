@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+ <rect width="256" height="256" fill="#FFAF27"/>
+ <g fill="#FFF6E6" stroke="#5D3222" stroke-width="6.8" stroke-linejoin="round" stroke-linecap="round">
+ <g transform="translate(128 118) rotate(-6) scale(.97)">
+  <path id="head" d="M-76-5C-76-43-42-55-3-55C36-55 76-42 76 0C84 44 51 67 1 68C-48 69-85 49-76-5Z"/>
+  <path id="ears" d="M-30-51C-66-53-109-21-107 4C-106 22-78 30-48-21M31-51C72-52 109-19 107 4C106 24 76 28 48-21"/>
+  <g id="mandarin" transform="translate(0 -52) scale(0.91) rotate(-3)" stroke-width="6">
+    <path fill="#FF9021" d="M-34 3C-34-12-20-21 0-21C19-21 34-11 34 3C34 18 20 23 0 23C-20 23-34 17-34 3Z"/>
+    <path fill="#92B74D" d="M0-19Q-13-48-39-34Q-33-14 0-19ZM0-19Q2-47 33-44Q31-20 0-19Z"/>
+    <path fill="none" d="M0-20L1-15"/>
+    <path d="M-16 7l7-8m5 11L5 0m5 8 7-8" fill="none" stroke="#FFD06C" stroke-width="3.8"/>
+  </g>
+  <g id="smile" transform="translate(0 13) scale(0.98)">
+    <g stroke="none" fill="#5D3222"><ellipse cx="-22" rx="5.9" ry="6.5"/><ellipse cx="22" rx="5.9" ry="6.5"/></g>
+    <path fill="none" stroke-width="5.3" d="M-9 6C-10 14-1 14 0 8C1 14 10 14 9 6"/>
+    <g transform="translate(-45 11) rotate(-10)"><ellipse rx="16.8" ry="14.8" fill="#FFA389" stroke="none"/><path d="M-10 4l6-8m-1 10 9-12m0 10 6-8" stroke="#FFF6E6" stroke-width="2.7"/></g>
+    <g transform="translate(45 11) rotate(-10)"><ellipse rx="16.8" ry="14.8" fill="#FFA389" stroke="none"/><path d="M-10 4l6-8m-1 10 9-12m0 10 6-8" stroke="#FFF6E6" stroke-width="2.7"/></g>
+  </g>
+ </g>
+ <path id="line" d="M158 219Q170 220 191 209Q205 202 218 206" stroke="#16867D" stroke-width="8" fill="none"/>
+ <g transform="translate(148 218) rotate(-43)">
+  <path d="M-15-26V-124Q-15-133-6-133H6Q15-133 15-124V-26L0 0Z" fill="#FFA389"/>
+  <path fill="#16867D" d="M-15-109H15V-26H-15Z"/>
+  <path d="M-15-26Q-8-34 0-27Q7-34 15-26L0 0Z" fill="#FFF6E6"/>
+  <path d="M-5-11H5L0 0Z" fill="#5D3222" stroke-width="3"/>
+ </g>
+ <path id="paws" d="M58 173C78 155 95 169 97 182C100 201 80 214 61 211C42 208 40 187 58 173ZM150 165C162 148 183 144 193 156C206 170 195 191 178 195C155 203 138 184 150 165Z"/>
+ </g>
+</svg>

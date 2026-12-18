@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/brand/brand-logo.png" alt="Numi Logo" width="200">
+  <img src="docs/assets/brand/brand-logo.png" alt="糯米记账 Numi · 手握松石青铅笔的糯米" width="200">
 </p>
 
 <h1 align="center">Numi</h1>
